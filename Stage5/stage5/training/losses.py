@@ -141,12 +141,177 @@ class CrossEntropySegmentationLoss(BaseSegmentationLoss):
         }
 
 
+# ----------------------------------------------------------------------------
+# S5-18 S18-2: weighted CE + lambda x positive soft Dice (D-042; S5-18
+# management document 5.1-5.4).
+#
+# Per window (microbatch sample) w with valid points V_w:
+#   L_dice,w = 1 - (2 * sum p g + eps) / (sum p + sum g + eps)      (linear form)
+# with p the positive softmax probability and g in {0, 1}; ignore and
+# valid_mask=False points are excluded. Dice carries NO class weight.
+#
+# Which windows the Dice term is defined on:
+#   "exclude" (D0, the S5-18 rule): windows with >= 1 valid GT-positive point.
+#             The unit is the window: negative frames inside such a window are
+#             still in the Dice sums.
+#   "smooth"  (D1, synthetic comparison only): every window with >= 1 valid point.
+# All-ignore windows are never defined.
+#
+# The CE part is computed by CrossEntropySegmentationLoss itself, so the CE
+# values, loss_sum and loss_normalizer are exactly the CE-only ones. How the
+# two terms are combined over an accumulation group is the trainer's job
+# (train_stage5.accumulate_group): Dice is a window mean over the group, CE the
+# point-weighted mean, and prefetch_normalizer() gives the group's CE
+# normalizer before the forward pass (N_pre) from the same expression the CE
+# uses after it (N_obs).
+# ----------------------------------------------------------------------------
+
+DICE_NEGATIVE_ONLY_MODES = ("exclude", "smooth")
+
+
+def soft_dice_terms(
+    prob_positive: torch.Tensor,
+    targets: torch.Tensor,
+    *,
+    epsilon: float,
+    ignore_index: int = LABEL_IGNORE,
+) -> dict[str, torch.Tensor]:
+    """Per-sample soft Dice on [B, N] probabilities; `targets` already carry ignore_index for invalid points."""
+    if prob_positive.shape != targets.shape or prob_positive.ndim != 2:
+        raise ValueError("prob_positive and targets must share shape [B, N]")
+    valid = targets != int(ignore_index)
+    g = (targets == 1) & valid
+    p = prob_positive * valid.to(prob_positive.dtype)
+    g_f = g.to(prob_positive.dtype)
+    intersection = (p * g_f).sum(dim=1)
+    p_sum = p.sum(dim=1)
+    g_sum = g_f.sum(dim=1)
+    loss = 1.0 - (2.0 * intersection + epsilon) / (p_sum + g_sum + epsilon)
+    return {
+        "loss": loss,
+        "n_valid": valid.sum(dim=1),
+        "n_positive": g.sum(dim=1),
+    }
+
+
+def dice_window_flags(n_valid: torch.Tensor, n_positive: torch.Tensor, *, negative_only: str) -> dict[str, torch.Tensor]:
+    all_ignore = n_valid == 0
+    negative_only_window = (n_valid > 0) & (n_positive == 0)
+    if negative_only == "exclude":
+        defined = n_positive > 0
+    elif negative_only == "smooth":
+        defined = n_valid > 0
+    else:
+        raise ValueError(f"dice negative-only mode must be one of {DICE_NEGATIVE_ONLY_MODES}")
+    return {"defined": defined, "negative_only": negative_only_window, "all_ignore": all_ignore}
+
+
+class CompositeCEDiceLoss(BaseSegmentationLoss):
+    """weighted CE (unchanged) + per-window positive soft Dice terms for the trainer to combine."""
+
+    is_composite = True
+
+    def __init__(
+        self,
+        *,
+        ignore_index: int = LABEL_IGNORE,
+        class_weight: list[float] | tuple[float, ...] | torch.Tensor | None = None,
+        label_smoothing: float = 0.0,
+        dice_lambda: float | None = None,
+        dice_epsilon: float | None = None,
+        dice_negative_only: str | None = None,
+    ) -> None:
+        super().__init__(ignore_index=ignore_index)
+        if dice_lambda is None or dice_epsilon is None or dice_negative_only is None:
+            raise ValueError("ce_dice needs dice_lambda, dice_epsilon and dice_negative_only; there are no defaults")
+        if not (float(dice_lambda) >= 0.0 and float(dice_epsilon) > 0.0):
+            raise ValueError("dice_lambda must be >= 0 and dice_epsilon > 0")
+        if dice_negative_only not in DICE_NEGATIVE_ONLY_MODES:
+            raise ValueError(f"dice_negative_only must be one of {DICE_NEGATIVE_ONLY_MODES}")
+        self.ce = CrossEntropySegmentationLoss(
+            ignore_index=ignore_index,
+            class_weight=class_weight,
+            label_smoothing=label_smoothing,
+        )
+        self.dice_lambda = float(dice_lambda)
+        self.dice_epsilon = float(dice_epsilon)
+        self.dice_negative_only = str(dice_negative_only)
+
+    def spec(self) -> dict[str, Any]:
+        return {
+            "loss": "ce_dice",
+            "dice_lambda": self.dice_lambda,
+            "dice_epsilon": self.dice_epsilon,
+            "dice_negative_only": self.dice_negative_only,
+            "dice_form": "1 - (2*sum(p*g) + eps) / (sum(p) + sum(g) + eps), valid points, no class weight",
+            "reduction": "CE point-weighted over the accumulation group; Dice mean over defined windows of the group",
+        }
+
+    def forward(
+        self,
+        output: dict[str, torch.Tensor],
+        batch: dict[str, Any],
+    ) -> dict[str, torch.Tensor]:
+        result = self.ce(output, batch)
+        logits, targets = self._get_logits_and_targets(output, batch)
+        prob_positive = torch.softmax(logits, dim=-1)[..., 1]
+        terms = soft_dice_terms(prob_positive, targets, epsilon=self.dice_epsilon, ignore_index=self.ignore_index)
+        flags = dice_window_flags(terms["n_valid"], terms["n_positive"], negative_only=self.dice_negative_only)
+        defined = flags["defined"]
+        result.update(
+            {
+                "dice_loss_windows": terms["loss"],
+                "dice_sum": (terms["loss"] * defined.to(terms["loss"].dtype)).sum(),
+                "dice_defined_count": defined.sum().detach(),
+                "dice_negative_only_count": flags["negative_only"].sum().detach(),
+                "dice_all_ignore_count": flags["all_ignore"].sum().detach(),
+            }
+        )
+        return result
+
+    @torch.no_grad()
+    def prefetch_normalizer(
+        self,
+        labels: torch.Tensor,
+        valid_mask: torch.Tensor | None,
+        *,
+        dtype: torch.dtype,
+    ) -> dict[str, Any]:
+        """N_pre for one microbatch from labels alone, by the CE normalizer's own expression.
+
+        Must be called with tensors on the training device and the dtype the logits will have,
+        so that the value equals the loss_normalizer the CE returns after the forward pass.
+        """
+        targets = prepare_segmentation_targets(labels, valid_mask, ignore_index=self.ignore_index)
+        flat_targets = targets.reshape(-1)
+        valid_count = (flat_targets != self.ignore_index).sum()
+        if valid_count.item() == 0:
+            normalizer = 0.0
+        else:
+            weight = self.ce.class_weight
+            if weight is None:
+                normalizer = float(valid_count.to(dtype=dtype).item())
+            else:
+                weight = weight.to(device=flat_targets.device, dtype=dtype)
+                valid_targets = flat_targets[flat_targets != self.ignore_index]
+                normalizer = float(weight[valid_targets].sum().item())
+        valid = targets != self.ignore_index
+        flags = dice_window_flags(
+            valid.sum(dim=1), ((targets == 1) & valid).sum(dim=1), negative_only=self.dice_negative_only
+        )
+        return {
+            "normalizer": normalizer,
+            "dice_defined_count": int(flags["defined"].sum().item()),
+        }
+
+
 LossBuilder = Callable[..., BaseSegmentationLoss]
 
 
 _LOSS_BUILDERS: dict[str, LossBuilder] = {
     "cross_entropy": CrossEntropySegmentationLoss,
     "ce": CrossEntropySegmentationLoss,
+    "ce_dice": CompositeCEDiceLoss,
 }
 
 

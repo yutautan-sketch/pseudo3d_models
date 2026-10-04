@@ -258,6 +258,33 @@ AUTO_CLASS_WEIGHT_EPSILON=0.02
 NORMALIZE_AUTO_CLASS_WEIGHT=1
 LABEL_SMOOTHING=0.0
 
+# S5-18 (D-042). RUN_PROFILE=legacy and LOSS=cross_entropy keep every
+# historical behaviour. The S5-18 arm launcher sets RUN_PROFILE=s5_18 and, for
+# the Dice arm, LOSS=ce_dice with all three DICE_* values; train_stage5.py
+# refuses ce_dice outside the s5_18 profile and refuses Dice values without it.
+RUN_PROFILE="${RUN_PROFILE:-legacy}"
+LOSS="${LOSS:-cross_entropy}"
+DICE_LAMBDA="${DICE_LAMBDA:-}"
+DICE_EPSILON="${DICE_EPSILON:-}"
+DICE_NEGATIVE_ONLY="${DICE_NEGATIVE_ONLY:-}"
+# S5-18 GPU preflight (s5_18 profile only): N optimizer updates on the largest
+# training windows, a private report, no checkpoint. 0 = a normal run. Not the
+# same thing as PREFLIGHT_ONLY, which stops after the teacher input preflight.
+GPU_PREFLIGHT_UPDATES="${GPU_PREFLIGHT_UPDATES:-0}"
+
+# S5-18 runs compare against the fixed Step 0 expectations under the approved
+# pins, never regenerate the expectations or redirect the contract (report
+# 14.11-1). The S5-18 launchers already start this script with env -i; this is
+# the second layer, checked before any list or H5 is read.
+if [[ "${RUN_PROFILE}" == "s5_18" ]]; then
+  for forbidden in EMIT_TEACHER_EXPECTED SPLIT_CONTRACT_PINS STAGE5_SPLIT_CONTRACT_PINS ARTIFACT_COVERAGE; do
+    if [[ -n "${!forbidden:-}" ]]; then
+      echo "RUN_PROFILE=s5_18 refuses ${forbidden}: expectations are compared, never written, and the contract is the approved one." >&2
+      exit 1
+    fi
+  done
+fi
+
 if [[ "${BATCH_SIZE}" -ne 1 ]]; then
   echo "Padding-free PointNeXt baseline requires BATCH_SIZE=1; got ${BATCH_SIZE}" >&2
   exit 1
@@ -830,6 +857,8 @@ echo "  device         : ${DEVICE}"
 echo "  val fraction   : ${VAL_FRACTION}"
 echo "  class weight   : ${CLASS_WEIGHT:-none} (tag=${CLASS_WEIGHT_TAG})"
 echo "  label smoothing: ${LABEL_SMOOTHING}"
+echo "  run profile    : ${RUN_PROFILE}"
+echo "  loss           : ${LOSS}${DICE_LAMBDA:+ (dice lambda=${DICE_LAMBDA}, eps=${DICE_EPSILON}, negative-only=${DICE_NEGATIVE_ONLY})}"
 echo "  init checkpoint: ${INIT_CHECKPOINT:-none}"
 if [[ "${CLASS_WEIGHT}" == "auto" || "${CLASS_WEIGHT}" == "pointnext_auto" ]]; then
   echo "  auto cls weight: epsilon=${AUTO_CLASS_WEIGHT_EPSILON}, normalize=${NORMALIZE_AUTO_CLASS_WEIGHT}"
@@ -881,7 +910,20 @@ cmd=(
   --augmentation_rotation_degrees "${AUGMENTATION_ROTATION_DEGREES}"
   --auto_class_weight_epsilon "${AUTO_CLASS_WEIGHT_EPSILON}"
   --label_smoothing "${LABEL_SMOOTHING}"
+  --loss "${LOSS}"
+  --run_profile "${RUN_PROFILE}"
+  --preflight_updates "${GPU_PREFLIGHT_UPDATES}"
 )
+
+if [[ -n "${DICE_LAMBDA}" ]]; then
+  cmd+=(--dice_lambda "${DICE_LAMBDA}")
+fi
+if [[ -n "${DICE_EPSILON}" ]]; then
+  cmd+=(--dice_epsilon "${DICE_EPSILON}")
+fi
+if [[ -n "${DICE_NEGATIVE_ONLY}" ]]; then
+  cmd+=(--dice_negative_only "${DICE_NEGATIVE_ONLY}")
+fi
 
 if [[ -n "${INIT_CHECKPOINT}" ]]; then
   if [[ ! -f "${INIT_CHECKPOINT}" ]]; then
@@ -917,6 +959,19 @@ fi
 
 if [[ "${NORMALIZE_AUTO_CLASS_WEIGHT}" != "1" ]]; then
   cmd+=(--no_normalize_auto_class_weight)
+fi
+
+# The trainer checks the same contract as the bash guard above: the selection is
+# passed explicitly instead of relying on STAGE5_SPLIT_MANIFEST being left in the
+# environment (an S5-18 launcher starts this script with env -i; report 14.16).
+if [[ -n "${SPLIT_MANIFEST}" ]]; then
+  cmd+=(--split_manifest "${SPLIT_MANIFEST}")
+fi
+if [[ -n "${SPLIT_CONTRACT_PINS}" ]]; then
+  cmd+=(--split_contract_pins "${SPLIT_CONTRACT_PINS}")
+fi
+if [[ -n "${ARTIFACT_COVERAGE}" ]]; then
+  cmd+=(--artifact_coverage "${ARTIFACT_COVERAGE}")
 fi
 
 if [[ -n "${AUGMENTATION_SEED}" ]]; then

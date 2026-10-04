@@ -3,8 +3,10 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import random
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -19,6 +21,8 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from stage5.datasets import Pseudo3DPointCloudDataset, pad_point_window_collate
+from stage5.evaluation import provenance as prov
+from stage5.evaluation import roles
 from stage5.models import build_stage5_model
 from stage5.models.norm_layers import SUPPORTED_POINTNEXT_NORMS
 from stage5.training import SegmentationMetricAccumulator, build_loss
@@ -27,6 +31,7 @@ from stage5.utils.class_weights import (
     pointnext_class_weights_from_counts,
 )
 from stage5.utils.split_contract import resolve_active_contract
+from stage5.utils.split_identity import file_sha256
 from stage5.utils.h5_io import load_stage5_pointcloud_h5
 from stage5.utils.label_policy import DEFAULT_LABEL_POLICY, SUPPORTED_LABEL_POLICIES, summarize_label_policy_for_arrays
 from stage5.utils.rotation_augmentation import (
@@ -35,6 +40,58 @@ from stage5.utils.rotation_augmentation import (
     SUPPORTED_AUGMENTATION_MODES,
     AugmentationConfig,
 )
+from stage5.training.losses import DICE_NEGATIVE_ONLY_MODES
+from stage5.training.val_aggregation import AggregationError, ValidationAggregator
+
+
+# ----------------------------------------------------------------------------
+# S5-18 S18-2 (management document 3.2 / 4.1 / 5.3 / 5.4 / 6).
+#
+# --run_profile legacy (default) keeps every historical behaviour. The s5_18
+# profile adds, around an unchanged CE computation:
+#   * role allow-lists (train = train_core, val = validation, full identity
+#     SHA-256) before any H5 is opened;
+#   * run_provenance.json, with each epoch checkpoint's SHA-256 appended as it
+#     is written; no best.pt (the auxiliary best is chosen later, by AP);
+#   * stops on non-finite loss terms or gradient norm, on an epoch whose CE
+#     normalizer is 0 or (train) that made no optimizer update;
+#   * history: loss_ce / loss_objective_mean / counts, null when undefined.
+# The composite loss (ce_dice) exists only in this profile. Its accumulation
+# group is prefetched on the CPU; N_pre (the group's CE normalizer from labels,
+# before the forward) scales the Dice term and N_obs (the CE's own
+# loss_normalizer, accumulated as before) divides the gradient. The two must
+# agree within NORMALIZER_REL_TOL or the run stops before the optimizer step.
+# ----------------------------------------------------------------------------
+
+RUN_PROFILE_LEGACY = "legacy"
+RUN_PROFILE_S5_18 = "s5_18"
+NORMALIZER_REL_TOL = 1e-6
+DICE_ARG_NAMES = ("dice_lambda", "dice_epsilon", "dice_negative_only")
+TRAINING_STOP_NAME = "training_stop_DO_NOT_SHARE.json"
+AUX_BEST_NAME = "aux_best_selection.json"
+PREFLIGHT_REPORT_NAME = "preflight_report_DO_NOT_SHARE.json"
+TP0_STOP_FROM_EPOCH = 3
+S5_18_LABEL_POLICY = "bbox_noncontour_ignore"
+
+
+class TrainingStop(RuntimeError):
+    """An S5-18 stop condition. Carries only positions and numbers, never paths or video IDs."""
+
+    def __init__(self, reason: str, message: str, **details: Any) -> None:
+        super().__init__(f"{reason}: {message}")
+        self.reason = reason
+        self.details = details
+
+
+def _finite(value: float) -> bool:
+    return math.isfinite(float(value))
+
+
+def _gradient_norm(model: torch.nn.Module) -> float:
+    norms = [p.grad.detach().norm(2) for p in model.parameters() if p.grad is not None]
+    if not norms:
+        return 0.0
+    return float(torch.linalg.vector_norm(torch.stack(norms), 2).item())
 
 
 def parse_feature_list(value: str) -> tuple[str, ...]:
@@ -586,7 +643,21 @@ def run_one_epoch(
     class_weight_info: dict[str, Any] | None = None,
     label_smoothing: float = 0.0,
     gradient_accumulation_steps: int = 1,
+    run_profile: str = RUN_PROFILE_LEGACY,
+    val_aggregator: ValidationAggregator | None = None,
 ) -> tuple[float, dict[str, Any]]:
+    if val_aggregator is not None and optimizer is not None:
+        raise ValueError("the validation aggregator is for the validation pass only")
+    if getattr(loss_fn, "is_composite", False):
+        if run_profile != RUN_PROFILE_S5_18:
+            raise ValueError("the composite loss runs only in the s5_18 profile")
+        return run_one_epoch_composite(
+            model=model, loader=loader, loss_fn=loss_fn, optimizer=optimizer, device=device, epoch=epoch,
+            desc=desc, grad_clip_norm=grad_clip_norm, ignore_index=ignore_index,
+            class_weight_info=class_weight_info, label_smoothing=label_smoothing,
+            gradient_accumulation_steps=gradient_accumulation_steps, val_aggregator=val_aggregator,
+        )
+    strict = run_profile == RUN_PROFILE_S5_18
     is_train = optimizer is not None
     gradient_accumulation_steps = int(gradient_accumulation_steps)
     if gradient_accumulation_steps <= 0:
@@ -600,6 +671,10 @@ def run_one_epoch(
     optimizer_steps = 0
     accumulated_microbatches = 0
     accumulated_normalizer = 0.0
+    # s5_18 bookkeeping only (read-only: nothing here feeds the computation).
+    group_ce_sum = 0.0
+    objective_values: list[float] = []
+    all_ignore_windows = 0
 
     if is_train:
         optimizer.zero_grad(set_to_none=True)
@@ -612,6 +687,8 @@ def run_one_epoch(
             output = model(batch)
             loss_dict = loss_fn(output, batch)
             loss = loss_dict["loss"]
+            if strict and not _finite(loss.detach().item()):
+                raise TrainingStop("non_finite", "the CE loss is not finite", epoch=epoch, microbatch=batch_index)
             if is_train:
                 loss_sum = loss_dict.get("loss_sum")
                 loss_normalizer_tensor = loss_dict.get("loss_normalizer")
@@ -624,6 +701,8 @@ def run_one_epoch(
                     loss_sum.backward()
                 accumulated_microbatches += 1
                 accumulated_normalizer += loss_normalizer
+                if strict:
+                    group_ce_sum += float(loss.detach().item()) * loss_normalizer
 
                 should_step = (
                     accumulated_microbatches >= gradient_accumulation_steps
@@ -635,20 +714,33 @@ def run_one_epoch(
                             if parameter.grad is not None:
                                 parameter.grad.div_(accumulated_normalizer)
                         if grad_clip_norm is not None and grad_clip_norm > 0:
-                            torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip_norm)
+                            total_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip_norm)
+                            if strict and not _finite(float(total_norm)):
+                                raise TrainingStop("non_finite", "the gradient norm is not finite",
+                                                   epoch=epoch, microbatch=batch_index)
+                        elif strict and not _finite(_gradient_norm(model)):
+                            raise TrainingStop("non_finite", "the gradient norm is not finite",
+                                               epoch=epoch, microbatch=batch_index)
                         optimizer.step()
                         optimizer_steps += 1
+                        if strict:
+                            objective_values.append(group_ce_sum / accumulated_normalizer)
                     optimizer.zero_grad(set_to_none=True)
                     accumulated_microbatches = 0
                     accumulated_normalizer = 0.0
+                    group_ce_sum = 0.0
 
         metric_acc.update(output, batch)
         debug_acc.update(output, batch)
+        if val_aggregator is not None:
+            val_aggregator.update(output, batch)
         loss_normalizer_tensor = loss_dict.get("loss_normalizer")
         if loss_normalizer_tensor is None:
             batch_loss_normalizer = 1.0
         else:
             batch_loss_normalizer = float(loss_normalizer_tensor.detach().item())
+        if strict and batch_loss_normalizer == 0:
+            all_ignore_windows += 1
         total_loss_sum += float(loss.detach().item()) * batch_loss_normalizer
         total_loss_normalizer += batch_loss_normalizer
         total_batches += 1
@@ -673,7 +765,260 @@ def run_one_epoch(
         loader_batch_size * (gradient_accumulation_steps if is_train else 1)
     )
     metrics["debug_loss_normalizer"] = float(total_loss_normalizer)
+    if strict:
+        metrics.update(
+            _s5_18_history(
+                is_train=is_train, epoch=epoch, ce_sum=total_loss_sum, ce_normalizer=total_loss_normalizer,
+                objective_values=objective_values, optimizer_steps=optimizer_steps,
+                all_ignore_windows=all_ignore_windows,
+            )
+        )
     return avg_loss, metrics
+
+
+def _s5_18_history(
+    *,
+    is_train: bool,
+    epoch: int,
+    ce_sum: float,
+    ce_normalizer: float,
+    objective_values: list[float],
+    optimizer_steps: int,
+    all_ignore_windows: int,
+) -> dict[str, Any]:
+    """S5-18 history keys (management 5.4): undefined is None (JSON null), counts are integers."""
+    if ce_normalizer <= 0:
+        raise TrainingStop("empty_epoch", "the epoch's CE normalizer is 0 (every window is all-ignore)",
+                           epoch=epoch, phase="train" if is_train else "val")
+    if is_train and optimizer_steps == 0:
+        raise TrainingStop("empty_epoch", "the training epoch made no optimizer update", epoch=epoch)
+    return {
+        "loss_ce": ce_sum / ce_normalizer,
+        "loss_objective_mean": (sum(objective_values) / len(objective_values)) if (is_train and objective_values)
+        else None,
+        "optimizer_steps": int(optimizer_steps) if is_train else 0,
+        "all_ignore_windows": int(all_ignore_windows),
+    }
+
+
+@dataclass
+class GroupStats:
+    """One accumulation group of the composite loss (train)."""
+
+    n_pre: float = 0.0
+    n_obs: float = 0.0
+    dice_defined_pre: int = 0
+    dice_defined: int = 0
+    dice_sum: float = 0.0
+    ce_sum: float = 0.0
+    negative_only_windows: int = 0
+    all_ignore_windows: int = 0
+    microbatches: int = 0
+    rel_diff: float | None = None
+    # per microbatch, in order: (CE loss * normalizer, normalizer) -- the epoch totals are summed from these in
+    # the same order as the CE-only trainer, so loss_ce is bit-identical to it.
+    ce_terms: list[tuple[float, float]] = field(default_factory=list)
+    outputs: list[tuple[dict[str, torch.Tensor], dict[str, Any]]] = field(default_factory=list)
+
+
+def accumulate_group(
+    *,
+    model: torch.nn.Module,
+    loss_fn: torch.nn.Module,
+    group: list[dict[str, Any]],
+    device: torch.device,
+    keep_outputs: bool = False,
+) -> GroupStats:
+    """Forward/backward one prefetched accumulation group; no optimizer step, no gradient division.
+
+    Each microbatch backpropagates CE_sum_w + lambda * (N_pre / |U_D|) * sum_defined L_dice,w, so that
+    after dividing by N_obs the gradient is that of
+        J_U = sum CE_sum_w / N_obs + lambda * (N_pre / N_obs) * mean_{U_D} L_dice,w.
+    """
+    dtype = next(model.parameters()).dtype
+    stats = GroupStats()
+    for batch in group:
+        labels = batch["labels"].to(device)
+        valid_mask = batch.get("valid_mask")
+        valid_mask = valid_mask.to(device) if valid_mask is not None else None
+        pre = loss_fn.prefetch_normalizer(labels, valid_mask, dtype=dtype)
+        stats.n_pre += pre["normalizer"]
+        stats.dice_defined_pre += pre["dice_defined_count"]
+    coefficient = (loss_fn.dice_lambda * stats.n_pre / stats.dice_defined_pre) if stats.dice_defined_pre else 0.0
+
+    for batch in group:
+        batch = move_batch_to_device(batch, device)
+        output = model(batch)
+        if output["logits"].dtype != dtype:
+            raise TrainingStop("normalizer_mismatch", "the logits dtype differs from the prefetch dtype")
+        loss_dict = loss_fn(output, batch)
+        ce = float(loss_dict["loss"].detach().item())
+        if not _finite(ce):
+            raise TrainingStop("non_finite", "the CE loss is not finite")
+        if not bool(torch.isfinite(loss_dict["dice_loss_windows"].detach()).all()):
+            raise TrainingStop("non_finite", "a Dice term is not finite")
+        normalizer = float(loss_dict["loss_normalizer"].detach().item())
+        defined = int(loss_dict["dice_defined_count"].item())
+        if normalizer > 0:
+            total = loss_dict["loss_sum"]
+            if defined:
+                total = total + coefficient * loss_dict["dice_sum"]
+            total.backward()
+        stats.n_obs += normalizer
+        stats.ce_sum += ce * normalizer
+        stats.ce_terms.append((ce * normalizer, normalizer))
+        stats.dice_defined += defined
+        stats.dice_sum += float(loss_dict["dice_sum"].detach().item())
+        stats.negative_only_windows += int(loss_dict["dice_negative_only_count"].item())
+        stats.all_ignore_windows += int(loss_dict["dice_all_ignore_count"].item())
+        stats.microbatches += 1
+        if keep_outputs:
+            stats.outputs.append(({key: value.detach() for key, value in output.items() if torch.is_tensor(value)},
+                                  batch))
+    if stats.dice_defined != stats.dice_defined_pre:
+        raise TrainingStop("normalizer_mismatch", "the Dice window count differs between prefetch and forward")
+    if stats.n_obs > 0:
+        stats.rel_diff = abs(stats.n_pre - stats.n_obs) / stats.n_obs
+    return stats
+
+
+def run_one_epoch_composite(
+    *,
+    model: torch.nn.Module,
+    loader: DataLoader,
+    loss_fn: torch.nn.Module,
+    optimizer: torch.optim.Optimizer | None,
+    device: torch.device,
+    epoch: int,
+    desc: str,
+    grad_clip_norm: float | None = None,
+    ignore_index: int = -1,
+    class_weight_info: dict[str, Any] | None = None,
+    label_smoothing: float = 0.0,
+    gradient_accumulation_steps: int = 1,
+    val_aggregator: ValidationAggregator | None = None,
+) -> tuple[float, dict[str, Any]]:
+    is_train = optimizer is not None
+    gradient_accumulation_steps = int(gradient_accumulation_steps)
+    if gradient_accumulation_steps <= 0:
+        raise ValueError("gradient_accumulation_steps must be positive")
+    model.train(is_train)
+    metric_acc = SegmentationMetricAccumulator(device=device, ignore_index=ignore_index)
+    debug_acc = TrainingDebugAccumulator(ignore_index=ignore_index)
+    lam = float(loss_fn.dice_lambda)
+    ce_sum = ce_normalizer = dice_sum = 0.0
+    dice_defined = negative_only = all_ignore = microbatches = optimizer_steps = updates_without_dice = 0
+    objective_values: list[float] = []
+    rel_diff_max = 0.0
+    groups_exact = groups_within_tolerance = 0
+
+    def record(output: dict[str, torch.Tensor], batch: dict[str, Any]) -> None:
+        metric_acc.update(output, batch)
+        debug_acc.update(output, batch)
+
+    iterator = tqdm(loader, desc=f"{desc} epoch {epoch}", leave=False)
+    if is_train:
+        optimizer.zero_grad(set_to_none=True)
+        group: list[dict[str, Any]] = []
+        group_index = 0
+        for batch_index, batch in enumerate(iterator):
+            group.append(batch)
+            if len(group) < gradient_accumulation_steps and batch_index + 1 != len(loader):
+                continue
+            try:
+                stats = accumulate_group(model=model, loss_fn=loss_fn, group=group, device=device, keep_outputs=True)
+            except TrainingStop as stop:
+                stop.details.setdefault("epoch", epoch)
+                stop.details.setdefault("group", group_index)
+                raise
+            if stats.n_obs > 0:
+                if stats.rel_diff is None or stats.rel_diff > NORMALIZER_REL_TOL:
+                    raise TrainingStop("normalizer_mismatch", "N_pre and N_obs differ beyond the tolerance",
+                                       epoch=epoch, group=group_index, rel_diff=stats.rel_diff,
+                                       tolerance=NORMALIZER_REL_TOL)
+                rel_diff_max = max(rel_diff_max, stats.rel_diff)
+                if stats.n_pre == stats.n_obs:
+                    groups_exact += 1
+                else:
+                    groups_within_tolerance += 1
+                for parameter in model.parameters():
+                    if parameter.grad is not None:
+                        parameter.grad.div_(stats.n_obs)
+                if grad_clip_norm is not None and grad_clip_norm > 0:
+                    total_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip_norm))
+                else:
+                    total_norm = _gradient_norm(model)
+                if not _finite(total_norm):
+                    raise TrainingStop("non_finite", "the gradient norm is not finite", epoch=epoch, group=group_index)
+                optimizer.step()
+                optimizer_steps += 1
+                dice_mean = stats.dice_sum / stats.dice_defined if stats.dice_defined else 0.0
+                objective_values.append(stats.ce_sum / stats.n_obs + lam * dice_mean)
+                updates_without_dice += int(stats.dice_defined == 0)
+            optimizer.zero_grad(set_to_none=True)
+            for output, moved in stats.outputs:
+                record(output, moved)
+            for term, normalizer in stats.ce_terms:
+                ce_sum += term
+                ce_normalizer += normalizer
+            dice_sum += stats.dice_sum
+            dice_defined += stats.dice_defined
+            negative_only += stats.negative_only_windows
+            all_ignore += stats.all_ignore_windows
+            microbatches += stats.microbatches
+            group = []
+            group_index += 1
+    else:
+        with torch.no_grad():
+            for batch in iterator:
+                batch = move_batch_to_device(batch, device)
+                output = model(batch)
+                loss_dict = loss_fn(output, batch)
+                ce = float(loss_dict["loss"].detach().item())
+                if not _finite(ce) or not bool(torch.isfinite(loss_dict["dice_loss_windows"]).all()):
+                    raise TrainingStop("non_finite", "a validation loss term is not finite", epoch=epoch)
+                normalizer = float(loss_dict["loss_normalizer"].item())
+                ce_sum += ce * normalizer
+                ce_normalizer += normalizer
+                dice_sum += float(loss_dict["dice_sum"].item())
+                dice_defined += int(loss_dict["dice_defined_count"].item())
+                negative_only += int(loss_dict["dice_negative_only_count"].item())
+                all_ignore += int(loss_dict["dice_all_ignore_count"].item())
+                microbatches += 1
+                record(output, batch)
+                if val_aggregator is not None:
+                    val_aggregator.update(output, batch)
+
+    metrics = metric_acc.compute()
+    metrics.update(debug_acc.compute())
+    add_class_weight_debug(metrics, class_weight_info=class_weight_info, label_smoothing=label_smoothing)
+    metrics.update(
+        _s5_18_history(
+            is_train=is_train, epoch=epoch, ce_sum=ce_sum, ce_normalizer=ce_normalizer,
+            objective_values=objective_values, optimizer_steps=optimizer_steps, all_ignore_windows=all_ignore,
+        )
+    )
+    loss_dice = dice_sum / dice_defined if dice_defined else None
+    metrics["loss_dice"] = loss_dice
+    metrics["dice_lambda"] = lam
+    metrics["loss"] = metrics["loss_ce"] + (lam * loss_dice if loss_dice is not None else 0.0)
+    metrics["dice_defined_windows"] = int(dice_defined)
+    metrics["dice_excluded_negative_only_windows"] = int(negative_only) if loss_fn.dice_negative_only == "exclude" else 0
+    metrics["negative_only_windows"] = int(negative_only)
+    metrics["updates_without_dice"] = int(updates_without_dice) if is_train else 0
+    if is_train:
+        metrics["normalizer_rel_diff_max"] = rel_diff_max
+        metrics["normalizer_groups_exact"] = int(groups_exact)
+        metrics["normalizer_groups_within_tolerance"] = int(groups_within_tolerance)
+    metrics["debug_microbatch_count"] = float(microbatches)
+    metrics["debug_optimizer_step_count"] = float(optimizer_steps if is_train else 0)
+    metrics["debug_gradient_accumulation_steps"] = float(gradient_accumulation_steps if is_train else 1)
+    loader_batch_size = int(loader.batch_size) if loader.batch_size is not None else 1
+    metrics["debug_effective_batch_size_samples"] = float(
+        loader_batch_size * (gradient_accumulation_steps if is_train else 1)
+    )
+    metrics["debug_loss_normalizer"] = float(ce_normalizer)
+    return float(metrics["loss"]), metrics
 
 
 def build_config(
@@ -684,6 +1029,15 @@ def build_config(
     augmentation: AugmentationConfig,
 ) -> dict[str, Any]:
     config = vars(args).copy()
+    if not is_composite_loss(args):
+        # S5-18 arm schema: a CE run carries no Dice keys at all (not even as null).
+        for name in DICE_ARG_NAMES:
+            config.pop(name, None)
+    else:
+        config["loss_history_definition"] = (
+            "loss = loss_ce + dice_lambda * loss_dice (epoch level; loss_dice over Dice-defined windows, "
+            "loss_ce point-weighted); loss_objective_mean = mean over updates of the optimised group objective"
+        )
     config["feature_names"] = parse_feature_list(args.features)
     config["feature_dim"] = int(feature_dim)
     config["class_weight"] = class_weight_info["resolved"]
@@ -756,6 +1110,8 @@ def validate_args(args: argparse.Namespace) -> None:
     ):
         raise ValueError("--num_points <= 0 returns variable-size samples; use --batch_size 1")
 
+    validate_profile_args(args)
+
     if is_auto_class_weight(args.class_weight):
         if args.auto_class_weight_epsilon <= 0:
             raise ValueError("--auto_class_weight_epsilon must be positive")
@@ -766,6 +1122,222 @@ def validate_args(args: argparse.Namespace) -> None:
         raise ValueError(
             f"--class_weight length must match --num_classes: {len(class_weight)} vs {args.num_classes}"
         )
+
+
+def is_composite_loss(args: argparse.Namespace) -> bool:
+    # A namespace without `loss` (callers that build one by hand, as the S5-15 tests do) means the CLI
+    # default, cross_entropy -- the behaviour build_config had before S5-18.
+    return str(getattr(args, "loss", "cross_entropy")).lower() == "ce_dice"
+
+
+def validate_profile_args(args: argparse.Namespace) -> None:
+    dice_given = [name for name in DICE_ARG_NAMES if getattr(args, name, None) is not None]
+    if is_composite_loss(args):
+        missing = [name for name in DICE_ARG_NAMES if getattr(args, name, None) is None]
+        if missing:
+            raise ValueError(f"--loss ce_dice requires {', '.join('--' + m for m in missing)} (no defaults)")
+        if args.run_profile != RUN_PROFILE_S5_18:
+            raise ValueError("--loss ce_dice is allowed only with --run_profile s5_18 (D-042)")
+    elif dice_given:
+        raise ValueError(f"Dice arguments are given without --loss ce_dice: {dice_given}")
+    if getattr(args, "preflight_updates", 0):
+        if args.preflight_updates < 0:
+            raise ValueError("--preflight_updates must be non-negative")
+        if args.run_profile != RUN_PROFILE_S5_18:
+            raise ValueError("--preflight_updates is available only with --run_profile s5_18")
+    if args.run_profile == RUN_PROFILE_S5_18:
+        problems = []
+        if args.train_list is None or args.val_list is None:
+            problems.append("explicit --train_list and --val_list")
+        if args.train_dir is not None or args.val_dir is not None or args.val_fraction > 0:
+            problems.append("no directory scan or val_fraction split")
+        if args.max_train_files or args.max_val_files:
+            problems.append("no list truncation")
+        if args.save_every != 1:
+            problems.append("--save_every 1 (every epoch is kept)")
+        if args.val_every != 1:
+            problems.append("--val_every 1")
+        if is_auto_class_weight(args.class_weight) or parse_class_weight(args.class_weight) is None:
+            problems.append("an explicit fixed --class_weight")
+        if args.label_policy != S5_18_LABEL_POLICY:
+            # The in-training aggregation uses the batch labels, which equal the H5 labels the official
+            # evaluation reads only under this no-op policy.
+            problems.append(f"--label_policy {S5_18_LABEL_POLICY}")
+        if problems:
+            raise ValueError("--run_profile s5_18 requires: " + "; ".join(problems))
+
+
+def loss_spec_from_args(args: argparse.Namespace) -> dict[str, Any]:
+    if is_composite_loss(args):
+        return {"loss": "ce_dice", "dice_lambda": float(args.dice_lambda), "dice_epsilon": float(args.dice_epsilon),
+                "dice_negative_only": str(args.dice_negative_only)}
+    return {"loss": str(args.loss)}
+
+
+def _write_training_stop(output_dir: Path, stop: TrainingStop) -> None:
+    payload = {"reason": stop.reason, "message": str(stop), "details": stop.details, "created_utc": prov.utc_now()}
+    prov.write_private_json(output_dir / TRAINING_STOP_NAME, payload, allow_overwrite=True)
+
+
+def select_aux_best(ap_by_epoch: dict[int, float | None], *, epochs: int,
+                    run_provenance: dict[str, Any]) -> dict[str, Any]:
+    """Auxiliary best (management 6): max pooled validation AP after mean aggregation, ties -> earliest epoch.
+
+    Selected only when every epoch 1..epochs has a finite AP; otherwise nothing is selected and the reason is
+    recorded (no fallback to loss or another metric).
+    """
+    rule = "max pooled validation AP after mean aggregation; exact ties -> earliest epoch; every epoch finite"
+    record: dict[str, Any] = {"rule": rule, "ap_by_epoch": {str(e): ap_by_epoch.get(e) for e in range(1, epochs + 1)}}
+    missing = [e for e in range(1, epochs + 1) if ap_by_epoch.get(e) is None or not _finite(ap_by_epoch[e])]
+    if missing:
+        record.update({"status": "not_selected", "reason": f"AP undefined or missing for epoch(s) {missing}"})
+        return record
+    best_ap = max(ap_by_epoch[e] for e in range(1, epochs + 1))
+    best_epoch = min(e for e in range(1, epochs + 1) if ap_by_epoch[e] == best_ap)
+    entry = prov.checkpoint_entry(run_provenance, best_epoch)
+    record.update({"status": "selected", "epoch": best_epoch, "ap": best_ap, "checkpoint_file": entry["file_name"],
+                   "checkpoint_sha256": entry["sha256"]})
+    return record
+
+
+def _aggregated_summary(aggregator: ValidationAggregator, epoch: int) -> dict[str, Any]:
+    try:
+        return aggregator.summary()
+    except AggregationError as error:
+        raise TrainingStop("aggregation", str(error), epoch=epoch) from error
+
+
+def _check_tp0_stop(summary: dict[str, Any], epoch: int) -> None:
+    """Stop when, from epoch 3 on, every validation video with GT has no TP at the 0.5 argmax (management 6)."""
+    if epoch >= TP0_STOP_FROM_EPOCH and summary["n_videos_with_gt"] > 0 \
+            and summary["tp0_videos"] == summary["n_videos_with_gt"]:
+        raise TrainingStop("tp0_all_videos", "every validation video with GT has TP0", epoch=epoch,
+                           tp0_videos=summary["tp0_videos"], n_videos_with_gt=summary["n_videos_with_gt"])
+
+
+def training_window_composition(train_dataset: Pseudo3DPointCloudDataset) -> dict[str, int]:
+    """Counts of training windows by Dice relevance (report 8.2: the D0 scope, aggregate only, train_core only).
+
+    with_gt: >= 1 valid GT-positive point (Dice is defined under D0); negative_only: valid points but no GT
+    positive (Dice excluded under D0); all_ignore: no valid point. Uses the effective (label-policy) labels the
+    loss sees; each H5 is loaded once.
+    """
+    from stage5.utils.frame_windows import point_indices_for_window
+
+    counts = {"with_gt": 0, "negative_only": 0, "all_ignore": 0}
+    by_video: dict[int, list] = {}
+    for sample in train_dataset.samples:
+        by_video.setdefault(int(sample["h5_index"]), []).append(sample["window"])
+    for h5_index, windows in by_video.items():
+        data = train_dataset._load(h5_index)
+        labels = np.asarray(data["point_label"])
+        valid = np.asarray(data["valid_mask"], dtype=bool) & (labels != -1)
+        for window in windows:
+            idx = point_indices_for_window(data["frame_order"], window)
+            if not valid[idx].any():
+                counts["all_ignore"] += 1
+            elif (labels[idx][valid[idx]] == 1).any():
+                counts["with_gt"] += 1
+            else:
+                counts["negative_only"] += 1
+    return counts
+
+
+def run_preflight(
+    *,
+    args: argparse.Namespace,
+    model: torch.nn.Module,
+    loss_fn: torch.nn.Module,
+    optimizer: torch.optim.Optimizer,
+    train_dataset: Pseudo3DPointCloudDataset,
+    val_dataset: Pseudo3DPointCloudDataset | None,
+    device: torch.device,
+    output_dir: Path,
+    class_weight_info: dict[str, Any],
+) -> dict[str, Any]:
+    """GPU preflight (management 8): N updates on the largest training windows, no checkpoint, no history.
+
+    Measures what the real run needs: window counts and updates per epoch, peak memory, time per update, the
+    N_pre / N_obs agreement on this device (composite), and one validation forward of the largest window.
+    """
+    import math as _math
+    import time
+
+    from torch.utils.data import Subset
+
+    group = int(args.gradient_accumulation_steps)
+    rows = [r for r in train_dataset.get_window_summaries() if int(r["num_points"]) > 0]
+    if len(rows) != len(train_dataset):
+        raise RuntimeError("window summaries do not align with the training samples")
+    wanted = min(len(rows), int(args.preflight_updates) * group)
+    order = sorted(range(len(rows)), key=lambda i: (-int(rows[i]["num_points"]), i))[:wanted]
+    subset_loader = DataLoader(Subset(train_dataset, order), batch_size=1, shuffle=False, num_workers=0,
+                               collate_fn=pad_point_window_collate)
+    cuda = device.type == "cuda"
+    if cuda:
+        torch.cuda.reset_peak_memory_stats(device)
+        torch.cuda.synchronize(device)
+    start = time.perf_counter()
+    _, metrics = run_one_epoch(
+        model=model, loader=subset_loader, loss_fn=loss_fn, optimizer=optimizer, device=device, epoch=1,
+        desc="preflight", grad_clip_norm=args.grad_clip_norm, ignore_index=args.ignore_index,
+        class_weight_info=class_weight_info, label_smoothing=args.label_smoothing,
+        gradient_accumulation_steps=group, run_profile=args.run_profile,
+    )
+    if cuda:
+        torch.cuda.synchronize(device)
+    elapsed = time.perf_counter() - start
+    train_peak = int(torch.cuda.max_memory_allocated(device)) if cuda else None
+    val_peak = None
+    val_points = None
+    if val_dataset is not None and len(val_dataset):
+        val_rows = [r for r in val_dataset.get_window_summaries() if int(r["num_points"]) > 0]
+        if len(val_rows) != len(val_dataset):
+            raise RuntimeError("window summaries do not align with the validation samples")
+        largest = max(range(len(val_rows)), key=lambda i: (int(val_rows[i]["num_points"]), -i))
+        val_points = int(val_rows[largest]["num_points"])
+        if cuda:
+            torch.cuda.reset_peak_memory_stats(device)
+        model.eval()
+        with torch.no_grad():
+            model(move_batch_to_device(pad_point_window_collate([val_dataset[largest]]), device))
+        val_peak = int(torch.cuda.max_memory_allocated(device)) if cuda else None
+    steps = int(metrics.get("optimizer_steps", 0))
+    report = {
+        "train_windows": len(train_dataset),
+        "val_windows": len(val_dataset) if val_dataset is not None else 0,
+        "gradient_accumulation_steps": group,
+        "updates_per_epoch": _math.ceil(len(train_dataset) / group),
+        "preflight_windows": wanted,
+        "preflight_updates_done": steps,
+        "largest_train_window_points": int(rows[order[0]]["num_points"]) if order else None,
+        "largest_val_window_points": val_points,
+        "device": str(device),
+        "peak_memory_bytes_train": train_peak,
+        "peak_memory_bytes_val_forward": val_peak,
+        "seconds_per_update": (elapsed / steps) if steps else None,
+        "loss": args.loss,
+        "normalizer_rel_diff_max": metrics.get("normalizer_rel_diff_max"),
+        "normalizer_groups_exact": metrics.get("normalizer_groups_exact"),
+        "normalizer_groups_within_tolerance": metrics.get("normalizer_groups_within_tolerance"),
+        "checkpoints_written": False,
+        "train_window_composition": training_window_composition(train_dataset),
+    }
+    composition = report["train_window_composition"]
+    report["train_negative_only_window_rate"] = (composition["negative_only"] / len(train_dataset)
+                                                 if len(train_dataset) else None)
+    prov.write_private_json(output_dir / PREFLIGHT_REPORT_NAME, report)
+    print("preflight: " + ", ".join(f"{k}={v}" for k, v in report.items()))
+    return report
+
+
+def run_training(args: argparse.Namespace) -> None:
+    """CLI entry: an S5-18 stop leaves a private record of its reason and position before propagating."""
+    try:
+        train(args)
+    except TrainingStop as stop:
+        _write_training_stop(Path(args.output_dir), stop)
+        raise
 
 
 def train(args: argparse.Namespace) -> None:
@@ -801,6 +1373,10 @@ def train(args: argparse.Namespace) -> None:
         contract.assert_directory_mode_allowed()
     contract.assert_paths_allowed(train_paths, purpose="training inputs")
     contract.assert_paths_allowed(val_paths, purpose="validation inputs")
+    s5_18 = args.run_profile == RUN_PROFILE_S5_18
+    if s5_18:
+        # Role allow-lists by full identity SHA-256, still before any H5 is opened.
+        roles.assert_training_roles(contract, train_paths=train_paths, val_paths=val_paths)
 
     write_resolved_path_list(output_dir / "train_files.txt", train_paths)
     if val_paths:
@@ -891,6 +1467,22 @@ def train(args: argparse.Namespace) -> None:
     with (output_dir / "config.json").open("w", encoding="utf-8") as f:
         json.dump(config, f, indent=2, ensure_ascii=False)
 
+    run_provenance: dict[str, Any] | None = None
+    run_provenance_path = output_dir / prov.RUN_PROVENANCE_NAME
+    if s5_18:
+        run_provenance = prov.build_run_provenance(
+            split_manifest=contract.manifest.name if args.split_manifest is None else args.split_manifest,
+            manifest_sha256=contract.manifest.sha256,
+            train_identity_sha256=roles.manifest_identity(contract, "train_core"),
+            val_identity_sha256=roles.manifest_identity(contract, "validation"),
+            init_checkpoint_sha256=file_sha256(args.checkpoint) if args.checkpoint else None,
+            # The hash is of the config exactly as written to config.json (after a JSON round trip).
+            config=json.loads((output_dir / "config.json").read_text(encoding="utf-8")),
+            loss_spec=loss_spec_from_args(args),
+            git=prov.git_state(REPO_ROOT),
+        )
+        prov.write_private_json(run_provenance_path, run_provenance)
+
     if args.window_mode == "overlap":
         write_window_summary(output_dir / "train_window_summary.csv", split="train", dataset=train_dataset)
         if val_dataset is not None:
@@ -905,11 +1497,15 @@ def train(args: argparse.Namespace) -> None:
         **build_model_kwargs(args),
     ).to(device)
 
+    loss_kwargs: dict[str, Any] = {}
+    if is_composite_loss(args):
+        loss_kwargs = {name: getattr(args, name) for name in DICE_ARG_NAMES}
     loss_fn = build_loss(
         args.loss,
         ignore_index=args.ignore_index,
         class_weight=class_weight,
         label_smoothing=args.label_smoothing,
+        **loss_kwargs,
     ).to(device)
 
     optimizer = torch.optim.AdamW(
@@ -918,8 +1514,15 @@ def train(args: argparse.Namespace) -> None:
         weight_decay=args.weight_decay,
     )
 
+    if getattr(args, "preflight_updates", 0):
+        run_preflight(args=args, model=model, loss_fn=loss_fn, optimizer=optimizer, train_dataset=train_dataset,
+                      val_dataset=val_dataset, device=device, output_dir=output_dir,
+                      class_weight_info=class_weight_info)
+        return
+
     best_score = float("-inf")
     history: list[dict[str, Any]] = []
+    ap_by_epoch: dict[int, float | None] = {}
 
     print(f"Training Stage5 model on {device}")
     print(f"train files: {len(train_paths)}")
@@ -979,11 +1582,14 @@ def train(args: argparse.Namespace) -> None:
             class_weight_info=class_weight_info,
             label_smoothing=args.label_smoothing,
             gradient_accumulation_steps=args.gradient_accumulation_steps,
+            run_profile=args.run_profile,
         )
 
         val_metrics = None
         score = train_metrics.get(args.best_metric, -train_loss)
+        aggregated = None
         if val_loader is not None and epoch % args.val_every == 0:
+            aggregator = ValidationAggregator() if s5_18 else None
             with torch.no_grad():
                 _, val_metrics = run_one_epoch(
                     model=model,
@@ -996,8 +1602,15 @@ def train(args: argparse.Namespace) -> None:
                     ignore_index=args.ignore_index,
                     class_weight_info=class_weight_info,
                     label_smoothing=args.label_smoothing,
+                    run_profile=args.run_profile,
+                    val_aggregator=aggregator,
                 )
             score = val_metrics.get(args.best_metric, -val_metrics["loss"])
+            if aggregator is not None:
+                # T plan (management 6): the official evaluation's mean aggregation, computed in training.
+                aggregated = _aggregated_summary(aggregator, epoch)
+                val_metrics["aggregated"] = aggregated
+                ap_by_epoch[epoch] = aggregated["ap"]
 
         record = {
             "epoch": epoch,
@@ -1018,7 +1631,8 @@ def train(args: argparse.Namespace) -> None:
             val_metrics=val_metrics,
             best_score=max(best_score, score),
         )
-        if score >= best_score:
+        # S5-18: no best.pt -- the auxiliary best is chosen afterwards by validation AP (management 6).
+        if not s5_18 and score >= best_score:
             best_score = score
             save_checkpoint(
                 output_dir / "best.pt",
@@ -1031,8 +1645,9 @@ def train(args: argparse.Namespace) -> None:
                 best_score=best_score,
             )
         if args.save_every > 0 and epoch % args.save_every == 0:
+            epoch_checkpoint = output_dir / f"checkpoint_epoch_{epoch:04d}.pt"
             save_checkpoint(
-                output_dir / f"checkpoint_epoch_{epoch:04d}.pt",
+                epoch_checkpoint,
                 model=model,
                 optimizer=optimizer,
                 epoch=epoch,
@@ -1041,6 +1656,13 @@ def train(args: argparse.Namespace) -> None:
                 val_metrics=val_metrics,
                 best_score=best_score,
             )
+            if run_provenance is not None:
+                # The producer records each checkpoint's SHA-256 as it writes it (management 4.1).
+                prov.record_checkpoint(run_provenance, epoch_checkpoint, epoch=epoch)
+                prov.write_private_json(run_provenance_path, run_provenance, allow_overwrite=True)
+        if aggregated is not None:
+            # After the epoch is recorded and its checkpoint kept, so the stopped state can be examined.
+            _check_tp0_stop(aggregated, epoch)
 
         train_summary = (
             f"loss={train_metrics['loss']:.4f} "
@@ -1063,6 +1685,14 @@ def train(args: argparse.Namespace) -> None:
 
     with (output_dir / "history.json").open("w", encoding="utf-8") as f:
         json.dump(history, f, indent=2, ensure_ascii=False)
+
+    if run_provenance is not None:
+        # Only a run that completed every epoch reaches here; a stopped run selects nothing (management 6).
+        aux_best = select_aux_best(ap_by_epoch, epochs=args.epochs, run_provenance=run_provenance)
+        prov.write_private_json(output_dir / AUX_BEST_NAME, aux_best)
+        run_provenance["aux_best"] = {k: aux_best.get(k) for k in ("status", "epoch", "ap", "checkpoint_sha256")}
+        prov.write_private_json(run_provenance_path, run_provenance, allow_overwrite=True)
+        print(f"auxiliary best: {aux_best['status']}" + (f", epoch {aux_best['epoch']}" if aux_best.get("epoch") else ""))
 
 
 def parse_args() -> argparse.Namespace:
@@ -1170,7 +1800,25 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no_normalize_points", action="store_true")
     parser.add_argument("--cache_data", action="store_true")
 
-    parser.add_argument("--loss", default="cross_entropy", choices=["cross_entropy", "ce"])
+    parser.add_argument("--loss", default="cross_entropy", choices=["cross_entropy", "ce", "ce_dice"])
+    parser.add_argument(
+        "--run_profile",
+        choices=(RUN_PROFILE_LEGACY, RUN_PROFILE_S5_18),
+        default=RUN_PROFILE_LEGACY,
+        help="'s5_18' adds role allow-lists, run_provenance.json, stop conditions and S5-18 history keys, and "
+        "omits best.pt (S5-18 management 3.2/4.1/5/6). 'ce_dice' requires it.",
+    )
+    parser.add_argument(
+        "--preflight_updates",
+        type=int,
+        default=0,
+        help="s5_18 only: GPU preflight -- run this many optimizer updates on the largest training windows, "
+        "write a private report, save no checkpoint (management 8). 0 = a normal run.",
+    )
+    parser.add_argument("--dice_lambda", type=float, default=None, help="ce_dice only; no default")
+    parser.add_argument("--dice_epsilon", type=float, default=None, help="ce_dice only; no default")
+    parser.add_argument("--dice_negative_only", choices=DICE_NEGATIVE_ONLY_MODES, default=None,
+                        help="ce_dice only: 'exclude' (D0, S5-18) or 'smooth' (D1, synthetic comparison); no default")
     parser.add_argument("--ignore_index", type=int, default=-1)
     parser.add_argument(
         "--class_weight",
@@ -1209,4 +1857,4 @@ def parse_args() -> argparse.Namespace:
 
 
 if __name__ == "__main__":
-    train(parse_args())
+    run_training(parse_args())

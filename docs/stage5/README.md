@@ -82,6 +82,10 @@ Step 0の担当開始には[実装依頼書](s5-16/stage5_step0_implementation_h
 
 - [S5-17共有JSON](../../research/stage5/s5-17/README.md)：監査・登録・幾何診断・補完集計
 
+## S5-18
+
+- [stage5_s5_18_implementation_handoff.md](s5-18/stage5_s5_18_implementation_handoff.md)：新規実装チャット向け依頼書。共通評価器の再利用改修、CE対CE＋Diceの監査・仕様提案、固定条件・初回報告・実行承認の境界。
+
 ## 関連資料
 
 - [Stage4 crop品質調査依頼](../stage2to4/stage4/stage5_s5_12_stage4_crop_quality_investigation_request.md)

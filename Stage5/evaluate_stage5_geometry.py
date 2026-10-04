@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import os
 import re
@@ -19,6 +20,8 @@ if str(REPO_ROOT) not in sys.path:
 
 import numpy as np  # noqa: E402
 
+from stage5.evaluation import provenance as prov  # noqa: E402
+from stage5.evaluation import shared_schema  # noqa: E402
 from stage5.geometry import fl_estimate as fl  # noqa: E402
 from stage5.geometry import metrics as mt  # noqa: E402
 from stage5.geometry import postprocess as pp  # noqa: E402
@@ -58,6 +61,7 @@ from stage5.utils.geometry_inputs import (  # noqa: E402
 from stage5.utils.split_contract import ActiveContract, SplitContractError, resolve_active_contract  # noqa: E402
 from stage5.utils.split_identity import (  # noqa: E402
     COVERAGE_SCHEMA,
+    ArtifactCoverage,
     VIDEO_ID_PATTERN,
     IdentityError,
     contains_video_identity,
@@ -103,6 +107,24 @@ from stage5.utils.split_identity import (  # noqa: E402
 #
 # Not here: training, GPU, re-inference, production changes, mm results
 # (`--coordinate_mode mm` stops until the mm source contract is fixed).
+#
+# S5-18 S18-1 adds a PRODUCER-RECORD profile for new runs (S5-18 management
+# document 4.1-4.4), next to the S5-15 legacy profile above, which stays as it
+# was so that S5-17 remains reproducible:
+#
+#   verify-constants   Recomputes the post-process constants from train_core
+#                      GT once and compares them with the S5-17 stored values.
+#                      A difference is reported (shared JSON + exit 2); the
+#                      stored values are never replaced by recomputed ones.
+#   diagnose           One checkpoint of one arm. The evaluation directory must
+#                      carry the evaluator's own generation-time provenance and
+#                      coverage; --checkpoint_label, --expected_epoch and
+#                      --expected_checkpoint_sha256 are required and compared
+#                      with them. No after-the-fact register-coverage. Fixed
+#                      representations (c) main, (b)(d) secondary; fixed S5-17
+#                      constants; all post-processes on common rules. The shared
+#                      JSON (schema _v2) is checked against the item table in
+#                      stage5/evaluation/shared_schema.py before it is written.
 # ----------------------------------------------------------------------------
 
 DEFAULT_MANIFEST = "s5_16_bprime"
@@ -125,6 +147,36 @@ H17_5_REL_DIFF = 0.10
 FALLBACK_H17_2_REPRESENTATIONS = (fl.REP_AABB, fl.REP_AXIS, fl.REP_BEST_FRAME)
 RAW = CoordSpace.RAW_FRAME_PX
 LOCAL = CoordSpace.LOCAL_CROP_PX
+
+# S5-18 producer-record profile (management document 4.4). The constants are the
+# stored values of the S5-17 shared run.json (constants_from_train_core), which
+# is the authority -- not the rounded 15.46 shown in the reports.
+S5_17_RUN_JSON_SHA256 = "3348f49823967676d2ded96504725b91e4dda8659def089a1094ecbfcfd9035d"
+S5_17_P2_DISTANCE_RAW_PX = 15.459296601619856
+S5_17_P3_TOP_K = 230
+# The derivation the stored constants came from (S5-17 run.json constants_from_train_core, report 14.11-2):
+# the fixed train_core, every video input-evaluable, 2143 frames with a defined M1 length (the 3 undefined
+# ones are a legitimate part of that derivation, not an input failure) and 2146 GT-positive frames.
+S5_17_TRAIN_CORE_VIDEOS = 144
+S5_17_P2_SOURCE_FRAMES = 2143
+S5_17_P2_UNDEFINED_FRAMES = 3
+S5_17_P3_SOURCE_FRAMES = 2146
+S5_18_REPRESENTATIONS = (fl.REP_AXIS, fl.REP_OBB, fl.REP_BEST_FRAME)   # (c) main, (b)(d) secondary
+S5_18_FIXED_EPOCHS = (5, 10, 20)
+S5_18_SCHEMA = "stage5_s5_18_geometry_diagnosis_v2"
+S5_18_CONSTANTS_SCHEMA = "stage5_s5_18_constants_verification_v1"
+S5_18_LABEL = re.compile(r"^(a|b)_e([0-9]{2})(_best)?$")
+S5_18_PAIR_METRICS = (
+    ("center_error", "raw_px"),
+    ("endpoint_error_mean", "raw_px"),
+    ("endpoint_error_max", "raw_px"),
+    ("axis_angle_error_deg", "deg"),
+    ("length_relative_error", "ratio"),
+)
+S5_18_LIMITS = (
+    "Secondary diagnosis for the S5-18 loss comparison: 2D cross-section extent, not FL accuracy.",
+    "Post-processes other than P0 are descriptive on common rules; none is selected per arm.",
+)
 
 P3_NOTE = (
     "P3 is applied only to frames in which the saved pred_label has at least one positive point; it compares "
@@ -421,24 +473,7 @@ def load_evaluation_run(ctx: Context, directory: Path, name: str, args: argparse
     guard(ctx, files, PURPOSE_RUN_ARTIFACT)          # coverage hash, seal, allow-list -- before parsing
     summary = read_summary_json(files[0])
     rows = read_h5_metrics_rows(files[1])
-
-    expected = {"train_sanity": set(ctx.sanity_ids), "validation": ctx.allow[PURPOSE_PRED]}
-    for split, key in (("train_sanity", "selected_train_files"), ("validation", "validation_files")):
-        listed = [single_identity(Path(p).name, what=f"{name} summary {split} #{i}") for i, p in enumerate(summary[key])]
-        if len(set(listed)) != len(listed) or set(listed) != expected[split]:
-            raise SplitContractError(f"{name}: summary.json {split} list is not exactly the expected videos")
-    by_key: dict[tuple[str, str], dict[str, str]] = {}
-    for index, row in enumerate(rows):
-        split = row["split"]
-        identity = single_identity(Path(row["h5_path"]).name, what=f"{name} h5_metrics row #{index}")
-        if split not in expected or identity not in expected[split]:
-            raise SplitContractError(f"{name}: h5_metrics row #{index} is outside the expected videos")
-        if extract_video_identities(row["video_name"]) != (identity,) or (split, identity) in by_key:
-            raise SplitContractError(f"{name}: h5_metrics row #{index} is inconsistent or duplicated")
-        by_key[(split, identity)] = row
-    for split, ids in expected.items():
-        if {i for s, i in by_key if s == split} != ids:
-            raise SplitContractError(f"{name}: h5_metrics does not cover exactly the expected {split} videos")
+    by_key = _check_run_membership(ctx, summary, rows, name)
 
     if int(summary["checkpoint_epoch"]) != CHECKPOINT_EPOCHS[name] or Path(summary["checkpoint"]).name != f"{name}.pt":
         raise InputContractError(f"{name}: summary.json names a different checkpoint or epoch")
@@ -1049,6 +1084,342 @@ def _strip_frames(record: dict[str, Any]) -> dict[str, Any]:
 
 
 # ----------------------------------------------------------------------------
+# S5-18 producer-record profile
+# ----------------------------------------------------------------------------
+
+
+def geometry_coverage_name(label: str) -> str:
+    return f"geometry_diagnosis_{label}_coverage_DO_NOT_SHARE.json"
+
+
+def s5_17_constants() -> pp.PostprocessConstants:
+    return pp.PostprocessConstants(p2_distance_raw_px=S5_17_P2_DISTANCE_RAW_PX, p3_top_k=S5_17_P3_TOP_K,
+                                   source="s5_17_shared_run_json")
+
+
+def constants_inputs(video: VideoInput) -> dict[str, Any]:
+    """The train_core inputs of the post-process constants, computed as analyze_gt_video does."""
+    teacher = video.teacher
+    assert teacher is not None
+    gt = teacher.gt_positive
+    frames = _gt_frames(video, gt)
+    lengths_b: list[float] = []
+    undefined = 0
+    for geometry in frames.values():
+        if not geometry.present:
+            continue
+        m1 = geometry.instances[0]
+        if m1.axis_usable:
+            lengths_b.append(float(m1.length))
+        else:
+            undefined += 1
+    counts = [int(m.size) for m in group_by_frame(teacher.frame_order, gt).values()]
+    return {"frame_lengths_b": lengths_b, "m1_frames_length_undefined": undefined,
+            "gt_points_per_positive_frame": counts}
+
+
+def cmd_verify_constants(args: argparse.Namespace) -> int:
+    """Recompute the post-process constants from train_core GT once and compare them with the S5-17 record.
+
+    Passes only when ALL of these hold (report 14.11-2), never on the constants' values alone:
+      * the fixed train_core list was processed in full (its video count is the S5-17 one) and no video was
+        input-unevaluable -- a missing video can leave a median unchanged, so equal values prove nothing;
+      * the derivation counts equal the S5-17 ones: frames with a defined M1 length, frames whose length is
+        undefined (a legitimate part of the derivation, counted apart from input failures), GT-positive frames;
+      * P2 and K equal the stored values exactly.
+    Any difference is reported in the shared JSON and stops; the stored values are never replaced.
+    """
+    ctx = load_context(args, coverage_path=None)
+    guard(ctx, ctx.train_core, PURPOSE_GT)
+    inputs: dict[str, VideoInput] = {}
+    lengths: list[float] = []
+    counts: list[int] = []
+    undefined = 0
+    input_failures: Counter = Counter()
+    for path in ctx.train_core:
+        video = load_video(ctx, ctx.identity_of[str(path)], PURPOSE_GT, args)
+        inputs[video.alias] = video
+        if video.input_failure is not None:
+            input_failures[str(video.input_failure)] += 1
+            continue
+        item = constants_inputs(video)
+        lengths += item["frame_lengths_b"]
+        counts += item["gt_points_per_positive_frame"]
+        undefined += item["m1_frames_length_undefined"]
+    recomputed = pp.PostprocessConstants.from_train_core(lengths, counts) if lengths and counts else None
+    checks = {
+        "train_core_videos_processed": {"expected": S5_17_TRAIN_CORE_VIDEOS, "observed": len(ctx.train_core)},
+        "input_unevaluable_videos": {"expected": 0, "observed": int(sum(input_failures.values())),
+                                     "by_reason": dict(sorted(input_failures.items()))},
+        "p2_source_frames": {"expected": S5_17_P2_SOURCE_FRAMES, "observed": len(lengths)},
+        "p2_frames_length_undefined": {"expected": S5_17_P2_UNDEFINED_FRAMES, "observed": undefined},
+        "p3_source_frames": {"expected": S5_17_P3_SOURCE_FRAMES, "observed": len(counts)},
+        "p2_distance_raw_px": {"expected": S5_17_P2_DISTANCE_RAW_PX,
+                               "observed": recomputed.p2_distance_raw_px if recomputed else None},
+        "p3_top_k": {"expected": S5_17_P3_TOP_K, "observed": recomputed.p3_top_k if recomputed else None},
+    }
+    for entry in checks.values():
+        entry["equal"] = entry["observed"] == entry["expected"]
+    failed = [name for name, entry in checks.items() if not entry["equal"]]
+    shared = {
+        "schema": S5_18_CONSTANTS_SCHEMA,
+        "authority": {"source": "S5-17 shared run.json constants_from_train_core", "run_json_sha256": S5_17_RUN_JSON_SHA256,
+                      "p2_distance_raw_px": S5_17_P2_DISTANCE_RAW_PX, "p3_top_k": S5_17_P3_TOP_K,
+                      "p2_source_frames": S5_17_P2_SOURCE_FRAMES, "p2_frames_length_undefined": S5_17_P2_UNDEFINED_FRAMES,
+                      "p3_source_frames": S5_17_P3_SOURCE_FRAMES, "train_core_videos": S5_17_TRAIN_CORE_VIDEOS},
+        "checks": checks,
+        "passed": not failed,
+        "failed_checks": failed,
+        "input": _input_suspension(inputs, INPUT_MIN_TRAIN_CORE, len(ctx.train_core)),
+        "policy": "the stored values stay authoritative; a difference is reported, never substituted",
+        "git": {"dirty": git_state()["dirty"]},
+    }
+    write_shared_json(Path(args.shared_json), shared)
+    if failed:
+        raise GeometryContractError(f"verify-constants did not pass: {', '.join(failed)} "
+                                    "(reported in the shared JSON; the stored values are not substituted)")
+    print("verify-constants: train_core complete, derivation counts and constants equal the S5-17 record")
+    return 0
+
+
+def _parse_label(label: str, expected_epoch: int) -> str:
+    match = S5_18_LABEL.match(label)
+    if not match:
+        raise InputContractError("--checkpoint_label must look like a_e05, b_e20 or a_e07_best")
+    arm, epoch, best = match.group(1), int(match.group(2)), bool(match.group(3))
+    if epoch != int(expected_epoch):
+        raise InputContractError("--checkpoint_label names a different epoch than --expected_epoch")
+    if not best and epoch not in S5_18_FIXED_EPOCHS:
+        raise InputContractError(f"a fixed-epoch label must name one of {S5_18_FIXED_EPOCHS}")
+    return arm
+
+
+def _check_record_roles(ctx: Context, record: dict[str, Any]) -> None:
+    roles = record.get("roles") or {}
+    if (roles.get("validation") or {}).get("identity_sha256") != ctx.contract.manifest.lists["validation"]["identity_sha256"]:
+        raise SplitContractError("the evaluation's validation role differs from the manifest's validation")
+    if (roles.get("train_sanity") or {}).get("identity_set_fingerprint") != prov.identity_set_fingerprint(ctx.sanity_ids):
+        raise SplitContractError("the evaluation's sanity set differs from the Step 0 sanity3")
+    if record.get("manifest_sha256") != ctx.contract.manifest.sha256:
+        raise SplitContractError("the evaluation was produced under a different manifest")
+    window = record["window"]
+    if (int(window["size"]), int(window["stride"]), bool(window["include_tail"])) != EXPECTED_WINDOW:
+        raise InputContractError(f"the evaluation's window differs from {EXPECTED_WINDOW}")
+
+
+def load_evaluation_run_producer(ctx: Context, directory: Path, label: str, expected_epoch: int,
+                                 expected_sha256: str, record: dict[str, Any]) -> EvaluationRun:
+    """Producer-record counterpart of load_evaluation_run: coverage from generation, epoch/hash from arguments."""
+    files = [directory / "summary.json", directory / "h5_metrics.csv"]
+    guard(ctx, files, PURPOSE_RUN_ARTIFACT)          # generation-time coverage, seal, allow-list -- before parsing
+    summary = read_summary_json(files[0])
+    rows = read_h5_metrics_rows(files[1])
+    by_key = _check_run_membership(ctx, summary, rows, label)
+    if int(summary["checkpoint_epoch"]) != int(expected_epoch):
+        raise InputContractError(f"{label}: summary.json names a different epoch")
+    if Path(summary["checkpoint"]).name != record["checkpoint"]["file_name"]:
+        raise InputContractError(f"{label}: summary.json names a different checkpoint file than the provenance")
+    window = (int(summary["window_size_frames"]), int(summary["window_stride_frames"]),
+              bool(summary["include_tail_window"]))
+    if window != EXPECTED_WINDOW:
+        raise InputContractError(f"{label}: evaluation window {window} differs from {EXPECTED_WINDOW}")
+    # The checkpoint file itself is re-hashed: a recorded hash that does not match stops.
+    hash_state = {"checkpoint": _hash_state(Path(summary["checkpoint"]), expected_sha256),
+                  "evaluation_revision": "recorded" if (record.get("git") or {}).get("head") else "unknown"}
+    return EvaluationRun(label, directory, summary, by_key, hash_state)
+
+
+def _check_run_membership(ctx: Context, summary: dict[str, Any], rows: list[dict[str, str]], name: str
+                          ) -> dict[tuple[str, str], dict[str, str]]:
+    expected = {"train_sanity": set(ctx.sanity_ids), "validation": ctx.allow[PURPOSE_PRED]}
+    for split, key in (("train_sanity", "selected_train_files"), ("validation", "validation_files")):
+        listed = [single_identity(Path(p).name, what=f"{name} summary {split} #{i}") for i, p in enumerate(summary[key])]
+        if len(set(listed)) != len(listed) or set(listed) != expected[split]:
+            raise SplitContractError(f"{name}: summary.json {split} list is not exactly the expected videos")
+    by_key: dict[tuple[str, str], dict[str, str]] = {}
+    for index, row in enumerate(rows):
+        split = row["split"]
+        identity = single_identity(Path(row["h5_path"]).name, what=f"{name} h5_metrics row #{index}")
+        if split not in expected or identity not in expected[split]:
+            raise SplitContractError(f"{name}: h5_metrics row #{index} is outside the expected videos")
+        if extract_video_identities(row["video_name"]) != (identity,) or (split, identity) in by_key:
+            raise SplitContractError(f"{name}: h5_metrics row #{index} is inconsistent or duplicated")
+        by_key[(split, identity)] = row
+    for split, ids in expected.items():
+        if {i for s, i in by_key if s == split} != ids:
+            raise SplitContractError(f"{name}: h5_metrics does not cover exactly the expected {split} videos")
+    return by_key
+
+
+def _gt_side_record(video: VideoInput, frames) -> dict[str, Any]:
+    teacher = video.teacher
+    assert teacher is not None
+    gt = teacher.gt_positive
+    multi = large = 0
+    for geometry in frames.values():
+        if geometry.present and len(geometry.instances) > 1:
+            multi += 1
+            change = mt.relative_change(fl.frame_length(geometry.instances[0], fl.REP_OBB),
+                                        fl.frame_length(geometry.merged, fl.REP_OBB))
+            large += int(change is not None and change > H17_5_REL_DIFF)
+    return {
+        "pseudo3d_reference": fl.estimate_pseudo3d_axis(teacher.points[gt]).as_record() if gt.any() else None,
+        "bbox_consistency": _bbox_consistency(video, frames),
+        "multi_instance_frames": multi,
+        "m1_m2_length_diff_over_10pct": large,
+    }
+
+
+def _gt_side_aggregate(records: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    pseudo, pseudo_failures, pseudo_absent = [], Counter(), 0
+    iou, long_diff, bbox_frames, bbox_videos = [], [], 0, 0
+    multi = large = videos_with_multi = 0
+    for record in records.values():
+        reference = record["pseudo3d_reference"]
+        if reference is None:
+            pseudo_absent += 1
+        elif reference.get("failure"):
+            pseudo_failures[reference["failure"]] += 1
+            pseudo.append(None)
+        else:
+            pseudo.append(reference["value"])
+        bbox = record["bbox_consistency"]
+        if int(bbox.get("n_frames", 0)) > 0:
+            bbox_videos += 1
+            bbox_frames += int(bbox["n_frames"])
+            iou.append((bbox.get("iou") or {}).get("median"))
+            long_diff.append((bbox.get("long_side_rel_diff") or {}).get("median"))
+        multi += record["multi_instance_frames"]
+        large += record["m1_m2_length_diff_over_10pct"]
+        videos_with_multi += int(record["multi_instance_frames"] > 0)
+    return {
+        "note": "GT-side, arm-invariant descriptive quantities of this group (the S5-17 supplement items)",
+        "e_pseudo3d_reference": {"n_videos": len(records), "n_without_gt_points": pseudo_absent,
+                                 "failures_by_reason": dict(sorted(pseudo_failures.items())),
+                                 "value_pseudo3d_units": mt.summarize(pseudo), "unit": "pseudo3d_units",
+                                 "note": "reference only; not mm and not a bone length"},
+        "bbox_consistency": {"n_videos_compared": bbox_videos, "n_videos_without_compared_frames": len(records) - bbox_videos,
+                             "n_frames_compared_total": bbox_frames, "iou_video_median": mt.summarize(iou),
+                             "long_side_relative_difference_video_median": mt.summarize(long_diff)},
+        "multiple_instances": {"n_videos": len(records), "n_videos_with_multi_instance_frames": videos_with_multi,
+                               "multi_instance_frames": multi, "m1_m2_length_diff_over_10pct_frames": large,
+                               "share_of_multi_instance_frames": mt.safe_ratio(large, multi)},
+    }
+
+
+def _pair_summary(records: dict[str, dict[str, Any]], name: str) -> dict[str, Any]:
+    pairs = [pair for r in records.values() for pair in r["postprocess"][name]["matched_pairs"]]
+    entry: dict[str, Any] = {
+        "denominator": "M3-matched GT/prediction instance pairs (conditional on a match)",
+        "n_pairs": len(pairs),
+        "n_videos_with_pairs": sum(1 for r in records.values() if r["postprocess"][name]["matched_pairs"]),
+    }
+    for metric, unit in S5_18_PAIR_METRICS:
+        entry[metric] = {"unit": unit, **mt.summarize([p.get(metric) for p in pairs])}
+    entry["abs_length_relative_error"] = {
+        "unit": "ratio",
+        **mt.summarize([None if p.get("length_relative_error") is None else abs(p["length_relative_error"])
+                        for p in pairs]),
+    }
+    return entry
+
+
+def cmd_diagnose(args: argparse.Namespace) -> int:
+    if args.coordinate_mode != "pixel":
+        raise GeometryContractError(
+            "mm mode stops: the mm/pixel source, key, granularity and frame mapping are not fixed (management 5.4)"
+        )
+    arm = _parse_label(args.checkpoint_label, args.expected_epoch)
+    out_dir = private_dir(Path(args.private_out_dir))
+    ctx = load_context(args, coverage_path=None)
+    guard(ctx, ctx.validation, PURPOSE_PRED)
+    directory = Path(args.evaluation_dir)
+    # Provenance before anything with video content: hashes of the coverage and the artifacts, epoch, checkpoint.
+    record = prov.verify_evaluation_directory(directory, expected_epoch=args.expected_epoch,
+                                              expected_checkpoint_sha256=args.expected_checkpoint_sha256)
+    _check_record_roles(ctx, record)
+    coverage = ArtifactCoverage.from_json(directory / prov.EVALUATION_COVERAGE_NAME)
+    ctx = dataclasses.replace(ctx, contract=dataclasses.replace(ctx.contract, coverage=coverage))
+    run = load_evaluation_run_producer(ctx, directory, args.checkpoint_label, args.expected_epoch,
+                                       args.expected_checkpoint_sha256, record)
+    constants = s5_17_constants()
+    reps = list(S5_18_REPRESENTATIONS)
+
+    tables: dict[str, Any] = {}
+    private_rows: dict[str, Any] = {}
+    for group, ids, split, purpose in (
+        ("validation", [ctx.identity_of[str(p)] for p in ctx.validation], "validation", PURPOSE_PRED),
+        ("sanity_in_sample", ctx.sanity_ids, "train_sanity", PURPOSE_IN_SAMPLE),
+    ):
+        inputs: dict[str, VideoInput] = {}
+        records: dict[str, Any] = {}
+        gt_side: dict[str, Any] = {}
+        for identity in ids:
+            video = load_video(ctx, identity, purpose, args)
+            inputs[video.alias] = video
+            if video.input_failure is not None:
+                continue
+            frames = _gt_frames(video, video.teacher.gt_positive)
+            pred = load_prediction(ctx, run, video, split, purpose)
+            records[video.alias] = analyze_prediction_video(video, pred, frames, _estimates(frames, "gt"), reps,
+                                                            constants)
+            gt_side[video.alias] = _gt_side_record(video, frames)
+        minimum = args.min_validation_evaluable if group == "validation" else len(ids)
+        aggregate = aggregate_predictions(records, inputs, reps)
+        for name in pp.POSTPROCESSES:
+            aggregate[name]["matched_pairs"] = _pair_summary(records, name)
+        tables[group] = {"input": _input_suspension(inputs, minimum, len(ids)), "postprocess": aggregate,
+                         "gt_side": _gt_side_aggregate(gt_side)}
+        private_rows[group] = records
+
+    shared = {
+        "schema": S5_18_SCHEMA,
+        "checkpoint_label": args.checkpoint_label,
+        "arm": arm,
+        "coordinate_mode": "pixel",
+        "coordinate_space": RAW.value,
+        "mm_available": False,
+        "contract": {"manifest": args.split_manifest,
+                     "train_core_identity16": ctx.contract.manifest.lists["train_core"]["identity_sha256"][:16],
+                     "validation_identity16": ctx.contract.manifest.lists["validation"]["identity_sha256"][:16]},
+        "provenance": {**prov.shared_summary(record), "checkpoint_file_hash_state": run.hash_state["checkpoint"],
+                       "evaluation_revision": run.hash_state["evaluation_revision"]},
+        "constants": {"p2_distance_raw_px": constants.p2_distance_raw_px, "p3_top_k": constants.p3_top_k,
+                      "source": "S5-17 shared run.json constants_from_train_core (stored values are authoritative)",
+                      "s5_17_run_json_sha256": S5_17_RUN_JSON_SHA256},
+        "representations": reps,
+        "primary_representation": fl.REP_AXIS,
+        "non_deterioration_postprocess": "P0",
+        "input_minimums": {"validation": args.min_validation_evaluable,
+                           "synthetic_override": args.min_validation_evaluable != INPUT_MIN_VALIDATION},
+        "tables": tables,
+        "notes": {"p3": P3_NOTE, "metrics": METRIC_NOTE,
+                  "prior_only": "not computed in S5-18 (it needs train_core GT; S5-17 recorded it)"},
+        "limits": list(LIMITS) + list(S5_18_LIMITS),
+        "git": {"dirty": git_state()["dirty"]},
+    }
+    shared_schema.assert_conforms(json.loads(json.dumps(shared, default=_json_default)), shared_schema.S5_18_GEOMETRY_SPEC)
+    # The private record names only the videos it analysed (validation + sanity3), and its coverage is recorded
+    # at generation (producer side) so that a later reader can guard it before parsing. Never overwritten.
+    record_name = f"geometry_diagnosis_{args.checkpoint_label}_DO_NOT_SHARE.json"
+    coverage_path = out_dir / geometry_coverage_name(args.checkpoint_label)
+    if (out_dir / record_name).exists() or coverage_path.exists():
+        raise InputContractError(f"{args.checkpoint_label}: a diagnosis record already exists; it is not overwritten")
+    analysed = [ctx.identity_of[str(p)] for p in ctx.validation] + list(ctx.sanity_ids)
+    write_private_json(out_dir, record_name, {
+        "alias_map": {ctx.alias_of[i]: {"identity": i, "path": str(ctx.path_of[i])} for i in analysed},
+        "prediction_records": private_rows,
+        "evaluation_provenance": record,
+        "git": git_state(),
+    })
+    prov.write_generation_coverage(coverage_path, [out_dir / record_name], analysed,
+                                   producer="evaluate_stage5_geometry.py diagnose", git=git_state())
+    write_shared_json(Path(args.shared_json), shared)
+    print(f"diagnose complete: {args.checkpoint_label}; aggregates in the shared JSON, per-video records private")
+    return 0
+
+
+# ----------------------------------------------------------------------------
 # CLI
 # ----------------------------------------------------------------------------
 
@@ -1100,6 +1471,28 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             cmd.add_argument("--min_validation_evaluable", type=int, default=INPUT_MIN_VALIDATION,
                              help=argparse.SUPPRESS)
         cmd.set_defaults(func=func)
+
+    verify = sub.add_parser("verify-constants", help="S5-18: recompute the post-process constants once and compare")
+    _common(verify)
+    verify.add_argument("--intermediate_root", required=True)
+    verify.add_argument("--intermediate_suffix", default="_pseudo3d.h5")
+    verify.add_argument("--private_out_dir", required=True)
+    verify.add_argument("--shared_json", required=True)
+    verify.set_defaults(func=cmd_verify_constants)
+
+    diag = sub.add_parser("diagnose", help="S5-18: one checkpoint of one arm, producer-record profile")
+    _common(diag)
+    diag.add_argument("--intermediate_root", required=True)
+    diag.add_argument("--intermediate_suffix", default="_pseudo3d.h5")
+    diag.add_argument("--evaluation_dir", required=True, help="evaluate_stage5.py output (S5-18 profile)")
+    diag.add_argument("--checkpoint_label", required=True, help="a_e05, b_e20, a_e07_best, ...")
+    diag.add_argument("--expected_epoch", type=int, required=True)
+    diag.add_argument("--expected_checkpoint_sha256", required=True)
+    diag.add_argument("--coordinate_mode", choices=("pixel", "mm"), required=True)
+    diag.add_argument("--private_out_dir", required=True)
+    diag.add_argument("--shared_json", required=True)
+    diag.add_argument("--min_validation_evaluable", type=int, default=INPUT_MIN_VALIDATION, help=argparse.SUPPRESS)
+    diag.set_defaults(func=cmd_diagnose)
     return parser.parse_args(argv)
 
 
@@ -1108,7 +1501,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return int(args.func(args))
     except (SplitContractError, InputContractError, GeometryContractError, IdentityError, FixedListError,
-            PrivacyError) as error:
+            PrivacyError, prov.ProvenanceError, shared_schema.SharedSchemaError) as error:
         print(f"STOP ({error.__class__.__name__}): {scrub(str(error))}", file=sys.stderr)
         return 2
     except Exception as error:  # noqa: BLE001 -- the traceback may carry paths; keep it private

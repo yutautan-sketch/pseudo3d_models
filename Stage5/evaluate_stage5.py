@@ -32,9 +32,20 @@ from stage5.utils.visualization_export import (
     write_selected_probability_ply,
 )
 from stage5.utils.split_contract import resolve_active_contract
+from stage5.utils.split_identity import file_sha256
+from stage5.evaluation import provenance as prov
+from stage5.evaluation import roles
 
 
 DEFAULT_FIXED_TRAIN_VIDEO = "20250626_124212_7300"
+# S5-18 S18-1 (management document 3.2 / 4.1). The legacy profile keeps the
+# historical behaviour; the s5_18 profile adds role allow-lists, the Step 0
+# sanity3, checkpoint verification against the run's provenance, and a
+# generation-time coverage + provenance record. It is selected by the S5-18
+# launcher, never by a default.
+PROFILE_LEGACY = "legacy"
+PROFILE_S5_18 = "s5_18"
+S5_18_WINDOW = (16, 8, True)
 COUNT_KEYS = (
     "true_positive_count",
     "false_positive_count",
@@ -364,6 +375,11 @@ def evaluate(args: argparse.Namespace) -> None:
         raise RuntimeError("CUDA was requested but torch.cuda.is_available() is False")
 
     output_dir = Path(args.output_dir)
+    s5_18 = args.evaluation_profile == PROFILE_S5_18
+    if s5_18:
+        _check_s5_18_arguments(args)
+        if output_dir.exists() and any(output_dir.iterdir()):
+            raise ValueError("S5-18 profile: the output directory must be new or empty")
     output_dir.mkdir(parents=True, exist_ok=True)
     train_paths = read_path_list(args.train_list) if args.train_list else []
     val_paths = read_path_list(args.val_list) if args.val_list else []
@@ -382,6 +398,10 @@ def evaluate(args: argparse.Namespace) -> None:
     )
     contract.assert_paths_allowed(train_paths, purpose="evaluation train-sanity inputs")
     contract.assert_paths_allowed(val_paths, purpose="evaluation validation inputs")
+    s5_18_state: dict[str, Any] | None = None
+    if s5_18:
+        # Roles and run provenance are settled before any H5 or the checkpoint is opened.
+        s5_18_state = _prepare_s5_18(args, contract, train_paths, val_paths)
 
     overlap = set(train_paths) & set(val_paths)
     if overlap:
@@ -407,8 +427,15 @@ def evaluate(args: argparse.Namespace) -> None:
     write_path_list(output_dir / "validation_files.txt", val_paths)
 
     # Keep optimizer state and other checkpoint payloads off the GPU.
+    # S5-18: hash the bytes BEFORE loading them, then tie them to the run's record for this epoch.
+    checkpoint_sha256 = file_sha256(args.checkpoint) if s5_18 else None
     checkpoint = load_checkpoint(args.checkpoint, map_location="cpu")
     checkpoint_epoch = checkpoint.get("epoch")
+    if s5_18_state is not None:
+        if checkpoint_epoch is None:
+            raise prov.ProvenanceError("the checkpoint records no epoch")
+        prov.verify_checkpoint(s5_18_state["run_provenance"], checkpoint_sha256=checkpoint_sha256,
+                               file_name=Path(args.checkpoint).name, epoch=int(checkpoint_epoch))
     model, config, features, normalize_points = model_from_checkpoint(
         checkpoint,
         device=device,
@@ -431,6 +458,8 @@ def evaluate(args: argparse.Namespace) -> None:
         else bool(config.get("include_tail_window", True))
     )
     ignore_index = int(config.get("ignore_index", -1))
+    if s5_18 and (window_size_frames, window_stride_frames, bool(include_tail_window)) != S5_18_WINDOW:
+        raise ValueError(f"S5-18 profile: the evaluation window must be {S5_18_WINDOW}")
 
     checkpoint_name = Path(args.checkpoint).stem
     h5_rows: list[dict[str, Any]] = []
@@ -542,12 +571,82 @@ def evaluate(args: argparse.Namespace) -> None:
     with (output_dir / "summary.json").open("w", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=2, ensure_ascii=False)
 
+    if s5_18_state is not None:
+        _write_s5_18_records(
+            args,
+            output_dir=output_dir,
+            state=s5_18_state,
+            checkpoint_sha256=checkpoint_sha256,
+            checkpoint_epoch=int(checkpoint_epoch),
+            window=(window_size_frames, window_stride_frames, bool(include_tail_window)),
+        )
+
     print("Stage5 evaluation passed.")
     print(f"checkpoint: {args.checkpoint}")
     print(f"train sanity files: {len(selected_train)}")
     print(f"validation files: {len(val_paths)}")
     print(f"window metrics: {len(window_rows)}")
     print(f"output: {output_dir}")
+
+
+def _check_s5_18_arguments(args: argparse.Namespace) -> None:
+    missing = [name for name in ("run_provenance", "selected_train_list", "train_list", "val_list")
+               if not getattr(args, name)]
+    if missing:
+        raise ValueError(f"S5-18 profile requires: {', '.join('--' + m for m in missing)}")
+    if not args.no_write_ply:
+        raise ValueError("S5-18 profile: PLY output is not produced; pass --no_write_ply")
+    if args.no_save_predictions:
+        raise ValueError("S5-18 profile: prediction NPZs are required for the geometry diagnosis")
+
+
+def _prepare_s5_18(args: argparse.Namespace, contract, train_paths: list[Path], val_paths: list[Path]
+                   ) -> dict[str, Any]:
+    sanity_list = Path(args.selected_train_list)
+    sanity_paths = read_path_list(sanity_list)
+    sanity_ids = roles.assert_evaluation_roles(contract, train_core_paths=train_paths, val_paths=val_paths,
+                                               sanity_list=sanity_list, sanity_paths=sanity_paths)
+    val_ids = roles.list_identities(val_paths, label="validation")
+    run_provenance_path = Path(args.run_provenance)
+    run_provenance = prov.load_run_provenance(run_provenance_path)
+    prov.verify_run_contract(
+        run_provenance,
+        manifest_sha256=contract.manifest.sha256,
+        train_identity_sha256=roles.manifest_identity(contract, "train_core"),
+        val_identity_sha256=roles.manifest_identity(contract, "validation"),
+    )
+    return {
+        "run_provenance": run_provenance,
+        "run_provenance_sha256": file_sha256(run_provenance_path),
+        "manifest_sha256": contract.manifest.sha256,
+        "sanity_ids": sanity_ids,
+        "sanity_list_sha256": file_sha256(sanity_list),
+        "val_ids": val_ids,
+        "train_core_identity_sha256": roles.manifest_identity(contract, "train_core"),
+        "validation_identity_sha256": roles.manifest_identity(contract, "validation"),
+    }
+
+
+def _write_s5_18_records(args: argparse.Namespace, *, output_dir: Path, state: dict[str, Any],
+                         checkpoint_sha256: str, checkpoint_epoch: int, window: tuple[int, int, bool]) -> None:
+    """Generation-time coverage for the multi-video artifacts, then the evaluation's provenance record."""
+    prov.write_evaluation_records(
+        output_dir,
+        checkpoint_epoch=checkpoint_epoch,
+        checkpoint_sha256=checkpoint_sha256,
+        checkpoint_file_name=Path(args.checkpoint).name,
+        run_provenance_sha256=state["run_provenance_sha256"],
+        split_manifest=args.split_manifest,
+        manifest_sha256=state["manifest_sha256"],
+        train_core_identity_sha256=state["train_core_identity_sha256"],
+        validation_identity_sha256=state["validation_identity_sha256"],
+        val_ids=state["val_ids"],
+        sanity_ids=state["sanity_ids"],
+        sanity_list_sha256=state["sanity_list_sha256"],
+        window=window,
+        git=prov.git_state(REPO_ROOT),
+        producer="evaluate_stage5.py (S5-18 profile)",
+    )
 
 
 def parse_args() -> argparse.Namespace:
@@ -596,6 +695,14 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--no_write_ply", action="store_true")
     parser.add_argument("--no_save_predictions", action="store_true")
+    parser.add_argument(
+        "--evaluation_profile",
+        choices=(PROFILE_LEGACY, PROFILE_S5_18),
+        default=PROFILE_LEGACY,
+        help="'s5_18' adds role allow-lists, the Step 0 sanity3, checkpoint verification against "
+        "--run_provenance, and generation-time coverage/provenance records (S5-18 management 3.2/4.1)",
+    )
+    parser.add_argument("--run_provenance", default=None, help="run_provenance.json of the training run (s5_18)")
     return parser.parse_args()
 
 
