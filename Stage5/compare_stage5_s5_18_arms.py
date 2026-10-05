@@ -32,7 +32,8 @@ from stage5.utils.split_identity import ArtifactCoverage, IdentityError  # noqa:
 #     SHA-256 of every checkpoint (never typed in), aux_best_selection.json the
 #     auxiliary best;
 #   * one evaluate_stage5.py --evaluation_profile s5_18 directory per checkpoint
-#     label (a_e05 ... b_e20, a_eNN_best, b_eNN_best): its generation-time
+#     label (a_e05 ... b_e20, a_eNN_best, b_eNN_best; an auxiliary best at a
+#     fixed epoch reuses that epoch's directory, resolve_targets): its generation-time
 #     provenance / coverage / artifact hashes are checked, then summary.json,
 #     h5_metrics.csv and window_metrics.csv are read under that coverage and the
 #     seal / purpose guard, and each NPZ is checked against the window layout and
@@ -96,15 +97,20 @@ def _window_f1(directory: Path, ctx, split: str) -> dict[str, Any]:
     return _threshold_metrics(tp, fp, fn, tn)
 
 
-def evaluate_label(ctx, args: argparse.Namespace, label: str, directory: Path, epoch: int, sha256: str
-                   ) -> dict[str, Any]:
+def evaluate_label(ctx, args: argparse.Namespace, label: str, directory: Path, epoch: int, sha256: str,
+                   groups: Sequence[tuple[str, str, str]] = GROUPS) -> dict[str, Any]:
+    """Official metrics of one evaluation directory; only the teacher H5 / NPZ of `groups` are opened.
+
+    The comparison uses both groups (the default); the T-plan agreement check passes validation only (report
+    14.25.2). The record-level checks (provenance, coverage, h5_metrics rows of both splits) run either way.
+    """
     record = prov.verify_evaluation_directory(directory, expected_epoch=epoch, expected_checkpoint_sha256=sha256)
     geo._check_record_roles(ctx, record)
     coverage = ArtifactCoverage.from_json(directory / prov.EVALUATION_COVERAGE_NAME)
     lctx = geo.dataclasses.replace(ctx, contract=geo.dataclasses.replace(ctx.contract, coverage=coverage))
     run = geo.load_evaluation_run_producer(lctx, directory, label, epoch, sha256, record)
     out: dict[str, Any] = {"provenance": prov.shared_summary(record), "groups": {}, "per_video": {}}
-    for group, split, purpose in GROUPS:
+    for group, split, purpose in groups:
         ids = ([lctx.identity_of[str(p)] for p in lctx.validation] if group == "validation" else lctx.sanity_ids)
         ys, ps = [], []
         tp = fp = fn = tn = 0
@@ -286,23 +292,37 @@ def _run_records(run_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     return record, aux
 
 
-def _labels(aux: dict[str, Any], arm: str) -> dict[str, int]:
-    labels = {f"{arm}_e{e:02d}": e for e in FIXED_EPOCHS}
+def resolve_targets(aux: dict[str, Any], arm: str) -> dict[str, tuple[int, str]]:
+    """Report label -> (epoch, evaluation directory label) for the fixed epochs and the auxiliary best.
+
+    An auxiliary best at a fixed epoch is the same checkpoint: it keeps its own report label but reuses that
+    fixed epoch's evaluation directory (report 14.28-3 (a)). The comparison, the T-plan agreement check and
+    the evaluation launcher resolve targets by this one rule.
+    """
+    targets = {f"{arm}_e{e:02d}": (e, f"{arm}_e{e:02d}") for e in FIXED_EPOCHS}
     if aux.get("status") == "selected":
-        labels[f"{arm}_e{int(aux['epoch']):02d}_best"] = int(aux["epoch"])
-    return labels
+        epoch = int(aux["epoch"])
+        label = f"{arm}_e{epoch:02d}_best"
+        targets[label] = (epoch, f"{arm}_e{epoch:02d}" if epoch in FIXED_EPOCHS else label)
+    return targets
 
 
 def run(args: argparse.Namespace) -> int:
     ctx = geo.load_context(args, coverage_path=None)
     geo.guard(ctx, ctx.validation, geo.PURPOSE_PRED)
-    records, auxes, evaluations, geometry = {}, {}, {}, {}
+    records, auxes, evaluations, evaluation_labels, geometry = {}, {}, {}, {}, {}
     for arm, run_dir in (("a", Path(args.run_a)), ("b", Path(args.run_b))):
         records[arm], auxes[arm] = _run_records(run_dir)
-        for label, epoch in _labels(auxes[arm], arm).items():
+        for label, (epoch, directory_label) in resolve_targets(auxes[arm], arm).items():
+            if directory_label in evaluations:
+                # the auxiliary best at a fixed epoch: the same checkpoint, already verified and evaluated
+                evaluations[label] = evaluations[directory_label]
+                evaluation_labels[label] = directory_label
+                continue
             sha = prov.checkpoint_entry(records[arm], epoch)["sha256"]
-            directory = Path(getattr(args, f"evaluation_root_{arm}")) / label
+            directory = Path(getattr(args, f"evaluation_root_{arm}")) / directory_label
             evaluations[label] = evaluate_label(ctx, args, label, directory, epoch, sha)
+            evaluation_labels[label] = directory_label
             if not label.endswith("_best"):
                 geometry[label] = load_geometry(ctx, Path(getattr(args, f"geometry_private_{arm}")), label,
                                                 evaluations[label]["provenance"])
@@ -324,7 +344,8 @@ def run(args: argparse.Namespace) -> int:
                      "note": "reported beside the main comparison; never changes the decision (13.15 / 7.2)"}
     shared = {
         "schema": SHARED_SCHEMA,
-        "labels": {label: {"groups": e["groups"], "provenance": e["provenance"]} for label, e in evaluations.items()},
+        "labels": {label: {"groups": e["groups"], "provenance": e["provenance"],
+                           "evaluation_label": evaluation_labels[label]} for label, e in evaluations.items()},
         "fixed_epochs": {str(e): {k: v for k, v in c.items()} for e, c in components.items()},
         "decision": decision,
         "auxiliary_best": auxiliary,

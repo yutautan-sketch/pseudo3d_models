@@ -6,6 +6,9 @@ set -euo pipefail
 #
 #   ROLE=fixed     EPOCH in {5, 10, 20}                          (main comparison)
 #   ROLE=aux_best  EPOCH = the run's aux_best_selection.json      (auxiliary best)
+#                  An auxiliary best at a fixed epoch is the same checkpoint: nothing
+#                  runs, the fixed epoch's evaluation and geometry are reused
+#                  (report 14.28-3 (a); compare_stage5_s5_18_arms.resolve_targets).
 #
 # MODE (default dry_run):
 #   dry_run           validate and print the commands; nothing runs
@@ -13,6 +16,10 @@ set -euo pipefail
 #                     the Step 0 sanity3 in one launch, NPZ kept, no PLY    [GPU, S18-5]
 #   geometry          evaluate_stage5_geometry.py diagnose on that evaluation  [CPU]
 #   verify_constants  evaluate_stage5_geometry.py verify-constants, once      [CPU, S18-4]
+#   agreement         check_stage5_s5_18_val_agreement.py for the arm (every
+#                     fixed epoch and the auxiliary best; no EPOCH / ROLE); its
+#                     exit status (1 failure or stop, 2 auxiliary best not
+#                     checked, 3 unexpected) is passed on unchanged     [CPU, S18-5]
 # Every mode other than dry_run needs CONFIRM=1 and its own approval.
 #
 # The expected checkpoint SHA-256 is taken from the run's own
@@ -55,8 +62,8 @@ case "${ARM}" in
 esac
 MODE="${MODE:-dry_run}"
 case "${MODE}" in
-  dry_run|evaluate|geometry|verify_constants) ;;
-  *) echo "MODE must be dry_run, evaluate, geometry or verify_constants; got ${MODE}" >&2; exit 1 ;;
+  dry_run|evaluate|geometry|verify_constants|agreement) ;;
+  *) echo "MODE must be dry_run, evaluate, geometry, verify_constants or agreement; got ${MODE}" >&2; exit 1 ;;
 esac
 CONFIRM="${CONFIRM:-0}"
 if [[ "${MODE}" != "dry_run" && "${CONFIRM}" != "1" ]]; then
@@ -82,6 +89,28 @@ if [[ "${MODE}" == "verify_constants" ]]; then
   exit 0
 fi
 
+if [[ "${MODE}" == "agreement" ]]; then
+  AGREEMENT_SHARED="${PRIVATE_ROOT}/shared/agreement_EX${EX_DATE}_${ARM}.json"
+  AGREEMENT_PRIVATE="${PRIVATE_ROOT}/${EXPERIMENT_NAME}/agreement"
+  for path in "${RUN_DIR}/run_provenance.json" "${S5_18_TRAIN_LIST}" "${S5_18_VAL_LIST}" "${S5_18_SANITY_LIST}"; do
+    [[ -f "${path}" ]] || { echo "Required input not found: ${path}" >&2; exit 1; }
+  done
+  [[ -d "${EVAL_ROOT}" ]] || { echo "Evaluation root not found: ${EVAL_ROOT}" >&2; exit 1; }
+  # Never overwrite an earlier result: a re-run needs its own approval and the old record moved aside.
+  for path in "${AGREEMENT_SHARED}" "${AGREEMENT_PRIVATE}"; do
+    [[ ! -e "${path}" ]] || { echo "Refusing to overwrite an existing agreement record: ${path}" >&2; exit 1; }
+  done
+  mkdir -p "${PRIVATE_ROOT}/shared"
+  agreement_cmd=(env -i "${S5_18_CHILD_ENV[@]}" "${PYTHON}" "${SCRIPT_DIR}/checks/real_h5/check_stage5_s5_18_val_agreement.py"
+    --split_manifest "${SPLIT_MANIFEST_PIN}" --train_core_list "${S5_18_TRAIN_LIST}"
+    --validation_list "${S5_18_VAL_LIST}" --train_sanity_list "${S5_18_SANITY_LIST}"
+    --arm "${ARM}" --run_dir "${RUN_DIR}" --evaluation_root "${EVAL_ROOT}"
+    --private_out_dir "${AGREEMENT_PRIVATE}" --shared_json "${AGREEMENT_SHARED}")
+  status=0
+  s5_18_run_reporting_status "T-plan agreement, arm ${ARM}" "${agreement_cmd[@]}" || status=$?
+  exit "${status}"
+fi
+
 ROLE="${ROLE:-fixed}"
 EPOCH="${EPOCH:?Set EPOCH}"
 if ! [[ "${EPOCH}" =~ ^[0-9]+$ ]]; then
@@ -96,7 +125,15 @@ case "${ROLE}" in
     fi
     LABEL="${ARM}_e$(printf '%02d' "${EPOCH}")"
     ;;
-  aux_best) LABEL="${ARM}_e$(printf '%02d' "${EPOCH}")_best" ;;
+  aux_best)
+    if [[ " ${S5_18_EPOCHS_FIXED} " == *" ${EPOCH} "* ]]; then
+      echo "ROLE=aux_best at fixed epoch ${EPOCH}: the auxiliary best reuses the evaluation and geometry of" \
+           "${ARM}_e$(printf '%02d' "${EPOCH}"); nothing to run (report 14.28-3). The comparison and the agreement" \
+           "check verify the selection against aux_best_selection.json."
+      exit 0
+    fi
+    LABEL="${ARM}_e$(printf '%02d' "${EPOCH}")_best"
+    ;;
   *) echo "ROLE must be fixed or aux_best; got ${ROLE}" >&2; exit 1 ;;
 esac
 

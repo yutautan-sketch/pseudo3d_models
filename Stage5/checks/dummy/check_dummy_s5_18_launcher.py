@@ -41,7 +41,13 @@ from stage5.utils.split_identity import file_sha256  # noqa: E402
 #       launchers by name before any file access, the refused list covers every
 #       overridable train_stage5.sh variable, every Python process starts with
 #       env -i, and train_stage5.sh itself refuses expectation writing and a
-#       pins override under RUN_PROFILE=s5_18.
+#       pins override under RUN_PROFILE=s5_18;
+#   [6] the evaluation launcher's additions (report 14.28-3): MODE=agreement
+#       (CONFIRM, no EPOCH/ROLE, overwrite refusal before the run, env -i, the
+#       exit status passed on unchanged by s5_18_run_reporting_status for 0 /
+#       1 / 2 / 3), and an auxiliary best at a fixed epoch that reuses the
+#       fixed evaluation (nothing runs, no file is touched) while one at
+#       another epoch still goes on to its own evaluation.
 # ----------------------------------------------------------------------------
 
 ARM_SH = REPO_ROOT / "checks" / "real_h5" / "run_stage5_s5_18_arm.sh"
@@ -307,6 +313,42 @@ def test_environment_isolation(root: Path) -> None:
               f"train_stage5.sh with RUN_PROFILE=s5_18 refuses {name}")
 
 
+def test_evaluation_additions() -> None:
+    print("[6] evaluation launcher: MODE=agreement and the auxiliary best at a fixed epoch")
+    path_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+    for status in (0, 1, 2, 3):
+        result = bash_with_helper(f's5_18_run_reporting_status "agreement" bash -c "exit {status}"', path_env)
+        reported = result.stdout if status == 0 else result.stderr
+        check(result.returncode == status and f"agreement: exit {status}" in reported,
+              f"the helper passes exit status {status} on unchanged and reports it")
+    eval_text = EVAL_SH.read_text(encoding="utf-8")
+    block = eval_text[eval_text.index('if [[ "${MODE}" == "agreement" ]]'):eval_text.index('ROLE="${ROLE:-fixed}"')]
+    check(block and 'EPOCH' not in block.replace("EX_DATE", ""), "MODE=agreement runs before, and without, EPOCH / ROLE")
+    check(block.index("Refusing to overwrite") < block.index('s5_18_run_reporting_status'),
+          "MODE=agreement refuses an existing record before anything runs")
+    check('agreement_cmd=(env -i "${S5_18_CHILD_ENV[@]}" "${PYTHON}"' in block, "MODE=agreement starts Python with env -i")
+    run_line = 's5_18_run_reporting_status "T-plan agreement, arm ${ARM}" "${agreement_cmd[@]}" || status=$?'
+    check(run_line in block and 'exit "${status}"' in block[block.index(run_line):],
+          "MODE=agreement exits with the checker's own status")
+    for name, flag in (("--arm", '"${ARM}"'), ("--run_dir", '"${RUN_DIR}"'), ("--evaluation_root", '"${EVAL_ROOT}"')):
+        check(f"{name} {flag}" in block, f"MODE=agreement passes {name} from the launcher's fixed layout")
+    common = {"ARM": "a", "EX_DATE": "000101"}
+    result = run(EVAL_SH, {**common, "MODE": "agreement"})
+    check(result.returncode != 0 and "needs CONFIRM=1" in result.stderr, "MODE=agreement without CONFIRM=1 is refused")
+    result = run(EVAL_SH, {**common, "MODE": "agreement", "CONFIRM": "1"})
+    check(result.returncode != 0 and "Required input not found" in result.stderr,
+          "MODE=agreement needs no EPOCH and stops when the run's records are absent")
+    for mode, extra in (("dry_run", {}), ("evaluate", {"CONFIRM": "1"}), ("geometry", {"CONFIRM": "1"})):
+        result = run(EVAL_SH, {**common, "MODE": mode, "ROLE": "aux_best", "EPOCH": "10", **extra})
+        check(result.returncode == 0 and "nothing to run" in result.stdout and "a_e10" in result.stdout,
+              f"MODE={mode}: an auxiliary best at fixed epoch 10 reuses a_e10 and runs nothing")
+    result = run(EVAL_SH, {**common, "ROLE": "aux_best", "EPOCH": "7"})
+    check(result.returncode != 0 and "Required input not found" in result.stderr,
+          "an auxiliary best at a non-fixed epoch goes on to its own evaluation (stops here on absent inputs)")
+    check(eval_text.index("nothing to run") < eval_text.index('for path in "${RUN_PROVENANCE}"'),
+          "the reuse decision precedes the first file access of an evaluation")
+
+
 def main() -> int:
     test_fixed_conditions()
     test_tokens()
@@ -316,6 +358,7 @@ def main() -> int:
         (root / "h5").mkdir()
         test_writer(root)
         test_environment_isolation(root)
+    test_evaluation_additions()
     print(f"checks: {CHECKS}, failures: {len(FAILURES)}")
     if FAILURES:
         return 1

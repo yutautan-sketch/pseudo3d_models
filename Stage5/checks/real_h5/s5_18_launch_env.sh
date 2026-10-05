@@ -68,3 +68,20 @@ s5_18_build_child_env() {
   done
   S5_18_CHILD_ENV+=("$@")
 }
+
+# Runs the given command and returns its exit status unchanged, after saying on
+# stdout (0) or stderr (anything else) what it was. A non-zero status of a check
+# (e.g. the T-plan agreement: 1 failure or stop, 2 auxiliary best not checked,
+# 3 unexpected) is never turned into a success (report 14.28-3).
+s5_18_run_reporting_status() {
+  local name="$1"
+  shift
+  local status=0
+  "$@" || status=$?
+  if (( status == 0 )); then
+    echo "${name}: exit 0"
+  else
+    echo "${name}: exit ${status} (not a success; see the message above)" >&2
+  fi
+  return "${status}"
+}

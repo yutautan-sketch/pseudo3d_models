@@ -37,14 +37,19 @@ from stage5.utils.split_identity import contains_video_identity, file_sha256  # 
 #       epochs, then the comparison; the shared JSON is aggregate-only and the
 #       recorded decision equals the rule applied to the recorded components;
 #   [3] refusals with nothing shared: a changed artifact, a missing geometry
-#       coverage, a geometry record changed after generation, a missing label.
+#       coverage, a geometry record changed after generation, a missing label;
+#   [4] target resolution (report 14.28-3 (a)): an auxiliary best at a fixed
+#       epoch reuses that epoch's evaluation (no _best directory exists in [2]),
+#       one at another epoch is read from its own _best directory, and that
+#       directory missing is refused.
 #
 # numpy/h5py and git (the S5-17 synthetic world). No torch, no real data.
 # ----------------------------------------------------------------------------
 
 FAILURES: list[str] = []
 CHECKS = 0
-BEST_EPOCH = 10
+BEST_EPOCH = 10              # the auxiliary best at a fixed epoch: reuses a_e10 / b_e10
+OTHER_BEST_EPOCH = 7         # an auxiliary best at a non-fixed epoch: its own _best directory
 
 
 def check(condition: bool, label: str) -> None:
@@ -180,7 +185,7 @@ def build_arms(world, root: Path) -> dict:
                                            train_identity_sha256="2" * 64, val_identity_sha256="3" * 64,
                                            init_checkpoint_sha256=None, config={}, loss_spec={"loss": arm},
                                            git={"head": "x", "dirty": False})
-        for epoch in cmp.FIXED_EPOCHS:
+        for epoch in sorted({*cmp.FIXED_EPOCHS, OTHER_BEST_EPOCH}):
             path = run_dir / f"checkpoint_epoch_{epoch:04d}.pt"
             path.write_bytes(f"arm {arm} epoch {epoch}".encode())
             prov.record_checkpoint(record, path, epoch=epoch)
@@ -190,7 +195,7 @@ def build_arms(world, root: Path) -> dict:
         eval_root = root / f"eval_{arm}"
         geometry_private = root / f"geometry_{arm}"
         labels = {f"{arm}_e{e:02d}": e for e in cmp.FIXED_EPOCHS}
-        labels[f"{arm}_e{BEST_EPOCH:02d}_best"] = BEST_EPOCH
+        labels[f"{arm}_e{OTHER_BEST_EPOCH:02d}_best"] = OTHER_BEST_EPOCH   # used only in [4]
         for label, epoch in labels.items():
             directory = eval_root / label
             directory.mkdir(parents=True)
@@ -244,6 +249,14 @@ def test_end_to_end(world, root: Path) -> dict:
     check(recomputed["decision"] == shared["decision"]["decision"], "the recorded decision equals the rule")
     check(shared["auxiliary_best"]["status"] == "compared" and shared["auxiliary_best"]["ap_diff"] is not None,
           "the auxiliary best is compared beside the decision")
+    for arm in ("a", "b"):
+        best = shared["labels"][f"{arm}_e{BEST_EPOCH:02d}_best"]
+        fixed = shared["labels"][f"{arm}_e{BEST_EPOCH:02d}"]
+        check(not (layout[arm]["eval"] / f"{arm}_e{BEST_EPOCH:02d}_best").exists()
+              and best["evaluation_label"] == f"{arm}_e{BEST_EPOCH:02d}" and best["groups"] == fixed["groups"]
+              and best["provenance"] == fixed["provenance"],
+              f"arm {arm}: the auxiliary best at fixed epoch {BEST_EPOCH} is reported under its own label, "
+              "from the fixed evaluation (no separate directory)")
     private = root / "private_comparison" / "s5_18_comparison_DO_NOT_SHARE.json"
     check(private.is_file() and stat.S_IMODE(os.stat(private).st_mode) == 0o600, "private record written 0600")
     return layout
@@ -276,6 +289,39 @@ def test_refusals(world, layout, root: Path) -> None:
     refused("a missing label", lambda: label_dir.rename(hidden), lambda: hidden.rename(label_dir))
 
 
+def test_target_resolution(world, layout, root: Path) -> None:
+    print("[4] target resolution")
+    check(cmp.resolve_targets({"status": "selected", "epoch": 20}, "a")["a_e20_best"] == (20, "a_e20"),
+          "resolve: an auxiliary best at a fixed epoch maps to the fixed directory")
+    check(cmp.resolve_targets({"status": "selected", "epoch": 7}, "b")["b_e07_best"] == (7, "b_e07_best"),
+          "resolve: an auxiliary best at another epoch keeps its own directory")
+    check(set(cmp.resolve_targets({"status": "not_selected"}, "a")) == {"a_e05", "a_e10", "a_e20"},
+          "resolve: no auxiliary best when none was selected")
+    kept = {arm: (layout[arm]["run"] / "aux_best_selection.json").read_bytes() for arm in ("a", "b")}
+    try:
+        for arm in ("a", "b"):
+            (layout[arm]["run"] / "aux_best_selection.json").write_text(json.dumps({
+                "status": "selected", "epoch": OTHER_BEST_EPOCH, "ap": 0.1}), encoding="utf-8")
+        code = cmp.main(compare_args(world, layout, root, "other_best"))
+        shared = json.loads((root / "other_best.json").read_text(encoding="utf-8")) if code == 0 else {}
+        labels = shared.get("labels", {})
+        check(code == 0 and all(labels.get(f"{arm}_e{OTHER_BEST_EPOCH:02d}_best", {}).get("evaluation_label")
+                                == f"{arm}_e{OTHER_BEST_EPOCH:02d}_best" for arm in ("a", "b")),
+              "an auxiliary best at a non-fixed epoch is read from its own directory")
+        hidden_from = layout["b"]["eval"] / f"b_e{OTHER_BEST_EPOCH:02d}_best"
+        hidden_to = hidden_from.with_name("hidden_best")
+        hidden_from.rename(hidden_to)
+        try:
+            code = cmp.main(compare_args(world, layout, root, "other_best_missing"))
+        finally:
+            hidden_to.rename(hidden_from)
+        check(code == 2 and not (root / "other_best_missing.json").exists(),
+              "refused: the non-fixed auxiliary best's own directory missing (nothing shared)")
+    finally:
+        for arm in ("a", "b"):
+            (layout[arm]["run"] / "aux_best_selection.json").write_bytes(kept[arm])
+
+
 def main() -> int:
     test_decision_functions()
     with tempfile.TemporaryDirectory(prefix="s5_18_compare_") as tmp:
@@ -284,6 +330,7 @@ def main() -> int:
         layout = test_end_to_end(world, root)
         if layout:
             test_refusals(world, layout, root)
+            test_target_resolution(world, layout, root)
     checks = CHECKS + base.CHECKS
     failures = FAILURES + base.FAILURES
     print(f"checks: {checks}, failures: {len(failures)}")
