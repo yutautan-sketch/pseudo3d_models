@@ -2,10 +2,10 @@
 
 作成日: 2026-09-29  
 最終更新日: 2026-10-05（JST）  
-版: 37（14.30に区切り1の受入とS18-5 arm Aの条件付き着手承認を追加）  
+版: 39（15.1.6に15.1の監査への対応を追加し、15.1.2・15.1.4・15.1.5を修正）  
 担当: S5-18実装チャット（セクション8・13.7・13.12・13.15・13.18・14.11・14.15・14.17・14.20・14.22・14.24・14.26・14.28・14.30の回答: 総括管理チャット）  
 対象依頼: [S5-18実装依頼書 版1](stage5_s5_18_implementation_handoff.md)  
-状態: **S18-3は管理受入済み。S18-4は管理受入済み（14.20）。コミット`88ac4e1`。区切り1（T案照合ツール）と14.28の補修・追加実装は、実機の合成・回帰テストにすべて合格した（14.29.6）。区切り1は管理受入済み（14.30）。** S18-5はコミット・clean確認等の開始前条件を満たした後のarm A 20 epoch学習を承認済み。開始前確認・学習は未実施。arm Bと学習後の評価等は別途承認とする。S18-5の記録はセクション15へ移す。
+状態: **S18-3は管理受入済み。S18-4は管理受入済み（14.20）。区切り1は管理受入済み（14.30）、実装コミット`c8407b1`。S18-5のarm A学習は14.30で承認済み。開始前条件は15.1で確認した。15.1の監査で指摘された4点を修正した（15.1.6）。管理側の再確認の後、文書をコミットし、cleanを確認してから起動する（学習は未実施）。A/Bを同じrevisionに保つための手順について管理判断を依頼中（15.1.2）。** arm Bと学習後の評価等は別途承認とする。
 
 本書は履歴・提案・判断依頼・実行結果を追記する報告書である。現行方針だけを保持する[管理書](stage5_s5_18_implementation_management.md)は、管理回答を受けて作成した（9章）。1〜7章は初回提出時の提案・監査記録として保持する。管理回答はセクション8および後続の対象別回答を優先し、未実施の同期・検証・実行を完了扱いにしない。Q12の基準は13.12・13.15、再検証の受入とS18-3着手承認は13.18を参照する。過去の未承認・失敗記録は当時の履歴として保持する。
 
@@ -2381,3 +2381,232 @@ arm Aを管理書の既定条件で20 epoch学習する。正常完走時は1,58
 Aの結果をセクション15へ報告し、管理側の確認・承認を待ってからBを開始する。公式評価、T案照合、幾何診断、最終比較の実行承認は別途行う。S18-5の開始前確認・実行ログ・判断依頼・管理返信は、以後セクション15にまとめる。14章は区切り1の受入と今回の着手承認までの履歴として保持する。
 
 管理書の現行状態も上記へ同期した。今回行ったのは文書更新のみであり、コード変更・テスト再実行・実データアクセス・GPU実行・コミットは行っていない。
+
+---
+
+## 15. S18-5: A/B学習と固定評価
+
+本章には、S18-5の開始前確認、実行記録、判断依頼、管理返信をまとめる（14.30の5）。14章は、区切り1の受入とarm Aの着手承認までの履歴として保持する。
+
+### 15.1 開始前条件の確認とarm Aの実行手順（2026-10-05）
+
+担当: S5-18実装チャット。状態: **実装コミットの収録確認は完了した。本節の文書をコミットし、学習の直前に作業ツリーがcleanであることを確かめた後、arm Aを起動する。** 学習は未実施。
+
+#### 15.1.1 実装コミットの確認（14.30の1）
+
+本チャットが、ワークスペース（リポジトリ）で確認した。
+
+| 項目 | 結果 |
+| --- | --- |
+| 実装コミット | `c8407b127b76475369ad5e77e04927c695db5c52`（`feat(stage5): complete S5-18 validation agreement and approve arm A training`、2026-10-05 14:53 JST） |
+| 収録されたファイル | 14.29.7でコミットを依頼した10ファイルが、すべて含まれている（比較CLI、照合ツール、評価launcher、環境helper、合成テスト3本と`.sh`、FILES.md、本報告書）。管理書も含まれている。`check_dummy_s5_18_val_agreement.sh`は、実行権限付き（`100755`）で記録された |
+| 確認した時点の作業ツリー | clean（`git status --porcelain`の出力は0行）。HEADは上記のコミット |
+
+**学習を起動するrevisionは、これとは別になる（14.30の1）。** 本節を追記したことで、作業ツリーは再びdirtyになった。本節を含む文書の更新をユーザーがコミットし、その最終revisionでarm Aを起動する。この最終revisionは、起動manifestと`run_provenance.json`の`git.head`に記録される。共有には先頭16桁を使う。そのhashを書き込むためだけのコミットは行わない。
+
+#### 15.1.2 arm Bまで同じrevisionを保つための制約［コード］
+
+`check_stage5_s5_18_parity.py`は、`run_provenance.json`の`git`（`head`と`dirty`）を「学習条件」として扱う。A/Bで値が完全に一致し、かつ両方とも`dirty: false`であることを要求する（181〜193行）。一方、gitの状態を記録するのは、起動時の2か所だけである。1つは起動manifestの書出し、もう1つはtrainerが`run_provenance.json`を作る時点（datasetを構築した直後、最初のepochの前）である。arm launcherは、作業ツリーがdirtyでも起動を拒否しない。記録するだけである。
+
+したがって、**最終revisionをコミットしてから、arm Bの`run_provenance.json`が書かれるまでの間**は、次の2点を守る必要がある。
+
+1. 新しいコミットを作らない（HEADを動かさない）。
+2. Bを起動する直前に、`git status --porcelain`の出力**全体が空**である（tracked fileの変更も、gitの管理対象外の新しいファイルも、どちらもない。`.gitignore`の対象は出力されない）。
+
+ところが、Aの結果の報告（本章）と、それに対する管理側の確認・承認は、どちらもtracked fileである本報告書への追記になる。このままでは、Bの起動時点でdirtyになるか、HEADが変わる。
+
+**提案（管理判断の依頼）:** Aの結果報告と管理側の返信は、通常どおり本報告書へ追記する。そのうえで、Bの起動の直前と直後に、次の手順を踏む。
+1. `git stash push -- docs/`で、文書の変更を一時的に退避する。
+2. `git status --porcelain`が空であること、`git rev-parse HEAD`がAの`run_provenance.json`の`git.head`と一致することを確かめる。
+3. Bを起動する。
+4. Bの出力dirに`run_provenance.json`ができたことを確かめてから、`git stash pop`で文書の変更を戻す。
+5. 文書のコミットは、Bの`run_provenance.json`が書かれた後に行う。
+
+代わりに、Aの報告と管理の返信を、gitの管理外の場所（`.tmp/`は`.gitignore`の対象）に書く方法もある。ただし、記録が分散するので、本チャットは退避の方法を推奨する。**この運用（退避とその後の復元を含む）は承認済みではない。Bの承認時に確定する**（15.1の監査）。**Aの起動から終了までの間も、新しいコミットは行わない。** A自身の記録は起動時に確定するが、Bと一致させる必要があるためである。
+
+#### 15.1.3 arm Aの実行範囲（14.30の2）
+
+- `ARM=a`（`loss=cross_entropy`）。管理書の固定条件はlauncherの内部定数で、外から変更することはできない。
+- 20 epoch。正常に完走すると、1,580 update（79 × 20）、12,600 microbatch（630 × 20）になる。
+- 毎epochのvalidation（T案の集約）、毎epochのcheckpoint保存、補助bestの選択を行う。`best.pt`は作らない。
+- 出力先は、`stage5_runs/261005/` の下の、`_gpupreflight`の付かないrun名である。既存のpreflightの記録には手を付けない。launcherは、空でない出力dirを拒否する。
+- 停止条件（非有限値、normalizerの不一致、epoch 3以降のTP0 18/18、空epoch、集約の不整合）は、すべて有効のままにする。停止した場合は、その時点で報告する。再実行や設定の変更へ自動的には進まない。
+
+`EX_DATE`は、起動する日に合わせて`261005`とする。日付が変われば、その日付にする。Bも同じ`EX_DATE`にすることを提案する（`EX_DATE`はrun管理情報で、parityでは比較しない。評価と比較のパスがA/Bで対称になる）。
+
+#### 15.1.4 実機で実行するコマンド
+
+**(0) 起動の直前**（リポジトリの直下で）。どれも読むだけである。
+
+```bash
+cd /mnt/data/3d_projects/models
+git status --porcelain | wc -l          # 0 であること（0 でなければ起動しない）
+git rev-parse HEAD                      # 本節を含む最終revision。先頭16桁を報告する
+df -B1 --output=avail /mnt/data/3d_projects/stage5_runs | tail -1   # 起動前の空き容量（バイト）
+nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader   # 他のプロセスがGPUを使っていないこと
+```
+
+controlled variable（`EXPERIMENT_NAME`、`OUTPUT_DIR`、`SEED`等）がシェルに残っていると、launcherは起動を拒否する。新しいシェル（tmux等）で実行することを推奨する。約6時間かかる見込みなので、端末を切断しても止まらない方法で起動すること。
+
+**(1) arm Aの起動**（1回だけ。試行ごとに新しいprivate dirを作り、標準出力はそこへ保存する）
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+bash <<'SH'
+set -u
+set -o noclobber                                   # どのファイルも上書きしない
+LOGROOT=/mnt/data/3d_projects/stage5_private_work/s5_18_logs
+mkdir -p "${LOGROOT}"
+ATTEMPT="${LOGROOT}/train_a_261005_$(date +%Y%m%dT%H%M%S)"
+mkdir "${ATTEMPT}" || { echo "attempt directory exists; not starting" >&2; exit 1; }   # -p なし: 既存なら停止
+echo "attempt: $(basename "${ATTEMPT}")"
+date --iso-8601=seconds > "${ATTEMPT}/start"
+status=0
+ARM=a EX_DATE=261005 MODE=training CONFIRM=1 bash checks/real_h5/run_stage5_s5_18_arm.sh > "${ATTEMPT}/launcher.log" 2>&1 || status=$?
+echo "${status}" > "${ATTEMPT}/exit"
+date --iso-8601=seconds > "${ATTEMPT}/end"
+echo "exit=${status} start=$(cat "${ATTEMPT}/start") end=$(cat "${ATTEMPT}/end")"
+SH
+```
+
+- 試行ごとに、起動時刻を名前に含む新しいdirを`mkdir`（`-p`なし）で作る。同じ名前があれば起動しない。
+- dirの中のファイル（`start`、`launcher.log`、`exit`、`end`）は`noclobber`で書く。以前の試行のログ、時刻、終了コードを上書きすることはない。
+- 表示された`attempt:`の名前（日時だけで、パスは含まない）を、(2)で使う。
+- `launcher.log`にはパスが含まれるので、共有しない。途中の進み具合は、`tail -n 3`でepochの行（loss、F1等）を見て確かめてよい。
+
+**(2) 終了後の確認と、共有してよい項目の抽出**（停止した場合も同じものを実行する）
+
+リポジトリにファイルを追加しないよう、heredocで実行する。`ATTEMPT_NAME`には、(1)で表示された名前を入れる。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+ATTEMPT_NAME=train_a_261005_YYYYMMDDTHHMMSS /home/kodaira/anaconda3/envs/dualtrack311/bin/python - <<'PY'
+import hashlib, json, math, os, subprocess
+from datetime import datetime
+from pathlib import Path
+run = Path("/mnt/data/3d_projects/stage5_runs/261005/pointnext_s_EX261005_s5_18_a_ce_gn8_cwtraincore_lr1e3_ep20_bs1_acc8_nopad")
+attempt = Path("/mnt/data/3d_projects/stage5_private_work/s5_18_logs") / os.environ["ATTEMPT_NAME"]
+EPOCHS, UPDATES_PER_EPOCH = 20, 79
+read = lambda p: p.read_text(encoding="utf-8").strip() if p.is_file() else None
+finite = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+out = {"attempt_dir_exists": attempt.is_dir(), "exit": read(attempt / "exit")}
+start, end = read(attempt / "start"), read(attempt / "end")
+out["total_seconds"] = ((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
+                        if start and end else None)
+out["run_dir_exists"] = run.is_dir()
+stop = run / "training_stop_DO_NOT_SHARE.json"
+out["training_stop_record_exists"] = stop.is_file()
+out["training_stop_reason"] = json.loads(stop.read_text()).get("reason") if stop.is_file() else None
+
+# epochs: metrics.jsonl is appended every epoch; history.json is written only after the last epoch
+rows = [json.loads(l) for l in (run / "metrics.jsonl").read_text().splitlines() if l.strip()] \
+    if (run / "metrics.jsonl").is_file() else []
+out["metrics_jsonl_epochs"] = [r.get("epoch") for r in rows]
+out["history_json_exists"] = (run / "history.json").is_file()
+out["history_json_epochs_equal_metrics_jsonl"] = (
+    [r.get("epoch") for r in json.loads((run / "history.json").read_text())] == out["metrics_jsonl_epochs"]
+    if out["history_json_exists"] else None)
+REQUIRED = (("train", "loss_ce"), ("train", "optimizer_steps"), ("val.aggregated", "ap"),
+            ("val.aggregated", "tp0_videos"), ("val.aggregated", "n_videos_with_gt"))
+def field(r, where, key):
+    node = r
+    for part in where.split("."):
+        node = (node or {}).get(part)
+    return (node or {}).get(key)
+per_epoch, missing, non_finite = [], [], []
+for r in rows:
+    values = {f"{w}.{k}": field(r, w, k) for w, k in REQUIRED}
+    per_epoch.append({"epoch": r.get("epoch"), **values})
+    missing += [f"{r.get('epoch')}:{n}" for n, v in values.items() if v is None]
+    non_finite += [f"{r.get('epoch')}:{n}" for n, v in values.items() if v is not None and not finite(v)]
+out["per_epoch"] = per_epoch
+out["required_values_missing"] = missing                    # an unobtained value is never read as normal
+out["required_values_non_finite"] = non_finite
+out["optimizer_steps_total"] = sum(int(e["train.optimizer_steps"]) for e in per_epoch if finite(e["train.optimizer_steps"]))
+
+# provenance and checkpoints: reported as unavailable, not as passing, when absent
+prov_path = run / "run_provenance.json"
+out["run_provenance_exists"] = prov_path.is_file()
+prov = json.loads(prov_path.read_text()) if prov_path.is_file() else {}
+cks = prov.get("checkpoints", [])
+matched = [c for c in cks if (run / c["file_name"]).is_file()
+           and hashlib.sha256((run / c["file_name"]).read_bytes()).hexdigest() == c["sha256"]]
+out["checkpoints_recorded"] = len(cks) if prov else None
+out["checkpoints_hash_matched"] = len(matched) if prov else None
+out["checkpoint_epochs_recorded"] = sorted(int(c["epoch"]) for c in cks) if prov else None
+out["git_head16"] = str((prov.get("git") or {}).get("head") or "")[:16] or None
+out["git_dirty"] = (prov.get("git") or {}).get("dirty")
+out["best_pt_absent"] = not (run / "best.pt").exists()
+aux_path = run / "aux_best_selection.json"
+aux = json.loads(aux_path.read_text()) if aux_path.is_file() else None
+out["aux_best"] = {k: aux.get(k) for k in ("status", "epoch", "ap")} if aux else None
+
+files = sorted(run.glob("checkpoint_epoch_*.pt"))       # zero-padded names: epoch order
+sizes = [p.stat().st_size for p in files]
+out["checkpoint_files"] = len(files)
+out["checkpoint_apparent_bytes"] = {"min": min(sizes, default=None), "max": max(sizes, default=None), "total": sum(sizes)}
+mt = [p.stat().st_mtime for p in files]
+gaps = sorted(b - a for a, b in zip(mt, mt[1:]))
+out["epoch_interval_seconds_reference"] = {"n": len(gaps), "min": gaps[0] if gaps else None,
+                                           "median": gaps[len(gaps) // 2] if gaps else None, "max": gaps[-1] if gaps else None}
+du = lambda *flags: int(subprocess.run(["du", "-s", *flags, str(run)], capture_output=True, text=True).stdout.split()[0]) \
+    if run.is_dir() else None
+out["run_dir_disk_usage_bytes"] = du("-B1")              # blocks actually used
+out["run_dir_apparent_bytes"] = du("-b")                 # sum of file sizes
+out["free_bytes_after"] = int(subprocess.run(["df", "-B1", "--output=avail", str(run.parent if run.parent.is_dir() else run.parent.parent)],
+                                             capture_output=True, text=True).stdout.split()[-1])
+
+out["completed_normally"] = (
+    out["exit"] == "0" and not out["training_stop_record_exists"]
+    and out["metrics_jsonl_epochs"] == list(range(1, EPOCHS + 1)) and out["history_json_epochs_equal_metrics_jsonl"] is True
+    and not missing and not non_finite and out["optimizer_steps_total"] == EPOCHS * UPDATES_PER_EPOCH
+    and out["run_provenance_exists"] and out["checkpoints_recorded"] == EPOCHS
+    and out["checkpoints_hash_matched"] == EPOCHS and out["checkpoint_epochs_recorded"] == list(range(1, EPOCHS + 1))
+    and out["git_dirty"] is False and out["best_pt_absent"] and out["aux_best"] is not None)
+print(json.dumps(out, ensure_ascii=False, indent=1))
+PY
+```
+
+**この抽出の扱い**（15.1の監査の指摘を反映した）:
+- **未取得の値:** 必須値（trainの`loss_ce`と`optimizer_steps`、validationの集約AP、TP0件数、GT陽性の動画数）は、epochごとに存在と有限性を**別々に**確かめる。欠落は`required_values_missing`、非有限値は`required_values_non_finite`に出す。欠落を正常と扱うことはない。
+- **途中で停止した場合:** `history.json`は最後のepochの後にしか書かれないので、epochの値は毎epoch追記される`metrics.jsonl`から読む。正常完走のときは、`history.json`と同じepochの列であることも確かめる。`run_provenance.json`や`aux_best_selection.json`がまだ作られていなければ、`run_provenance_exists: false`や`aux_best: null`として報告する。抽出そのものは止まらない。
+- **checkpoint:** 記録数（`checkpoints_recorded`）とhashが一致した数（`checkpoints_hash_matched`）を、別々の数として出す。0件を「全件一致」とは扱わない。来歴がなければ`null`になる。
+- **容量:** checkpointの`st_size`の合計（見かけのサイズ）、run dirのディスク使用量（`du -s -B1`）、見かけのサイズ（`du -s -b`）を区別して出す。
+- **正常完走の判定:** `completed_normally`は、上の条件をすべて満たすときだけ`true`になる。
+- **停止の理由:** `training_stop_reason`は、停止の種類を表す語だけを出す。`message`と`details`は出さない。
+
+**共有してよい項目:**
+- (0)の`git status`の行数、HEADの先頭16桁、空き容量、GPUの使用状況
+- (1)の`exit=…`の行（終了コードと開始・終了の時刻）と、試行dirの名前
+- (2)のJSON全体（件数、真偽値、計測値、validationの集約AP・TP0件数だけで、パスと動画IDは含まない）
+
+#### 15.1.5 完了時に報告する内容（14.30の4）
+
+| 項目 | 内容 | 種類 |
+| --- | --- | --- |
+| 正常に完走したか | 終了コード0、停止記録なし、`metrics.jsonl`と`history.json`の20 epoch、必須値の欠落も非有限値もないこと、optimizer step合計1,580（`completed_normally`） | 計測 |
+| checkpoint | 記録数20、hashが一致した数20、epoch 1〜20、`best.pt`なし | 計測 |
+| 補助best | `status`、epoch、AP | 計測 |
+| git | `head`の先頭16桁が(0)と一致すること、`dirty: false` | 計測 |
+| 総時間 | 試行dirの`start`と`end`の差（launcherの起動直前から終了直後まで） | 計測 |
+| epoch間隔 | checkpointのmtimeの差（最小・中央値・最大）。初回epoch（起動からepoch 1の保存まで）と終了処理は含まない | 参考値 |
+| 容量 | checkpointの見かけのサイズ（`st_size`の最小・最大・合計）、run dirのディスク使用量（`du -s -B1`）、run dirの見かけのサイズ（`du -s -b`）、起動前とA終了後の空き容量 | 計測 |
+| 学習の推移 | epochごとのtrainの`loss_ce`、validationの集約APとTP0件数 | 計測（参考。採否の判定には使わない） |
+
+途中で停止した場合は、上の各項目のうち得られたものと、`training_stop_reason`、来歴とcheckpointが揃っているかどうかを報告する。
+
+Aの結果は15.2に記録する。Bは、管理側の確認・承認（15.1.2の手順の扱いを含む）を待ってから起動する。公式評価、T案照合、幾何診断、最終比較の実行承認は、別途依頼する。
+
+#### 15.1.6 15.1の監査（2026-10-05）への対応
+
+管理側の監査で指摘された4点は、いずれも妥当と判断し、15.1.4・15.1.5を修正した。15.1.2の`git status --porcelain`についての指摘も反映した。
+
+| 指摘 | 対応 |
+| --- | --- |
+| `du -sb`は見かけのサイズである | ディスク使用量は`du -s -B1`で測る。見かけのサイズ（`du -s -b`）と、checkpointの`st_size`の合計は、別の項目として出す。15.1.5も同じ区別に揃えた |
+| `all_logged_values_finite`が`None`を許容する | この項目は削除した。必須値の欠落（`required_values_missing`）と非有限値（`required_values_non_finite`）を、epochごとに別々に出す。`completed_normally`は、どちらも空であることを条件に含む |
+| 途中で停止すると、抽出そのものが失敗する | `run_provenance.json`、`aux_best_selection.json`、run dir、試行dirが存在しない場合は、それぞれ`false`または`null`として報告し、抽出は最後まで実行する。checkpointは、記録数とhashが一致した数を別々の数として出す（0件を全件一致とは扱わない）。**さらに、本チャットが追加で見つけた点がある［コード］。** `history.json`は、最後のepochの後にしか書かれない（`train()`の末尾）。途中で停止した場合には存在しないので、epochの値は、毎epoch追記される`metrics.jsonl`から読むようにした。正常完走のときは、`history.json`と同じepochの列であることも確かめる |
+| 起動ログの`>`は上書きする | 試行ごとに、起動時刻を名前に含むprivate dirを`mkdir`（`-p`なし）で新しく作る。既にあれば起動しない。dirの中のファイルは、`noclobber`の下で書く |
+| （15.1.2）tracked fileだけでは不十分 | Bの起動直前に、`git status --porcelain`の出力全体が空であることを条件とした。stashによる退避と復元の運用は、Bの承認時に確定する事項として残した |
+
+埋め込んだ抽出のPythonと起動のbashは、どちらも構文チェックに合格した（本チャットの環境。実データでは未実行）。
