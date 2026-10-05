@@ -2,10 +2,10 @@
 
 作成日: 2026-09-29  
 最終更新日: 2026-10-05（JST）  
-版: 39（15.1.6に15.1の監査への対応を追加し、15.1.2・15.1.4・15.1.5を修正）  
+版: 42（15.2再監査を反映し、再起動用tmuxサーバーをtrain_03へ変更）  
 担当: S5-18実装チャット（セクション8・13.7・13.12・13.15・13.18・14.11・14.15・14.17・14.20・14.22・14.24・14.26・14.28・14.30の回答: 総括管理チャット）  
 対象依頼: [S5-18実装依頼書 版1](stage5_s5_18_implementation_handoff.md)  
-状態: **S18-3は管理受入済み。S18-4は管理受入済み（14.20）。区切り1は管理受入済み（14.30）、実装コミット`c8407b1`。S18-5のarm A学習は14.30で承認済み。開始前条件は15.1で確認した。15.1の監査で指摘された4点を修正した（15.1.6）。管理側の再確認の後、文書をコミットし、cleanを確認してから起動する（学習は未実施）。A/Bを同じrevisionに保つための手順について管理判断を依頼中（15.1.2）。** arm Bと学習後の評価等は別途承認とする。
+状態: **S18-3・S18-4・区切り1は管理受入済み。arm Aは`d9b339e`で起動したが、最初のepochの記録前に中断した（KeyboardInterrupt、checkpointなし。中断・再実行の原因は未特定。15.2）。15.2の監査で、条件を満たした後の再起動1回が承認された。手順は15.2.4に修正済み（15.2.5）。** arm Bと学習後の評価等は別途承認とする。
 
 本書は履歴・提案・判断依頼・実行結果を追記する報告書である。現行方針だけを保持する[管理書](stage5_s5_18_implementation_management.md)は、管理回答を受けて作成した（9章）。1〜7章は初回提出時の提案・監査記録として保持する。管理回答はセクション8および後続の対象別回答を優先し、未実施の同期・検証・実行を完了扱いにしない。Q12の基準は13.12・13.15、再検証の受入とS18-3着手承認は13.18を参照する。過去の未承認・失敗記録は当時の履歴として保持する。
 
@@ -2610,3 +2610,151 @@ Aの結果は15.2に記録する。Bは、管理側の確認・承認（15.1.2�
 | （15.1.2）tracked fileだけでは不十分 | Bの起動直前に、`git status --porcelain`の出力全体が空であることを条件とした。stashによる退避と復元の運用は、Bの承認時に確定する事項として残した |
 
 埋め込んだ抽出のPythonと起動のbashは、どちらも構文チェックに合格した（本チャットの環境。実データでは未実行）。
+
+### 15.2 arm Aの初回起動の中断と、再起動の承認依頼（2026-10-05）
+
+担当: S5-18実装チャット。状態: **arm Aは最初のepochの記録前に中断した。checkpointは作られていない。中断・再実行の原因は未特定であり、15.2.4の条件を満たした後の再起動1回を管理側が承認済み。再起動は未実施。** 本節の情報は、ユーザーが実機で読取りだけのコマンドを実行して得たものである。この確認の間、移動・削除・起動は行っていない。
+
+#### 15.2.1 起動前の確認（15.1.4の(0)）
+
+| 項目 | 結果 |
+| --- | --- |
+| `git status --porcelain` | 0行 |
+| HEAD | `d9b339ed5d49732a…`（15.1を含む文書コミット。`c8407b1`からの`Stage5/`のコードの差分は0行） |
+| 出力先の空き容量 | 4,758,750,400,512 B |
+| GPU | 344 MiB / 32,607 MiB を使用中（他の学習プロセスはない） |
+
+#### 15.2.2 起きたこと（確認した事実と推論を分ける）
+
+**確認した事実**（試行dirの記録、ログの文言の件数、run dirのファイルの時刻とバイト数から）:
+
+| 試行（起動時刻） | 記録 |
+| --- | --- |
+| `train_a_261005_20261005T150943`（15:09:43） | `start`と`launcher.log`だけがある（`exit`と`end`はない）。ログには、起動manifestの書出し1回、`teacher v7 input preflight passed` 1回、`CONFIRM=1: starting training` 1回、Traceback 1回（例外のクラスは`KeyboardInterrupt`）がある。epochの行は0。`Done.`もない |
+| `train_a_261005_20261005T151027`（15:10:27） | `exit`は1。`start`と`end`は同じ秒。ログは2行で、`Output directory already exists`が1回ある。起動manifestの書出しも、teacherの入力確認もない |
+
+- training modeの起動manifestは1件だけある（`s5_18_a_training_20261005T060943+0000`。最初の試行のもの）。
+- 2回目の起動は、arm launcherの「空でない出力dirの拒否」によって、起動manifestの書出しとteacherの入力確認より前に停止した。試行dirの仕組みにより、最初の試行の記録も上書きされていない。
+
+**run dirの中身**（ファイル名、時刻、バイト数）:
+
+| ファイル | 時刻（JST） | バイト |
+| --- | --- | --- |
+| `metrics.jsonl` | 15:09:46.03 | 0 |
+| `train_files.txt`、`val_files.txt` | 15:09:46.04 | 44,278、5,524 |
+| `label_policy_diagnostics.csv`、`config.json` | 15:09:51.73 | 60,409、3,825 |
+| `run_provenance.json` | 15:09:51.74 | 753 |
+| `train_window_summary.csv`、`val_window_summary.csv` | 15:09:52.03〜.07 | 209,325、28,570 |
+
+checkpoint、`history.json`、`aux_best_selection.json`、`training_stop_DO_NOT_SHARE.json`は、どれもない。`KeyboardInterrupt`はtrainerの停止条件（`TrainingStop`）ではないので、停止記録が書かれないのはコードどおりである［コード］。
+
+**推論と、未確認の事項:**
+- ユーザーの報告によれば、機器の問題で起動後のプロセスが強制的に停止され、その後、別のtmuxプロセスで同じコマンドが再び実行された。
+- `KeyboardInterrupt`はSIGINTによる中断と整合するが、例外名だけで発生源や機器故障を特定できない。機器の問題、端末やtmuxの操作、その他のどれが原因かは未確認である。
+- 最初の試行の`exit`と`end`がないことから、起動側のシェルも同時に停止したと推測する。これは推論である。
+- 再実行を起こした経路（tmuxの自動復元、その他）も確認していない。
+
+#### 15.2.3 消費した量
+
+| 項目 | 量 |
+| --- | --- |
+| teacherの入力確認の読取り | 1回（最初の試行。2回目は、読込みの前に拒否された） |
+| GPUの学習 | **完了したupdateの数は不明で、0〜79の範囲にある。**［コード］`train()`は、1 epochの中で、学習（79 update）→ validation → 集約 → `metrics.jsonl`への追記 → checkpointの保存、の順に進む。`metrics.jsonl`が0バイトなので、最初のepochの記録とcheckpointの保存は完了していない。しかし、学習の79 updateを終えた後、validationの途中で中断した可能性は否定できない（15.2の初版の「79 update未満」は断定しすぎであり、訂正する） |
+| checkpoint | 保存されていない |
+| 起動manifest | 1件（最初の試行） |
+
+この中断したrunは、学習結果として使わない（採否の判断、補助bestの選択、parityのどれにも使わない）。重みも引き継がない。再起動では、既定の初期重み（`55ec6e6b…438b`）から学習を始める。
+
+**再起動を含めたarm Aの学習量:** 正常に完走すれば、最大で1,659 update（中断した分の最大79と、再起動した分の1,580の合計）になる。
+
+#### 15.2.4 再起動の手順（14.30の条件と、15.2の監査の条件による）
+
+順序は、**(a) プロセスと再実行の経路を確認する → (b) 出力dirを退避する → (c) clean・revision・GPUを最終確認する → (d) 起動する**、とする。各段階で確認が通ってから、次へ進む。
+
+**(a) 既存のプロセスと、再実行の経路の確認**（読むだけ）
+
+```bash
+pgrep -af "train_stage5|run_stage5_s5_18_arm" || echo "no process"
+tmux ls 2>/dev/null || echo "no tmux server (default socket)"
+ls /tmp/tmux-$(id -u)/ 2>/dev/null            # 動いているtmuxサーバーのソケット名
+grep -nE "resurrect|continuum" ~/.tmux.conf ~/.config/tmux/tmux.conf 2>/dev/null || echo "no tmux restore plugin in config"
+crontab -l 2>/dev/null | grep -c run_stage5_s5_18 || true
+```
+
+確認したいことは次のとおり。
+- 学習のプロセスが残っていないこと。
+- 以前の起動に使ったtmuxのsessionやpaneが、どこにも残っていないこと。
+- tmuxの自動復元（resurrect、continuum等）やcronが、起動コマンドを再び実行する仕組みになっていないこと。
+
+再実行を起こした経路を特定できない場合は、少なくとも、以前のsessionやpaneに起動コマンドが残っていないこと（そのsessionを閉じたこと）を確かめる。以前のsessionを閉じるかどうかは、ユーザーが判断する。
+
+**(b) 中断した出力dirの退避**（上書きしない別名へ移す。削除はしない）
+
+```bash
+cd /mnt/data/3d_projects/stage5_runs/261005
+src=pointnext_s_EX261005_s5_18_a_ce_gn8_cwtraincore_lr1e3_ep20_bs1_acc8_nopad
+dst=${src}.interrupted_20261005T150943
+if [[ -e "${dst}" ]]; then echo "destination exists; not moving"; else mv -n "${src}" "${dst}"; fi
+[[ ! -e "${src}" ]] && echo "source cleared" || echo "source still present"
+[[ -d "${dst}" ]] && echo "destination present" || echo "destination missing"
+ls "${dst}" | wc -l                              # 8（15.2.2の表のファイル数）
+```
+
+`source cleared`と`destination present`の**両方**が出て、ファイルが8件であることを確かめる。試行dir（2つ）と起動manifest（1件）は、そのまま残す。
+
+**(c) 最終確認**（起動の直前。HEADとコードは、この時点から、採用するA/Bの両方を実行し終えるまで固定する）
+
+```bash
+cd /mnt/data/3d_projects/models
+git status --porcelain | wc -l          # 0 であること
+git rev-parse HEAD                      # 15.2と管理側の返信を含む文書コミット。先頭16桁を報告する
+git diff d9b339e HEAD --stat -- Stage5 | tail -1   # 何も出ないこと（コードは d9b339e と同じ）
+df -B1 --output=avail /mnt/data/3d_projects/stage5_runs | tail -1
+nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
+pgrep -af "train_stage5|run_stage5_s5_18_arm" || echo "no process"
+```
+
+**revisionを固定する時点（15.2の監査の4）:** 起動manifestも`run_provenance.json`も、起動した時点のHEADとcleanかどうかを記録する。そのため、固定は、文書をコミットした後、**この(c)の確認の時点から**始める。採用するAとBの両方を実行し終えるまで、新しいコミットは作らず、tracked fileも変更しない。15.1.2の制約は、この時点からの適用に読み替える。
+
+**(d) 新しいクリーンなtmuxでの起動**（1回だけ）
+
+以前のtmuxサーバーとは独立した、新しいtmuxサーバー`train_03`で起動する。`-L train_03`で別のソケットを指定し、`-f /dev/null`で通常のtmux設定・そこから起動される復元プラグインを読み込まない。既存の`train_03`があれば再利用せず停止する。起動元シェルの環境は引き継がれるため、session内での環境確認も行う。
+
+```bash
+if tmux -L train_03 list-sessions >/dev/null 2>&1; then
+  echo "train_03 already exists; do not start or reuse it"
+else
+  tmux -L train_03 -f /dev/null new-session -s s5_18_a_restart
+fi
+# 新しいsessionが作成された場合だけ、その中で:
+env | grep -cE '^(EXPERIMENT_NAME=|OUTPUT_DIR=|SEED=|STAGE5_|SPLIT_|EMIT_TEACHER)' || true   # 0 であること
+```
+
+この中で、15.1.4の(1)のコマンドをそのまま1回実行する（`EX_DATE=261005`。新しい試行dirが自動的に作られる）。学習は、退避した中断runの重みを使わず、launcherが固定している既定の初期重みから始まる。再び接続するときは、`tmux -L train_03 attach -t s5_18_a_restart`を使う。
+
+**完了後:** 15.1.4の(2)を、新しい試行の名前で実行する。報告する内容は、15.1.5のとおりである。
+
+**停止時の扱い:** 14.30の3のとおりとする。再起動したrunが再び異常停止した場合は、その時点で報告し、自動的には再実行しない。
+
+#### 15.2.5 15.2の監査（2026-10-05）への対応
+
+管理側の監査は、上の条件を満たした後のarm Aの再起動1回、teacherの入力確認の読取りの追加1回、既定条件での20 epochを承認した（中断runの重みは使わず、既定の初期重みから始める。`EX_DATE=261005`の継続も可とされた）。指摘された4点を、次のとおり反映した。
+
+| 指摘 | 対応 |
+| --- | --- |
+| 「79 update未満」は断定できない | 15.2.3を、完了update数は不明（0〜79）、最初のepochの記録とcheckpointの保存は未完了、と訂正した。再起動を含めた最大の学習量1,659 updateを追記した |
+| 原因について、確認した事実と推論を分ける | 15.2.2を「確認した事実」と「推論と、未確認の事項」に分けた。SIGINTの発生源と、再実行の経路は未確認とした |
+| 退避より先に、既存プロセスの停止を確認する | 15.2.4の順序を(a)〜(d)とした。退避の成功は、移動元がないこと、移動先があること、ファイル数の3点で確かめる |
+| revisionの固定は、再起動の直前から | (c)の時点からの固定とし、15.1.2の適用時点をそれに読み替えた |
+
+あわせて、ユーザーの推奨により、再起動は、`-L`で別のソケットを指定した新しいtmuxサーバーで行う手順とした（(d)）。
+
+#### 15.2.6 管理側の再監査とtmuxサーバー名の更新（2026-10-05 JST）
+
+回答者: S5-16〜S5-20総括管理チャット。4点の修正（消費量の訂正、事実と推論の区別、プロセス確認を退避より先に行う順序、起動直前からのrevision固定）を確認した。冒頭に残っていた原因の断定と承認依頼中の表記も現状へ訂正した。
+
+ユーザーの指定により、再起動用tmuxサーバー名を`train_03`へ変更した。session名は`s5_18_a_restart`とする。通常のtmux設定から復元処理を起動させないため`-f /dev/null`を追加し、既存の同名サーバーは再利用しない手順とした。環境変数の事前確認は補助であり、launcher自身の禁止変数検査も維持する。
+
+**文書をコミットし、15.2.4(a)〜(c)の実機確認を満たした後、(d)でarm Aを1回再起動してよい。** 実機のプロセス停止、再実行経路、退避、clean等はこの監査で確認済みとは扱わない。いずれかの確認が通らなければ起動せず報告する。採用するA/Bのrevisionは同一とし、Bおよび学習後の評価等は引き続き別途承認とする。
+
+今回の変更は報告書のみであり、実機操作・コード変更・学習・コミットは行っていない。
