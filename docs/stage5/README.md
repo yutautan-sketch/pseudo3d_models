@@ -84,7 +84,13 @@ Step 0の担当開始には[実装依頼書](s5-16/stage5_step0_implementation_h
 
 ## S5-18
 
+- [stage5_s5_18_summary_report.md](s5-18/stage5_s5_18_summary_report.md)：S5-18全体報告書。結論（CE＋DiceはCEに対して複数の指標を改善したが事前の総合基準に届かず、S5-19の開始時点はCEを維持。機械判定`keep_ce`）、比較条件、paired結果と採否の根拠、限界、実行上の記録、S5-19への引継ぎ。
+- [stage5_s5_18_implementation_management.md](s5-18/stage5_s5_18_implementation_management.md)：現行の実装・検証方針、loss仕様、採否規則、実行条件と状態。
+- [stage5_s5_18_report_to_policy_chat.md](s5-18/stage5_s5_18_report_to_policy_chat.md)：提案・判断・修正・実行結果・依頼の履歴。
+
 - [stage5_s5_18_implementation_handoff.md](s5-18/stage5_s5_18_implementation_handoff.md)：新規実装チャット向け依頼書。共通評価器の再利用改修、CE対CE＋Diceの監査・仕様提案、固定条件・初回報告・実行承認の境界。
+
+- [S5-18共有JSON](../../research/stage5/s5-18/README.md)：定数照合・parity・T案照合・幾何診断・比較（採否）
 
 ## 関連資料
 

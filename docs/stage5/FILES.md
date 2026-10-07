@@ -2,6 +2,10 @@
 
 ## 全体管理・共通資料
 
+- `s5-18/stage5_s5_18_summary_report.md`: S5-18 summary report (S18-6) -- CE + Dice improved several metrics over CE but did not meet the pre-fixed overall criterion (machine decision keep_ce); S5-19 starts with CE as the base loss, comparison conditions, paired results per fixed epoch, auxiliary best, limits, execution incidents, shared artifacts, hand-over to S5-19.
+- `s5-18/stage5_s5_18_implementation_management.md`: current S5-18 implementation/validation policy, loss specification (D-042), adoption rules, execution gates and step status.
+- `s5-18/stage5_s5_18_report_to_policy_chat.md`: S5-18 proposals, management decisions, changes, verification and real-machine execution history (S18-5 in chapter 15).
+
 - `s5-18/stage5_s5_18_implementation_handoff.md`: S5-18 implementation-chat handoff; initial audit and specification proposal for weighted CE vs CE + soft Dice, evaluator reuse, fixed contracts and execution gates.
 
 - `s5-17/stage5_s5_17_summary_report.md`: S5-17 summary report at closure -- deliverables, results, confirmed interpretation, limits, what S5-20 needs, S5-18/19 usage contract and the list of record files (shared JSONs with hashes, private records). Start here for S5-17 outcomes.
@@ -96,6 +100,7 @@
 ## 調査成果物
 
 - [S5-17共有JSON](../../research/stage5/s5-17/README.md)：S17-4/S17-5と補完集計の共有結果6件
+- [S5-18共有JSON](../../research/stage5/s5-18/README.md)：定数照合・parity・T案照合（A/B）・幾何診断7件・比較の共有結果12件
 
 ## Core code
 

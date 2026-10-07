@@ -17,3 +17,4 @@
 | [s5-15](s5-15/README.md) | R0/R1回転比較・R0長期評価（260917/260919） |
 | [s5-16](s5-16/README.md) | Step 0のFL前提確認用参照コード |
 | [s5-17](s5-17/README.md) | 幾何診断の登録・監査・評価・補完集計の共有JSON |
+| [s5-18](s5-18/README.md) | CE対CE＋Diceのparity・T案照合・幾何診断・比較（採否）の共有JSON |
