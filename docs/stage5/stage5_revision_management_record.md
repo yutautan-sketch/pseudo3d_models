@@ -6,9 +6,9 @@
 | --- | --- |
 | 文書種別 | Stage 5の進捗・意思決定・改修履歴を管理する正本 |
 | 作成日 | 2026-09-10 |
-| 最終更新日 | 2026-10-06（S5-18 S18-5の完了と採否`keep_ce`の同期、D-043） |
+| 最終更新日 | 2026-10-07（S5-18クローズ、S5-19計画段階への移行） |
 | 対象 | pseudo-3D point cloudからのpoint-wise大腿骨segmentation |
-| 現在の段階 | **現在（2026-10-06）: S5-18（CE対CE＋Dice）はS18-5まで完了・管理受入済み。** 今回の条件では、CE＋DiceはCEに対して複数の評価指標（pooled AP、3水準のFPRでのrecall）を改善したが、事前に定めた総合的な改善基準を満たさなかった。機械判定は`keep_ce`で、**S5-19の開始時点のbase lossはCEを維持する**（D-043、[S5-18報告書](s5-18/stage5_s5_18_report_to_policy_chat.md)15.12・15.13・15.15、[全体報告書](s5-18/stage5_s5_18_summary_report.md)）。S18-6（結果整理・記録同期）は管理側の再確認待ちで、S5-18のクローズはその後。mm/pixelはUNCONFIRMED。production設定は未変更。<br>**これまでの経過（履歴）:** S5-15終了、S5-16方針策定・Step 0完了（2026-09-27）。S5-17（幾何表現のtraining-free診断・共通評価器）を2026-09-29にクローズ（[S5-17報告書](s5-17/stage5_s5_17_report_to_policy_chat.md)15.7〜15.8。成果は各frameの骨断面の2D広がりの診断、FL精度は未判定）。S5-18は2026-09-29にD-042（原則6・D-004の適用範囲改訂）を記録して実装に着手し、S18-4（実データ・GPU preflight）、S18-5（学習・評価）を順に承認・実施した |
+| 現在の段階 | **現在（2026-10-07）: S5-18（CE対CE＋Dice）はS18-6まで完了・管理受入済み、クローズ。次はS5-19の計画・ハンドオフ準備。** 今回の条件では、CE＋DiceはCEに対して複数の評価指標（pooled AP、3水準のFPRでのrecall）を改善したが、事前に定めた総合的な改善基準を満たさなかった。機械判定は`keep_ce`で、**S5-19の開始時点のbase lossはCEを維持する**（D-043、[S5-18報告書](s5-18/stage5_s5_18_report_to_policy_chat.md)15.12・15.13・15.15、[全体報告書](s5-18/stage5_s5_18_summary_report.md)）。S18-6の最終受入とクローズは[S5-18報告書](s5-18/stage5_s5_18_report_to_policy_chat.md)15.17。S5-19の比較仕様・実行条件は別途定める。mm/pixelはUNCONFIRMED。production設定は未変更。<br>**これまでの経過（履歴）:** S5-15終了、S5-16方針策定・Step 0完了（2026-09-27）。S5-17（幾何表現のtraining-free診断・共通評価器）を2026-09-29にクローズ（[S5-17報告書](s5-17/stage5_s5_17_report_to_policy_chat.md)15.7〜15.8。成果は各frameの骨断面の2D広がりの診断、FL精度は未判定）。S5-18は2026-09-29にD-042（原則6・D-004の適用範囲改訂）を記録して実装に着手し、S18-4（実データ・GPU preflight）、S18-5（学習・評価）を順に承認・実施した |
 | production readiness | 未到達。診断中 |
 
 本書は、Stage 5の目的、現在状態、過去の改修、検証結果、次の実施順を一か所から追えるように
@@ -132,6 +132,8 @@ annotation前H5は実運用推論に使用できる。
 | S5-15 | R0/R1各5 epoch、R0新規50 epoch、固定21動画best/last評価・可視化・追加解析を終了 | completed。100〜200 epoch延長・production採用は行わない |
 | S5-16 | loss／context／geometryの方針策定完了。新手法の実装・実験は未実施 | **方針完了。Step 0も完了・受入済み（2026-09-27）** |
 | S5-17 | 共通評価器（幾何コア・評価CLI・補完集計）を実装し、保存済みR0 best6／last50の予測とteacher v7 GTでCPU診断を実施。H17-1は主(c)・副(b)(d)を選定（各frameの骨断面の2D広がりの安定性）、H17-2〜H17-5は記述 | **completed（2026-09-29クローズ）。** FL精度・臨床的正しさは未判定。学習・GPU・再推論なし |
+| S5-18 | CE対CE＋Diceを比較。複数指標の改善は確認したが総合基準未達、今回の判定は`keep_ce` | **completed（2026-10-07クローズ、報告書15.17）。** S5-19開始時点はCE維持（D-043） |
+| S5-19 | context無しの動画単位対照、mean-context、attention-contextの計画 | 読解・仕様策定・ハンドオフ準備。比較仕様・実行条件は別途定める |
 | 推論・production | 評価は無変換・mean probability・2クラスargmax（同値background） | production既定値未変更、実用精度未到達 |
 | Stage 6 | 未着手と報告されている | S5-20a前に責務境界を改訂予定 |
 
@@ -1341,11 +1343,11 @@ inverse-occurrence loss weighting等）は方針管理チャットの判断を�
 - 次のアクション: S5-18依頼書の冒頭タスクとして共通評価器の再利用改修（run識別・epoch・来歴根拠の引数化、生成時のcoverage記録、共有集計の漏れ検査）を行う。S5-18・S5-19の主判定は既定のAUPRC・同一FPRでのrecall等を維持し、S5-17の幾何量は副次診断とする。S5-20への引継ぎは、確定した2D断面由来量、撮像条件、未確定事項（pseudo-3Dの単位・物理幾何、dualtrack由来の歪み、`T_FL`、mm契約）を分けて記載する（報告書15.5）。
 - 関連文書: [S5-17依頼書](s5-17/stage5_s5_17_implementation_handoff.md)、[管理書](s5-17/stage5_s5_17_implementation_management.md)、[報告書](s5-17/stage5_s5_17_report_to_policy_chat.md)13〜15章。
 
-### S5-18 weighted CE 対 weighted CE＋positive soft Dice（2026-10-06 S18-5完了、S18-6実施中）
+### S5-18 weighted CE 対 weighted CE＋positive soft Dice（2026-10-07クローズ）
 
 実施期間: 2026-09-29〜10-06。担当段階: S5-18実装チャット（管理は本総括管理、D-038）。
 対象dataset/run/checkpoint: teacher v7、train_core144（学習）、validation18（評価・学習中の集約）、sanity3（in-sample別表）。arm A（weighted CE）とarm B（同じweighted CE＋λ×positive soft Dice、D-042）を、各20 epoch、同じ固定条件・同じ学習revision（`c590c768…`、`dirty: false`）で新規学習。
-状態: S18-5完了（管理受入2026-10-06）、S18-6実施中。現行方針は[S5-18管理書](s5-18/stage5_s5_18_implementation_management.md)、経緯・証拠は[S5-18報告書](s5-18/stage5_s5_18_report_to_policy_chat.md)、まとめは[S5-18全体報告書](s5-18/stage5_s5_18_summary_report.md)。
+状態: S18-5完了（管理受入2026-10-06）、S18-6最終受入・S5-18クローズ（2026-10-07、報告書15.17）。現行方針は[S5-18管理書](s5-18/stage5_s5_18_implementation_management.md)、経緯・証拠は[S5-18報告書](s5-18/stage5_s5_18_report_to_policy_chat.md)、まとめは[S5-18全体報告書](s5-18/stage5_s5_18_summary_report.md)。
 
 - 問題・目的: Dice項の追加が、事前に固定した採否規則（管理書7.2: 固定epoch 5・10・20のうち2つ以上でpooled AP・同一FPRのrecall・動画別paired差分がそろって改善し、全epochでTP0と幾何（P0）が悪化しない）を満たすかを判定し、S5-19のbase lossを決める。
 - 実装・検証: S5-17評価器の再利用改修（来歴・生成時coverage・用途別許可集合）、CompositeLoss（D0、群単位の目的関数、`N_pre`/`N_obs`の照合）、学習中の集約評価（T案）と補助best、`env -i`のlauncher、parity・T案照合・比較CLI。いずれも合成テストで検証し、実機で入力確認・GPU preflightを経て学習（報告書12〜15章）。
@@ -1354,7 +1356,7 @@ inverse-occurrence loss weighting等）は方針管理チャットの判断を�
 - 限界: 各armで学習run・seedは1つ、validationは開発用の18動画、同一検査由来のファイルを別単位として扱う（D-041）、幾何は2D断面の副次診断でFL精度ではない。
 - 実行上の記録: S18-4のGPU preflightで契約の伝達漏れを修正、T案の実機照合ツールの欠落を補完、arm Aの初回起動が`KeyboardInterrupt`で中断（原因は未特定、ユーザーは機器の問題と報告。最初のepochの記録・checkpoint保存は未完了、完了update数は0〜79で不明）。中断runは保存・除外し再実行した。別tmuxからの2回目の起動の経路も未特定。詳細は全体報告書9章。
 - productionへの影響: なし（production既定値はCEのまま、D-042）。
-- 次のアクション: S18-6（paired結果・採否・限界・S5-19のbase lossの記録同期、共有成果物の整理）を管理側が再確認した後、S5-18をクローズする。S5-19は開始時点のbase loss `cross_entropy`で計画する（D-043）。
+- 次のアクション: S18-6を最終受入としてS5-18をクローズした。S5-19は開始時点のbase loss `cross_entropy`で計画する（D-043）。
 - 関連文書: [S5-18依頼書](s5-18/stage5_s5_18_implementation_handoff.md)、[管理書](s5-18/stage5_s5_18_implementation_management.md)、[報告書](s5-18/stage5_s5_18_report_to_policy_chat.md)15章、[全体報告書](s5-18/stage5_s5_18_summary_report.md)、[共有JSON](../../research/stage5/s5-18/README.md)。
 
 ## 6. 次の改修フロー
@@ -1377,7 +1379,7 @@ Step 0およびS5-17の専用管理チャットは設けない。判断理由・
    **2026-09-29: 適用範囲の改訂をD-042として記録。D0・ε＝1.0・λ＝1.0・線形分母、群単位の目的関数（CEは現行と同一、Diceはwindow平均）、
    学習中の集約評価（T案）、採否規則を管理回答で確定**（[S5-18報告書](s5-18/stage5_s5_18_report_to_policy_chat.md)8章、[管理書](s5-18/stage5_s5_18_implementation_management.md)）。
    （以上は2026-09-29時点の記録。当時は管理の再監査を同期してS18-1〜S18-3に着手し、S18-4・S18-5は未承認だった（報告書10章）。）
-   **現在（2026-10-06）: S18-5まで完了・管理受入済み。** CE＋DiceはCEに対して複数の評価指標を改善したが、事前に定めた総合的な改善基準を満たさなかった。機械判定は`keep_ce`で、S5-19の開始時点のbase lossはCEを維持する（D-043）。詳細は5章「S5-18」と[全体報告書](s5-18/stage5_s5_18_summary_report.md)。S18-6（記録同期）の再確認の後にクローズする。
+   **現在（2026-10-07）: S18-6まで完了・管理受入済み、S5-18クローズ。** CE＋DiceはCEに対して複数の評価指標を改善したが、事前に定めた総合的な改善基準を満たさなかった。機械判定は`keep_ce`で、S5-19の開始時点のbase lossはCEを維持する（D-043）。詳細は5章「S5-18」と[全体報告書](s5-18/stage5_s5_18_summary_report.md)。次はS5-19の計画・ハンドオフ準備へ移行する。
 4. **S5-19:** 開始時点のbase lossは`cross_entropy`（D-043）。S5-18の実装資産は再利用の候補だが、S5-18専用のparity・launcher・比較規則をそのまま適用せず、S5-19の仕様に合わせて実行前に比較条件・規則を定める。context無しの動画単位対照、mean-context、attention-context。実施方針と後続への採用を区別する。
    full-gradientを第一選択とし、勾配を切る2-passを自動fallbackにしない。backbone差し替え性を維持する。
 5. **S5-20:** 20aの契約・target・座標系整備、20bのtask比較、20cの封印internal_test一度の評価に分ける。
