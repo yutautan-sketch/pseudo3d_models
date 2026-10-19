@@ -84,7 +84,7 @@ Step 0の担当開始には[実装依頼書](s5-16/stage5_step0_implementation_h
 
 ## S5-18
 
-2026-10-07クローズ（[管理側の最終受入](s5-18/stage5_s5_18_report_to_policy_chat.md)）。次はS5-19の計画・ハンドオフ準備。
+2026-10-07クローズ（[管理側の最終受入](s5-18/stage5_s5_18_report_to_policy_chat.md)）。S5-19の現行状況は下記S5-19を参照。
 
 - [stage5_s5_18_summary_report.md](s5-18/stage5_s5_18_summary_report.md)：S5-18全体報告書。結論（CE＋DiceはCEに対して複数の指標を改善したが事前の総合基準に届かず、S5-19の開始時点はCEを維持。機械判定`keep_ce`）、比較条件、paired結果と採否の根拠、限界、実行上の記録、S5-19への引継ぎ。
 - [stage5_s5_18_implementation_management.md](s5-18/stage5_s5_18_implementation_management.md)：現行の実装・検証方針、loss仕様、採否規則、実行条件と状態。
@@ -93,6 +93,19 @@ Step 0の担当開始には[実装依頼書](s5-16/stage5_step0_implementation_h
 - [stage5_s5_18_implementation_handoff.md](s5-18/stage5_s5_18_implementation_handoff.md)：新規実装チャット向け依頼書。共通評価器の再利用改修、CE対CE＋Diceの監査・仕様提案、固定条件・初回報告・実行承認の境界。
 
 - [S5-18共有JSON](../../research/stage5/s5-18/README.md)：定数照合・parity・T案照合・幾何診断・比較（採否）
+
+## S5-19
+
+最終更新：2026-10-19。**S5-19-0は調査・仕様策定完了／クローズ。本番の実装・検証・正式学習は後続。**
+
+- [受領・配置記録](s5-19/stage5_s5_19_0_receipt.md)：現行状態、提出時点の記載との区別、来歴と配置。
+- [現行Policy](s5-19/stage5_s5_19_policy.md)：S5-19の確定仕様の正本。
+- [総括報告](s5-19/stage5_s5_19_0_report_to_policy_chat.md)／[調査管理書v1.74](s5-19/stage5_s5_19_0_research_management.md)：成果・根拠・判断履歴。
+- [実装引継ぎ](s5-19/stage5_s5_19_implementation_handoff.md)：新規実装チャットの入口。
+- [検証仕様版5](s5-19/stage5_s5_19_0_s6_4_verification_matrix.md)／[資源計画版3](s5-19/stage5_s5_19_0_s6_5_resource_plan.md)／[実施計画版4](s5-19/stage5_s5_19_0_s6_6_execution_plan.md)。
+- [提出パッケージ案内](s5-19/README.md)／[R-3記録](s5-19/references/r3/README.md)：既存根拠。全9条件の本番成立や性能改善を証明するものではない。
+
+- [S5-19-0調査依頼書](s5-19/stage5_s5_19_0_research_handoff.md)：調査開始時点の旧依頼。履歴資料として保持。
 
 ## 関連資料
 

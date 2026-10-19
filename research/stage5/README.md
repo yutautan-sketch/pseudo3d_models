@@ -18,3 +18,4 @@
 | [s5-16](s5-16/README.md) | Step 0のFL前提確認用参照コード |
 | [s5-17](s5-17/README.md) | 幾何診断の登録・監査・評価・補完集計の共有JSON |
 | [s5-18](s5-18/README.md) | CE対CE＋Diceのparity・T案照合・幾何診断・比較（採否）の共有JSON |
+| [s5-19既存根拠](../../docs/stage5/s5-19/stage5_s5_19_0_receipt.md) | R-1/R-2共有JSON、R-3の2実行記録。提出時の相対構造とハッシュを維持するためdocs/stage5/s5-19/references/に配置。本番検証結果ではない |
