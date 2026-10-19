@@ -112,3 +112,8 @@ Step 0の担当開始には[実装依頼書](s5-16/stage5_step0_implementation_h
 - [Stage4 crop品質調査依頼](../stage2to4/stage4/stage5_s5_12_stage4_crop_quality_investigation_request.md)
 - [Stage4 crop品質修正報告](../stage2to4/stage4/stage5_s5_12_stage4_crop_quality_correction_report.md)
 - [調査成果物一覧](../../research/stage5/README.md)
+
+## 配置・保守履歴
+
+- [一時資料の整理・移動対応表](maintenance/README.md)：2026-10-19。旧パス、現在地、ハッシュ。
+- [S5-18作業下書き](s5-18/archive/working_notes_202610/README.md)／[S5-19-0旧調査資料](s5-19/archive/static_handoff_20261013/README.md)：履歴として保存。

@@ -22,3 +22,5 @@
 | [comparison_EX261005.json](shared/comparison_EX261005.json) | 比較CLIによる判定（段階6。機械判定`keep_ce`＝今回の事前固定基準ではCE維持） | 15.12 | `3bf075cb5a04d161abcbb52915a3b2b002c4ceb6fc8677ed110312f23ae61efb` |
 
 学習中の集計値（epochごとのloss、AP、TP0、normalizer）は、本チャットの抽出によるもので、生成側の共有JSONではありません。報告書15.3.2・15.5.2の表に転記しました。
+
+2026-10-19配置追記：[補助記録・失敗試行の履歴](archive/README.md)にチャット抽出JSONと停止したpreflightの空metricsを保存した。上表の生成側共有結果とは区別する。
