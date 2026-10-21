@@ -7,7 +7,7 @@
 | 対象研究 | 胎児超音波診断動画による3D構築を用いた体重推定 — Stage 5 / S5-19 |
 | 文書種別 | 確定方針の正本 |
 | 方針決定日 | 2026-10-11〜2026-10-18（JST） |
-| 最終更新日 | 2026-10-18（JST） |
+| 最終更新日 | 2026-10-21（JST）。S5-19本番の管理回答Q1・Q2・Q4・Q5を反映（評価の実施時点、比較・採否ロジックの事前検証、V-INF-3の段階、sampler順列方式とglobal RNG）。経緯は`stage5_s5_19_report_to_policy_chat.md`§8〜9。同日、§10のR2-1（固定epochと一致する補助bestの扱い）とR2-4（詳細仕様の参照版）を反映（同§11） |
 | 決定主体 | ユーザー |
 | 設計進捗 | **Step1〜6の実装前調査・仕様策定を完了**。補正後再監査、総括reportと実装引継ぎの作成まで完了。未送信・未受入。S6-2のConfig・初期値・保存／resume契約（§7.2、S2-1〜S2-6）、S6-4の検証項目・合格基準（§7.3、S4-1〜S4-7）、S6-5の資源・時間・保存計画（§7.4、S5-1〜S5-7）、S6-6の実装・検証・実施順（§7.5、E6-1〜E6-8）を確定。S6-1のPointNeXt-S adapter・動画単位入力・実装interface契約I-1〜I-9を確定。R-1（動画単位規模の集計）は実施済み。小windowの停止規則を確定。R-2・R-3を実施し、R-3の結果に基づき初回のcheckpoint方式（I-7、M-1）を確定。実装・本番の実測の完了ではない |
 | 記載範囲 | 初回9 architecture・Config、動画損失和／正規化A・B候補、更新境界、Batch／学習／初期化・27run予算、ROI目的・③評価選択／数値条件、比較解釈とbackbone交換方針、PointNeXt-S adapter・動画入力・実装interface、Config・初期値・保存／resume、検証項目・合格基準、資源・時間・保存計画、実装・検証・実施順の契約 |
@@ -338,8 +338,9 @@ Stage5は大腿骨断面を覆うROI候補の提示を目的とし、Stage6以�
 | 二値予測 | float64でmean集約してfloat32へ保存した2列確率`[p_background,p_femur]`への既存argmax。2列が同値ならbackground。実装を単列の`p_femur>0.5`へ置換しない。Threshold探索を追加しない |
 | FPR動作点 | Recall@FPR1/5/10%。同値scoreはまとめ、score≥tによる達成可能点でFPR≤目標の最大recallを使い、線形補間なし。全陰性の動作点を含める。実FPRとthresholdを記録し、配備用thresholdと混同しない |
 | 集計 | Pooledと動画別値を保存し、定義済み動画のmacro・中央値・定義／未定義件数を表示。Macro Diceをmacro P/Rから再計算しない。動画間／seed間／時点間の平均を区別する |
-| 領域診断 | TP0、陽性frame欠落、既存S5-17 P0由来のframe存在・instance検出・FP空間分類・2D断面幾何を提示。既存component／matching・定数・評価対象と件数を保持し、P1〜3をarmごとに選び直さない |
-| Window／過学習診断 | M=1／M≥2を分ける。元pointのwindow不一致とtrain–validation曲線を記録。Sanity3はin-sampleでありtrain_core全体の代表としない |
+| 領域診断 | TP0、陽性frame欠落、既存S5-17 P0由来のframe存在・instance検出・FP空間分類・2D断面幾何を提示。既存component／matching・定数・評価対象と件数を保持し、P1〜3をarmごとに選び直さない。frame存在・instance検出・FP空間分類・P0幾何は、固定epoch5/10/20と補助bestの保持予測から事後に計算する（再推論を前提にしない）。事後計算へ移しても必須評価を省略せず、固定epochの領域診断が揃うまで正式比較完了としない |
+| Window／過学習診断 | M=1／M≥2を分ける。元pointのwindow不一致とtrain–validation曲線を記録。Sanity3はin-sampleでありtrain_core全体の代表としない。sanity3は固定epochの別表とし、validationの採否集計に混ぜない |
+| 実施時点 | 毎epoch、validationの確率mean集約中に点単位指標（pooled・動画別AP、Recall@FPR1/5/10、hard Dice/P/R、TP0）とwindow不一致（平均確率からは復元できないため集約中に算出し、対象点数・分母を記録）、M=1／M≥2層別を計算・保存する。全20epochのAPを補助bestと退化判定に用いる。領域診断は上記の事後計算とする |
 
 APはGT陽性なしなら未定義、陽性があれば陰性なしでも定義する。FPR動作点は陽性／陰性の両方を必要とする。Precisionは予測陽性0、RecallはGT陽性0なら未定義。DiceはGTまたは予測に陽性があれば式どおり、重なり0は0、両方空なら未定義とする。Negative-only動画はFP診断へ残す。全ignore・入力欠測・評価失敗を正当な空集合と区別し、未定義はnull＋件数、失敗は別状態で記録する。
 
@@ -517,6 +518,10 @@ C0は`s519_context`自体を作らず、C1はparameterを持たないmean演算�
 
 samplerは各epochで上表から専用CPU generatorを作り、Datasetの全動画index順を基準にreplacementなしの順列を作る。module構築と独立し、同seedの全9条件で動画順と更新groupを揃える。保存時にはepoch・次epoch・順序生成規則の版とsampler状態を残し、resumeでは次epochの派生seedから同じ順序を再構成する。完了済みepochのgenerator状態を次epochへそのまま流用しない。
 
+順列の生成方式の版を`s519-sampler-v1`とする：各epochで、上表の派生seed（`["s519-init-v1", run_seed, "sampler", [epoch]]`）で初期化した専用CPU `torch.Generator`を用い、`torch.randperm(len(h5_paths), generator=g)`で固定されたDatasetの全動画index順（M=0動画を含む）を並べ替える。これは順列生成方式の版であり、派生seed式を置き換えない。方式の版と基準index順の対応を保存記録・学習契約へ含める。
+
+新規開始時にPython・NumPy・torch CPU/CUDAのglobal RNGをrun seedで初期化し、その状態をcheckpointへ保存する。samplerと新規module初期化は専用generatorを使い、global RNGの消費に依存しない。resumeでは§7.2.5の順に復元し、最後に保存したglobal RNG状態を戻す。その後にrun seedで再初期化しない。global RNGの固定をCUDA演算の全経過のbitwise一致保証とは扱わない。
+
 fusionの規範weight形状は`[out,in,1]`とし、Linear相当との比較は同値の`[out,in]` viewで行う。同じ分布だけでは共通初期tensorの一致とみなさない。起動時に既存部分、新規module別、model全体の初期tensor hashを記録する。hash対象にはkey・shape・dtype・CPU連続配置の値を含め、方式とruntime版を記録する。同seed対応moduleの一致、全seed固定部分の一致、乱数部分の集合の異seed差を区別して照合する。
 
 #### 7.2.4 初期artifact・学習済み重みの読込み
@@ -547,14 +552,14 @@ custom opのbackwardの揺らぎがあるため、中断なしrunとの全経過
 
 ### 7.3 検証項目・合格基準（Step6 S6-4）
 
-S4-1〜S4-7を採用し、詳細一覧は`stage5_s5_19_0_s6_4_verification_matrix.md`版5とする。本節が確定仕様の正本である。これは検証計画の確定であり、実装・新規検証実行・private読取り・R-4・学習開始の承認ではない。
+S4-1〜S4-7を採用し、詳細一覧は`stage5_s5_19_0_s6_4_verification_matrix.md`版7とする。本節が確定仕様の正本である。これは検証計画の確定であり、実装・新規検証実行・private読取り・R-4・学習開始の承認ではない。
 
 #### 7.3.1 検証の順序と範囲
 
 V0静的確認→V1 CPU合成→V2 GPU合成→V3限定実データの順とする。前段階の必須検証が不合格・判定不能・保留・未実行なら次段階へ進まない。時間等の記録のみの項目は数値の合否条件と区別する。新規実装の静的確認後、後続の実行許可範囲に従って実施する。
 
 - V1：Config、key、初期化、動画管理・順序、loss正規化・更新境界、保存・resume、評価の合成例、停止・来歴。Policy §7.2のseed式と生成順序、初回上書き拒否、num_workers変更拒否と許可された表示／出力先変更を検証する。将来用r/n/f切替は合成fixtureで論理と有効module・保存keyを照合し、初回27 runの条件は変更しない。
-- V2：実PointNeXtで4位置の取得・再開、全8 context条件のzero-init identity、zero-init前後の勾配、位置4の3経路、動画分離、M=1、mask、checkpoint、推論・resume、容量を確認する。**全9条件**で小規模のcheckpointあり／なしの勾配一致と、最大規模L・K=2でM-1の容量を確認する。最大規模checkpointなしを全9条件で再実行することは要求しない。
+- V2：実PointNeXtで4位置の取得・再開、全8 context条件のzero-init identity、zero-init前後の勾配、位置4の3経路、動画分離、M=1、mask、checkpoint、推論（C1/C2の保存・読込み後の推論経路を含む。V-INF-3はV1とV2の両方で必須）・resume、容量を確認する。**全9条件**で小規模のcheckpointあり／なしの勾配一致と、最大規模L・K=2でM-1の容量を確認する。最大規模checkpointなしを全9条件で再実行することは要求しない。
 - V3：実際の初期artifactの厳密照合、少数validation動画での既存推論とC0新経路の一致（R-4）を確認する。対象動画・checkpoint・読取り範囲・共有集計値・実行上限は実行計画で固定する。internal_testは封印する。
 
 C0はI-1どおり既存forwardを呼び、不要な段階adapter経路を追加しない。位置1〜4の段階取得・再開は別に照合する。動画間分離はAの入力・parameterを固定してBだけを変え、AだけのS_Aに対する勾配で比較する。Bが更新group分母に与える影響を漏洩と誤認しない。実在maskのGT非依存はlabels/valid_maskだけを変えたforwardで確認し、教師変更後のlossや勾配の一致を要求しない。
@@ -599,7 +604,7 @@ S6-4のrun ID・結果保存先・期待検証ID・schemaは新規に定め、R-
 
 ### 7.4 資源・時間・保存計画（Step6 S6-5）
 
-S5-1〜S5-7を採用し、詳細を`stage5_s5_19_0_s6_5_resource_plan.md`版3に記載する。本節は計画上の契約であり、実装・新規計測・private読取り・学習開始の承認ではない。実データ時間・保存実サイズ・ホストRAM容量・利用可能GPU枠は未確認で、確認後に実行上限を固定する。
+S5-1〜S5-7を採用し、詳細を`stage5_s5_19_0_s6_5_resource_plan.md`版5に記載する。本節は計画上の契約であり、実装・新規計測・private読取り・学習開始の承認ではない。実データ時間・保存実サイズ・ホストRAM容量・利用可能GPU枠は未確認で、確認後に実行上限を固定する。
 
 #### 7.4.1 実行資源と計測の段階（S5-1・S5-2）
 
@@ -625,7 +630,7 @@ R-3最大Lの代表時間83.7秒/30 window＝2.79秒/windowを全340,200 window�
 
 #### 7.4.3 保存とRAM・diskの余裕（S5-4・S5-5）
 
-全27 run・20epochの計540 epoch checkpointを保持する。best/latestは対応epochファイルの参照とし、同じcheckpointを二重保存しない。全epochのvalidation指標・採否に必要な診断・履歴・来歴を保存する。point単位予測の長期保持は固定epoch5/10/20＋補助bestに限定し、同epochを重複保存しない。暫定best更新時に予測も保存し、最終best予測を得るための追加推論を前提にしない。新bestの保存成功後に参照を移し、固定epochの出力と全epoch checkpointは保持する。旧best候補予測の退避・置換・整理は記録し、具体手順は§7.5に従う。
+全27 run・20epochの計540 epoch checkpointを保持する。best/latestは対応epochファイルの参照とし、同じcheckpointを二重保存しない。全epochのvalidation指標・採否に必要な診断・履歴・来歴を保存する。point単位予測の長期保持は固定epoch5/10/20＋補助bestに限定し、同epochを重複保存しない。事後の領域診断に必要な予測・point/frame対応・評価集合・生成時来歴（checkpoint／run／epoch／対象集合との対応）を併せて保存する。固定epochではsanity3の予測も別表用に保持する。補助bestが固定epochと一致する場合は、その固定epochの成果物・診断を参照する別名として扱い、再推論・再診断しない。固定epoch以外の補助bestはvalidation専用とし、sanity3を追加推論しない。暫定best更新時に予測も保存し、最終best予測を得るための追加推論を前提にしない。新bestの保存成功後に参照を移し、固定epochの出力と全epoch checkpointは保持する。旧best候補予測の退避・置換・整理は記録し、具体手順は§7.5に従う。
 
 保存量はmodel・AdamW state・RNG・履歴・来歴を含むcheckpointの実サイズ、選択予測・index等、指標・診断・ログ、検証出力、同時に必要な一時保存・backupを合計して見積もる。仮のparameter数や圧縮率から実容量を断定しない。実装後の許可された検証で実サイズを測り、進行中も更新する。
 
@@ -639,13 +644,15 @@ M-1を維持する。時間枠に収まらない場合や追加runが予算を�
 
 ### 7.5 実装・検証・正式runの実施順（Step6 S6-6）
 
-E6-1〜E6-8を採用し、詳細は`stage5_s5_19_0_s6_6_execution_plan.md`版4とする。本節は実施計画であり、研究コード変更・新規検証・private読取り・正式学習開始の許可ではない。各段階は実際に許可された範囲で実行する。既に同じ範囲が許可済みなら重ねて許可を求めない。
+E6-1〜E6-8を採用し、詳細は`stage5_s5_19_0_s6_6_execution_plan.md`版6とする。本節は実施計画であり、研究コード変更・新規検証・private読取り・正式学習開始の許可ではない。各段階は実際に許可された範囲で実行する。既に同じ範囲が許可済みなら重ねて許可を求めない。
 
 #### 7.5.1 実装と検証の順序（E6-1・E6-2）
 
 実装は、A：adapter・C0・動画単位入力、B：共通tokenizer/fusion・C1四位置、C：C2・Config・初期化・state、D：動画loss・更新・trainer・推論・評価・記録、の順で行う。OpenPoints・既存pointnext keyを保持し、仕様の依存順に差分を静的確認する。
 
 全体V0→V1 CPU合成→V2 GPU合成→V3限定実データ→正式初期9epoch→予算確認→残り正式runの順とする。各実装差分の静的確認と、全体V0の通過は区別する。前段必須項目のfail/error/inconclusive/needs_review/not_runを通過扱いせず、既存R-3の合格を本番検証へ代用しない。コード・fixture・runtime・初期state・期待IDを固定し、修正時は影響する前段の検証も確認する。
+
+§6.3〜6.6の比較・採否ロジックは、実結果を見る前に固定する。比較入力schema・判定関数・最小CLI・手計算可能な合成fixtureをDで実装し、全体V0で静的監査し、V1と同じ段階で43検証IDとは区別した追加検証として合格を確認する。その合格は正式初期9epochの開始条件に含める。表示の整形は後回しにできる。実結果への適用は全27runの完了後とする。
 
 #### 7.5.2 固定arm順・seed順・27run（E6-3・E6-4）
 

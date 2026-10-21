@@ -1,0 +1,699 @@
+# S5-19 報告書（実装チャット → 総括管理チャット）
+
+| 項目 | 内容 |
+| --- | --- |
+| 作成日 | 2026-10-20 JST |
+| 最終更新日 | 2026-10-21 JST |
+| 版 | 7（§13：S19-1の実装方針・境界・静的確認項目） |
+| 担当 | S5-19実装チャット |
+| 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
+| 状態 | **§12でS19-0受入、S19-1のコード実装着手を承認。§13にS19-1の実装方針を記録。実装は未着手。** 本番コードの変更、CPU/GPU検証、private・checkpointの読取り、学習は未実施 |
+| 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
+
+本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
+
+記号：［コード］＝本チャットがリポジトリのソースを静的に読んで確認、［文書］＝文書上の確定事項、［未確認］＝実機でしか確認できない事項、［提案］＝本チャットの案。
+
+---
+
+## 1. プロジェクトとS5-19の理解
+
+### 1.1 目的と範囲
+
+Stage 5はStage 4のpseudo-3D点群から各点の大腿骨確率を推定し、Stage 6以降へROI候補を渡す段階である。S5-19は、同一動画の16-frame／stride8／tail window間でforward中に特徴を共有することで、FP・FN・同じ元pointに対するwindow間の予測不一致が改善するかを検証する［文書］。誤予測が揃うことは改善とみなさない。出力は既存の[N,2] logits、既存SegHead、softmax確率のmean集約のままとし、head・ROI生成・臨床FL・taskは変えない。
+
+S5-19の成果は「仕様完了（S5-19-0で済み）」「実装完了」「検証完了（V0〜V3）」「正式比較完了（27run・540epochと採否）」の4段階で別々に記録する。本書の時点で完了しているのは仕様だけである。
+
+### 1.2 比較する9条件と固定事項
+
+| preset | source → fusion target | Ds/Dt | 追加parameter（理論） |
+| --- | --- | --- | ---: |
+| C0 | なし（既存forward、動画単位管理） | — | 0 |
+| C1-1 / C2-1 | Decoder最終 → Decoder最終 | 32/32 | 5,280 / 17,984 |
+| C1-2 / C2-2 | SA4 → SA4 | 512/512 | 67,200 / 79,904 |
+| C1-3 / C2-3 | FP1後 → FP1後 | 256/256 | 34,176 / 46,880 |
+| C1-4 / C2-4 | **SA3 → FP1後** | 256/256 | 34,176 / 46,880 |
+
+理論parameter数はPolicy §5.5の式（`P_tok=2Ds·32+96`、`P_fus=(Dt+32)·32+32+32·Dt+Dt`、C2 block 12,704）で再計算し、全8条件で一致することを確かめた［文書］。
+
+依頼§3の確定事項（自己window包含、C0の新規対照、位置4の取得・融合点、CE・動画別backward・K=2、M-1、Policy §7.2の初期化・Config・厳密load・保存/resume、R-3の位置づけ、V0→V3の順序、27run・初期9epochの扱い、internal_test封印）は、[管理書](stage5_s5_19_implementation_management.md)§2に現行の固定事項として転記した。本書ではこれらを再提案しない。
+
+### 1.3 読んだ文書
+
+依頼§1の順に、作業ルール（`CLAUDE.md`、メモリ）、Stage5 README、全体管理記録（§1〜3、S5-19-0節、D-040〜D-044、§8）、受領記録、実装引継ぎv2（全文）、Policy（全文）、S5-19-0総括報告（全文）、検証仕様版5・資源計画版3・実施計画版4（全文）、実行予定CSVを読んだ。調査管理書v1.74は現行案内、§9.30、§9.38〜9.40、§11.1を確認した。S5-18の管理書・報告書は文書形式の確認のために冒頭を参照した。
+
+---
+
+## 2. 確認したコード版と調査時点との差
+
+### 2.1 版の照合［コード］
+
+| 対象 | 調査時点の基準 | 現在（2026-10-20） | 判定 |
+| --- | --- | --- | --- |
+| リポジトリHEAD | `6cb39dc3ae2dd09818052003ada578c9dae10db5` | `69a23192febd79e35bbdee4e24d0810f79794a18` | 4コミット後。下記の差のみ |
+| Stage5パッケージ・CLI（`Stage5/stage5/`、`Stage5/*.py`、`Stage5/*.sh`） | — | `git diff 6cb39dc HEAD`で差分なし | **同一** |
+| PointNeXt | `b7ec10fd8b9acdb1c3b18e557f0d3465eb919164` | 同一 | 同一。作業ツリーは`openpoints`のpointer差（M）と未追跡`openpoints_failed_submodule/`、`weight/` |
+| OpenPoints | checkout `c237b59d…`、gitlink `db31e0d…`、tree同一 | checkout `c237b59d…`、gitlink `db31e0d…`、tree `42834d41…`が両者で一致 | 同一。OpenPoints作業ツリーはclean |
+| R-3の参照ソース9件 | R-3 2回目`results.jsonl`の`preflight.source_sha256` | 現在のファイルのSHA-256 | **9件すべて一致**（harness 3件、wrapper/decoder patch/norm/model_factory、OpenPointsの`pointnext.py`/`base_seg.py`） |
+
+基準からHEADまでの差は、R-1〜R-3のスクリプト登録（`checks/dummy/*s5_19_r3*`、`checks/real_h5/check_stage5_s5_19_{runtime_record,video_scale}.*`）、`research/stage5/s5-18/`のJSON、文書だけである。調査時点に「実装環境側にあり元ZIPに含まれない」とされたR-3のharness 3件は、現在Gitで追跡されている（`69a2319`）。
+
+作業ツリーは、`docs/stage5/s5-19/`の受領記録と実装引継ぎv2が未コミットで変更されている（管理側の更新）。本チャットが追加したのは本書と管理書の2件だけである。
+
+### 2.2 同一視しないこと
+
+- 実機のruntime（torch・CUDA・cuDNNの版、拡張binaryのbuild来歴）は本チャットから確認できない［未確認］。R-2の記録（torch2.7.1+cu128、RTX5090約31.35GiB）を現在の実機と同一とみなさない。V1/V2の各実行で版を来歴に記録する。
+- workspaceには`pointnet2_batch`のbuild済み`.so`（cpython-311）が存在するが、そのbyte一致・build来歴は確認していない。
+- 初期artifactの実際のkey集合・hashは読んでいない（V3で照合）。
+
+---
+
+## 3. 既存コードの流れとS19-1〜4の変更計画［提案］
+
+### 3.1 既存の流れ（静的読取りの要点）［コード］
+
+| 経路 | 既存の実装 | S5-19への影響 |
+| --- | --- | --- |
+| 入力 | `Pseudo3DPointCloudDataset`はoverlapモードで非空windowだけを`samples`に積む（`h5_index`ごとにwindow_id昇順）。全sampleが空なら構築時に停止。`__getitem__`はwindowごとにH5全体を読み、動画単位のXYZ正規化後にwindowの点を切り出す。`meta`に`h5_index`、`window_id`、`num_source_points`を持つ | 動画wrapperは`h5_paths`を母集合とし、`samples`をh5_indexで束ねる。M=0の動画も訪問枠に残す。Datasetは変更しない |
+| collate | `pad_point_window_collate`は可変Nをpadding | 各windowを単独でcollateすればpaddingは0。window listとして保持 |
+| モデル | `PointNeXtSSegmentor.pointnext`＝OpenPoints `BaseSeg`。wrapperとCLIの既定は`dropout=0.1`・`nsample=16`。S5-18は`train_stage5.sh`で`DROPOUT=0.0`・`POINTNEXT_NSAMPLE=32`を明示 | S5-19は既定値に頼らず、presetから全値を明示して`s519.active.backbone`とhashへ入れる |
+| encoder | `forward_seg_feat`はp/fを長さ6のlistで返す：[0]入力、[1]stem(32,N)、[2]SA1(64,N/4)、[3]SA2(128,N/16)、[4]SA3(256,N/64)、[5]SA4(512,N/256)。各SAはFPSで`N//4`点 | I-4の`N_w//4…//256`と一致 |
+| decoder | `PointNextDecoder.forward`はi=−1…−4で`f[i-1]`を上書きし、FP1の出力がSA3のslot（[4]）を上書きする。各段は単一FP（`decoder[i][1:]`は空） | **位置4のSA3はFP1の前に参照を取る必要がある**（I-1を確認）。adapterはlistのコピーで処理する |
+| loss | `CrossEntropySegmentationLoss`は`loss_sum=mean×Σweight`、`loss_normalizer=Σweight`を返す | S_v・Z_vの元。S5-19では`reduction="sum"`で直接作り、既存値との一致をV1で確認する |
+| 学習 | `train_stage5.py`は全windowをshuffleしてwindow単位で蓄積（S5-18は8 window/update）。`last.pt`は毎epoch上書き、`checkpoint_epoch_XXXX.pt`はsave_everyごと | 動画単位sampler、K=2訪問Batch、動画別backward、epoch完了manifestは新規実装 |
+| validation集約 | `ValidationAggregator`はfloat64でmean→float32、2列argmax（同値はbackground）、pooled AP・Recall@FPR・TP0 | 集約規則は同じ。動画別AP、Dice/P/R、window不一致、M=1/M≥2層別を追加する |
+| 推論・評価 | `infer_stage5.predict_frame_windows`、`evaluate_stage5.predict_h5`はwindowごとに独立forward。モデルはcheckpointのconfigから構築し、`load_stage5_checkpoint`の既定は`strict=False`。window設定はCLIで上書きできる | C1/C2は動画単位のforwardが必要。S5-19のcheckpointを旧経路で読むと、新規keyの欠落を見逃す恐れがある（§5.1 N-2） |
+| 来歴 | `provenance.canonical_sha256`はkey辞書順・空白なし・UTF-8・`allow_nan=False` | Policy §7.2.1のhash正規化と同じ規則。再利用できる |
+| 初期artifact | `check_stage5_batchnorm_to_groupnorm_transfer.py`は`{"model": wrapper.state_dict(), "config", "transfer"}`を保存する。stateのkeyは`pointnext.*` | Policy §7.2.4の「`pointnext.`付きkey集合と完全一致」と整合。埋め込み`config`はnsample既定16から作られた可能性があり、構造の根拠にしない（§5.1 N-3） |
+
+### 3.2 方針
+
+- 既存のlegacy／s5_18の学習・評価経路（`train_stage5.py`、`val_aggregation.py`等）は変更しない。S5-18の凍結テスト（`check_dummy_s5_18_trainer`等）の前提を崩さないためである。
+- S5-19の実装は新しいサブパッケージ`Stage5/stage5/s519/`と新CLIにまとめる。既存の部品（Dataset、collate、frame window、threshold-free指標、split契約・role照合、来歴hash）はimportして使う。
+- OpenPoints本体、`pointnext_s_segmentor.py`、`pointnext_decoder_patch.py`は変更しない。
+- この構成自体を判断依頼Q3とした（§5.2）。
+
+### 3.3 新規ファイル案と責務
+
+以下のパスはすべて`Stage5/`起点。ステップはA〜D（実施計画E6-1）に対応する。
+
+| ファイル | ステップ | 責務 |
+| --- | --- | --- |
+| `stage5/s519/rng.py` | S19-1〈A〉 | `s519-init-v1`の派生seed（`["s519-init-v1", seed, role, dims]`→空白なしJSON→SHA-256先頭8byte→big-endian mod 2^63）と専用CPU generator。samplerと初期化の共通部品 |
+| `stage5/s519/video_data.py` | S19-1 | 動画index（全`h5_paths`、M=0を含む）、epochごとの専用generatorによる動画順列、K=2の訪問group境界、window list collate（window_id、非空ordinal、実N、point_indices、frame_order、h5_index）、sampler状態の保存・復元 |
+| `stage5/s519/adapter.py` | S19-1（位置別の区間AはS19-2） | `nn.Module`にしないPointNeXt-S adapter。小window検査（`N_w<256`内部0点、`256≤N_w<768`少近傍。custom opの前に停止）、`encode`、FP段の個別呼出し、コピーしたlistでの`decode_from`、head。C0は既存`forward`を呼ぶ。位置1〜4の区間A関数は呼出しごとに新しいlistを作り、(source, target, 再開state)を返す。構成時検査（I-9：dropout0、GN8、単一FP、float32） |
+| `stage5/s519/model.py` | S19-1（C0）→S19-2（C1）→S19-3（C2） | `PointNeXtSSegmentor`を継承した親module。`pointnext`はそのまま、`s519_context`をC1/C2だけ登録。動画forward：各windowの区間A（M-1、`use_reentrant=False`）→shape由来の実在maskでtoken→mean／C2 context→out-of-place fusion→後段再開。M=0はcontextを計算しない。C0は各windowの全経路を1区間でcheckpoint |
+| `stage5/s519/context.py` | S19-2（tokenizer・fusion・mean）、S19-3（C2） | `tokenizer.{proj,norm}`、parameterなしのmean context、`block.{attn,norm1,ffn.fc1,ffn.fc2,norm2}`（r/n/fで無効な部分は生成しない）、`fusion.{conv1,conv2}`（Conv1d k=1） |
+| `stage5/s519/presets.py` | S19-3〈C〉 | 9 presetの定義、初回入口での個別上書きの拒否（同値指定も拒否）、未知preset・整除違反の停止。将来用の幅・head・r/n/f指定は初回CLIから到達しない別関数 |
+| `stage5/s519/config.py` | S19-3 | `s519.requested`／`active`（構築したmoduleから解決したbackbone全属性を含む）、`active_sha256`、`parameter_counts`と理論値照合、`training_contract`とhash、schema `s519-state-v1` |
+| `stage5/s519/init.py` | S19-3 | roleごとのgenerator、乱数消費順、分布（U(±1/√fan_in)、packed QKVのXavier、0/1固定値）、初期state hash（既存部分・module別・全体） |
+| `stage5/s519/state.py` | S19-3（契約）、S19-4（保存・manifest） | 初期artifactの読込み（ファイルhash→key集合・shape・dtype照合→`model.pointnext`へ`strict=True`）、S5-19 checkpointのmodel全体strict load、resume（契約照合→構築→strict→optimizerとparam_groups照合→counter・履歴・best→sampler→最後にRNG）、変更可能項目は出力先と表示冗長さだけ |
+| `stage5/s519/loss.py` | S19-4〈D〉 | windowごとのweighted CE和（ignore −1、class weight固定、smoothing0）とZ_w、S_v／Z_v、非有限値の停止 |
+| `stage5/s519/trainer.py` | S19-4 | 訪問group処理（Z_v>0なら動画ごとにbackwardしてgraph解放、group末にZ_Gで1回除算、clip10を1回、AdamW step）、Policy §3.4の10項目、counter、epoch後のvalidation、epoch完了保存、時間区分とRSS/available RAM/GPU peakの記録 |
+| `stage5/s519/evaluation.py` | S19-4 | 動画単位の確率mean集約（float64→float32、2列argmax）、pooled・動画別AP、Recall@FPR1/5/10、hard Dice/P/R、TP0、window不一致（M=1/M≥2層別）、未定義と失敗の区別、固定epochと新bestの予測保持 |
+| `stage5/s519/inference.py` | S19-4 | 保存済みS5-19 checkpointからの動画単位推論。保存presetでmodelを構築しmodel全体をstrict load、window設定が記録と違えば停止 |
+| `train_stage5_s5_19.py`、`train_stage5_s5_19.sh` | S19-4 | 起動入口。preset・seed・出力先・表示冗長さだけを受け付け、split契約とrole照合を先に行う。S5-18 launcherをそのまま使わない |
+| `infer_stage5_s5_19.py` | S19-4 | `inference.py`のCLI（V-INF-3、R-4用） |
+| `checks/dummy/s5_19_cpu_stub_backbone.py` | S19-4 | V1用のCPU stub。OpenPointsと同じinterface（`forward_seg_feat`のp/f list、FP段、head、channel 32/64/128/256/512）をcustom opなしで再現。テスト専用 |
+| `checks/dummy/s5_19_verify_common.py` | S19-4 | 検証の結果管理（invocation・result行・summaryのschema、期待caseの展開と欠損/重複/未知IDの検査）、比較器F/G/Z/L/Cと自己検査（片側None／他側0を含む） |
+| `checks/dummy/check_dummy_s5_19_v1.py`／`.sh` | S19-4 | V1の各ID（§4） |
+| `checks/dummy/check_dummy_s5_19_v2.py`／`.sh` | S19-4 | V2の各ID |
+| `checks/real_h5/check_stage5_s5_19_v3.py`／`.sh` | S19-4（実行はS19-8） | V-KEY-2の実artifact、V-INF-2（R-4）。対象と上限は実行計画で固定 |
+
+### 3.4 既存ファイルの変更案
+
+| ファイル | 変更 | ステップ |
+| --- | --- | --- |
+| `infer_stage5.py`、`evaluate_stage5.py` | checkpointに`s519`記録があれば停止し、S5-19経路を使うよう案内する（旧経路で新規keyを欠落させない） | S19-4 |
+| `evaluate_stage5_geometry.py`（必要なら`compare`系） | S5-19の保持予測と生成時来歴を読む評価profileの追加（Q1の回答による） | Q1回答後に決定 |
+| `docs/stage5/FILES.md` | 新規ファイルの記載 | 各ステップの差分と同時 |
+
+変更しないもの：OpenPoints、`stage5/models/*`、`stage5/datasets/*`、`stage5/utils/frame_windows.py`、`stage5/training/{losses,metrics,val_aggregation}.py`、`stage5/evaluation/threshold_free.py`、`train_stage5.py`／`.sh`、S5-18のlauncherと凍結テスト。
+
+### 3.5 依存関係と順序
+
+```text
+S19-1: rng ─┬─> video_data (sampler)
+            └─> (S19-3 init)
+       adapter (C0・小window・I-9) ─> model (C0)
+S19-2: context (tokenizer / mean / fusion) + adapter区間A(位置1〜4) ─> model (C1)
+S19-3: context (C2 block) + presets ─> config ─> init ─> state(初期artifact・契約・resume)
+S19-4: loss ─> trainer (video_data + model + state) ─> evaluation / inference ─> CLI
+       検証harness（stub backbone・比較器・V1/V2/V3）
+```
+
+S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続してからS19-5（V0）へ進む。各段階でworkspaceでは`py_compile`だけを行う。
+
+---
+
+## 4. 43検証項目と実装・fixture・実行段階の対応［提案］
+
+43は検証IDの数であり、検査case数やGPU起動回数ではない。各IDを条件（preset）・fixture・段階へ展開した期待case一覧を`s5_19_verify_common.py`で固定し、結果の欠損・重複・未知IDを検査する。V0（S19-5）では43IDすべてについて、対象コードとfixtureの対応を静的に照合する。基準記号は検証仕様§2（E完全一致、F forward、G勾配L-1、Z構造上0、L最終label、C容量、S停止）。
+
+### 4.1 fixture
+
+| ID | 内容 | 使用段階 |
+| --- | --- | --- |
+| FX-CFG | preset・不正Config・上書き・backbone逸脱（同shapeのradius/nsample差を含む）の列挙 | V1 |
+| FX-STUB | CPU stub backbone（custom opなし）と小さな合成動画。float32とfloat64の両方 | V1 |
+| FX-H5 | 一時ディレクトリに書く合成H5（M=0、M=1、短tail、overlap、無教師window、陽性0の動画を含む）。既存Datasetを通す | V1 |
+| FX-ART | 合成の初期artifact（正常、key欠損、`s519_context.*`等の余分なkey、shape・dtype不一致、hash不一致、ファイル欠損） | V1 |
+| FX-EVAL | 手計算できる予測と教師（同点score、ignore、全陰性動画、未定義例、FPR動作点、`[0.5,0.5]`等の2列確率） | V1 |
+| FX-GPU-S | GPU用の小規模合成点群（R-1の規模を反映、非対称、有効教師あり、M≥2とM=1） | V2 |
+| FX-GPU-L | 最大規模L（K=2の更新group）。R-3計画版7の定義を本番実装へ適用 | V2 |
+| FX-NEG-LIST | V-ADP-3用：区間Aの特徴listをwindow stateに保持し再計算で再利用、FP1呼出しで書換える負例と、毎回新しいlistを作る正常対照 | V2 |
+| FX-NEG-SRC | V-ADP-5用：検証専用に`fusion.conv2`を非0にし、SA3の代わりにFP1出力からtokenを作る負例 | V2 |
+| FX-REAL | 実初期artifact、S5-18学習済みcheckpoint1件、R-4規則で選ぶvalidation3動画 | V3 |
+
+負例fixtureと非0 fusionはテスト側だけで構成し、本番コードに検証用の分岐を入れない。
+
+### 4.2 対応表
+
+| # | ID | 検証内容（要約） | 対象実装（ステップ） | fixture | 段階 | 条件への展開 | 基準 |
+| ---: | --- | --- | --- | --- | --- | --- | --- |
+| 1 | V-CFG-1 | presetから導いた有効Config | presets・config（S19-3） | FX-CFG | V1 | 9 preset | E |
+| 2 | V-CFG-2 | 不正Configの停止、backbone全構成がactive.backboneとhashに入る | presets・config（S19-3） | FX-CFG | V1 | 9 preset×不正case | S |
+| 3 | V-KEY-1 | `pointnext.*`のkey/shape/dtypeがS5-18と同一、新規keyは`s519_context.*`だけ、parameter数が理論値 | model・context（S19-2/3） | 実PointNeXtのCPU構築（forwardなし） | V1 | 9 preset | E |
+| 4 | V-KEY-2 | 初期artifactのhash・key集合・shape・dtype照合と`pointnext`へのstrict load、異常で停止 | state（S19-3） | FX-ART（V1）、FX-REAL（V3） | V1、V3 | C0と代表context presetで共通の読込み経路 | E・S |
+| 5 | V-INIT-1a | 同seed対応moduleの初期tensor一致（C1-k/C2-k、位置3/4、C2の4位置） | init（S19-3） | FX-ART | V1 | 8 context preset×3 seed | E（hash） |
+| 6 | V-INIT-1b | seedによらず固定の部分（`pointnext.*`、conv2の0、MHA bias0、LN）が3seedで同一 | init・state（S19-3） | FX-ART | V1 | 9 preset×3 seed | E（hash） |
+| 7 | V-INIT-1c | 乱数部分の集合が3seed間で異なる | init（S19-3） | FX-ART | V1 | 8 context preset×3 seed | E（hash差） |
+| 8 | V-INIT-2 | 構築順・presetを変えても同じ初期tensor | init（S19-3） | FX-ART | V1 | 順序を変えた構築 | E |
+| 9 | V-INIT-3 | テスト側で独立に書いた規範生成器と一致（packed QKV含む、Conv1dは`[out,in]` view） | init（S19-3） | テスト側生成器 | V1 | 4位置×C1/C2 | E |
+| 10 | V-INIT-4 | zero-init直後のlogitsがC0と一致 | model・adapter（S19-2/3） | FX-GPU-S | V2 | 8 context preset | F |
+| 11 | V-ADP-1 | C0が既存`forward`を使い、既存経路とlogits一致 | adapter・model（S19-1） | FX-GPU-S | V2 | C0 | F |
+| 12 | V-ADP-2 | 4位置の取得・再開地点（shape、点対応、位置4はFP1前のSA3） | adapter（S19-1/2） | FX-STUB（V1、shape）、FX-GPU-S（V2） | V1、V2 | 8 context preset | E |
+| 13 | V-ADP-3 | 特徴list所有の誤りの検出。正常対照が先にG基準で一致 | adapter（S19-1/2） | FX-NEG-LIST | V2 | 位置3・4（C1-3、C2-3、C1-4、C2-4） | R-3 G-negと同じ |
+| 14 | V-ADP-4 | `N_w`=255・767でcustom op前に停止（理由を区別）、768で通常動作 | adapter（S19-1） | FX-STUB（停止）、FX-GPU-S（768） | V1、V2 | 9 preset | S・F |
+| 15 | V-ADP-5 | 位置4のsource取り違えの検出（必須） | adapter・model（S19-2） | FX-NEG-SRC | V2 | C1-4、C2-4 | logits差>1e-5 |
+| 16 | V-GRAD-1 | zero-init直後の最初のbackwardでconv2より上流のcontext勾配が厳密に0、backbone normは非0 | model（S19-2/3） | FX-GPU-S | V2 | 8 context preset | Z |
+| 17 | V-GRAD-2 | W2更新後、context経路の勾配がcheckpointなし参照と一致 | model（S19-2/3） | FX-GPU-S（M≥2、非対称） | V2 | 8 context preset | G |
+| 18 | V-GRAD-3 | 位置4の3経路（SA4経由、FP1 skip、token）の和が全体と一致 | model（S19-2） | FX-GPU-S | V2 | C1-4、C2-4 | G |
+| 19 | V-GRAD-4 | checkpointあり／なしの勾配一致（C0は全経路、C1/C2は区間A）。条件ごとに3回の揺らぎからT | model（S19-1〜3） | FX-GPU-S | V2 | **9 preset** | G |
+| 20 | V-GRAD-5 | 非有限値は比較前にerrorで停止 | 比較器・trainer（S19-4） | FX-STUB、FX-GPU-S | V1、V2 | 代表preset | S |
+| 21 | V-VID-1 | 動画Aを固定し動画Bだけを変えてもAのlogitsとS_Aの勾配が一致 | model・trainer（S19-2〜4） | FX-STUB（V1）、FX-GPU-S（V2） | V1、V2 | 9 preset | F・G |
+| 22 | V-VID-2 | M=0動画の訪問（softmaxなし、予測0点、loss寄与0、Z=0）、全動画空で停止 | video_data・model・trainer | FX-H5 | V1 | 9 preset | E |
+| 23 | V-VID-3 | M=1で通常演算とfusion（バイパスなし） | model（S19-2/3） | FX-STUB、FX-GPU-S | V1、V2 | 8 context preset | E・F |
+| 24 | V-VID-4 | 実在maskはshape由来。labels・valid_maskだけを変えてもlogits不変 | adapter・model | FX-STUB、FX-GPU-S | V1、V2 | 9 preset | F（差0） |
+| 25 | V-VID-5 | window順・window_id・非空ordinal・point_indicesが既存Dataset展開と一致 | video_data（S19-1） | FX-H5 | V1 | preset非依存 | E |
+| 26 | V-LOSS-1 | 動画別backward＋Z_G事後除算＝ΣS/ΣZの勾配（float64） | loss・trainer（S19-4） | FX-STUB（float64） | V1 | C0と代表context preset | 相対L2≤1e-12 |
+| 27 | V-LOSS-2 | 更新境界10項目（Z_G=0 skip、混在、K境界、端数Batch・group、epoch境界、clip1回、schedulerなし、非有限停止、epoch全体0停止） | trainer（S19-4） | FX-STUB、FX-H5 | V1 | preset非依存（C0で実施） | E |
+| 28 | V-LOSS-3 | overlapの各window出現がlossへ寄与 | loss（S19-4） | FX-H5 | V1 | preset非依存 | E |
+| 29 | V-LOSS-4 | group途中でstepしない、clipは正規化後に1回 | trainer（S19-4） | FX-STUB | V1 | preset非依存 | E |
+| 30 | V-SMP-1 | 同seedなら9 presetで動画順・groupが同一、seedが違えば異なる、構築乱数と独立 | video_data・rng（S19-1） | FX-H5 | V1 | 9 preset×3 seed | E |
+| 31 | V-SMP-2 | 各動画を1epochに1回、replacementなし | video_data（S19-1） | FX-H5 | V1 | preset非依存 | E |
+| 32 | V-SR-1 | CPU決定的stubで保存→再開と中断なしが数epoch完全一致 | state・trainer（S19-3/4） | FX-STUB、FX-H5 | V1 | C0と代表context preset | E |
+| 33 | V-SR-2 | GPUで復元直後の状態一致、forward一致、次のbackward一致（複数更新後の差は合否外） | state・trainer | FX-GPU-S | V2 | 9 preset（小規模）を提案 | E・F・G |
+| 34 | V-SR-3 | resumeの拒否（構造hash、学習契約、optimizer設定、epoch境界外、num_workers変更）。出力先・表示冗長さだけは許可 | state（S19-3/4） | FX-STUB | V1 | 拒否case列挙 | S |
+| 35 | V-INF-1 | 新しい動画単位C0推論と既存`predict_frame_windows`・`predict_h5`の比較 | inference・evaluation（S19-4） | FX-GPU-S | V2 | C0 | E・L |
+| 36 | V-INF-2 | R-4：validation3動画で旧推論と新C0の比較 | inference（S19-4） | FX-REAL | V3 | C0 | E・L |
+| 37 | V-INF-3 | C1/C2 checkpointの推論が保存presetで動き、window設定不一致で停止 | inference・state（S19-4） | FX-STUB（V1）、FX-GPU-S（V2） | V1、V2（Q4） | 8 context preset | S |
+| 38 | V-INF-4 | 評価指標（AP、Dice、P/R、FPR動作点、領域診断）と既存評価器との一致・手計算例 | evaluation（S19-4） | FX-EVAL | V1 | preset非依存 | E（1e-12） |
+| 39 | V-INF-5 | 2列確率argmax（`[0.5,0.5]`→background、有限精度で非相補の2例） | evaluation（S19-4） | FX-EVAL | V1 | preset非依存 | E |
+| 40 | V-CAP-1 | M-1・L・K=2で全9条件がOOMなし、`margin_effective≥`総メモリの10% | model・trainer | FX-GPU-L | V2 | **9 preset** | C |
+| 41 | V-CAP-2 | 本番実装の時間（1windowあたり）を記録 | trainer | FX-GPU-L | V2（V3任意） | 9 preset | 記録のみ |
+| 42 | V-PROV-1 | 要求・有効Config、学習契約、各hash、初期state hash、初期化版、コード版、runtime版の記録 | config・state・trainer | FX-STUB、FX-H5 | V1 | 代表preset | E |
+| 43 | V-STOP-1 | 構成時検査・小window・非有限・Config不整合・artifact不一致・resume拒否で指定error codeにより停止 | 全module | FX-CFG、FX-ART、FX-STUB | V1 | case列挙 | S |
+
+段階ごとのID数（重複を含む）：V1 30、V2 19、V3 2。V1とV2の両方で使うIDは7件（V-ADP-2、V-ADP-4、V-GRAD-5、V-VID-1、V-VID-3、V-VID-4、V-INF-3）、V1とV3はV-KEY-2の1件。ユニークIDは43（30＋19＋2−7−1）。（v3でQ4の回答に同期。提出時v1はV2 18・共通6件と記載）
+
+### 4.3 結果管理［提案］
+
+- R-3のharnessと同じ構成（1 processで1検証group、`invocations.jsonl`、`results.jsonl`、`summary.json`、`not_run`、比較器のCPU自己検査）とし、S5-19専用のrun IDと保存先を使う。R-3の記録は上書きしない。
+- 期待case一覧（ID×preset×fixture×段階）をコードで固定し、そのhashを各runの来歴に残す。R-3の41ID・30invocationは流用しない。
+- summaryでは「記録の収集完了」と「全必須項目のpass」を別欄にする。fail、error、inconclusive、needs_review、not_runを個別に数える。
+- 比較器の自己検査はV1の前提条件として実施し、R-3の55件に加えて片側None／他側0tensorのcaseを入れる。自己検査は43IDとは別の検査として記録する。
+- 勾配のTは、各条件・各fixtureで比較直前に3回の揺らぎから求める。R-3の数値Tは使わない。
+
+---
+
+## 5. 未解決事項と判断依頼
+
+### 5.1 文書とコードの不整合・注意点（仕様変更を求めないもの）
+
+| ID | 内容 | 根拠 | 扱い |
+| --- | --- | --- | --- |
+| N-1 | wrapper・CLIの既定は`dropout=0.1`、`nsample=16`。Policy §2.1は0と32 | `pointnext_s_segmentor.py`の`pointnext_s()`、`train_stage5.py`の`--dropout`／`--pointnext_nsample`既定 | presetから明示し、active.backboneに構築後のmodule属性を記録。既定値に頼らない |
+| N-2 | 旧経路の`load_stage5_checkpoint`は既定`strict=False`。`evaluate_stage5`／`infer_stage5`はconfigからlegacy modelを構築するため、S5-19のcheckpointを読むと新規keyを欠落させ得る | `model_factory.py`、`evaluate_stage5.model_from_checkpoint`、`infer_stage5.resolve_model_kwargs` | 旧CLIに`s519`記録を見たら停止するguardを入れる（§3.4） |
+| N-3 | 初期artifactの埋め込み`config`は転移元configから作られ、nsampleの既定16を引き継いでいる可能性がある | `check_stage5_batchnorm_to_groupnorm_transfer.py`のmodel_kwargs | artifactからはmodel stateだけを使い、構造はpresetから決める。state取出しは`"model"` keyに限定し、既存の推測的な抽出（`model_state_dict`等）を使わない |
+| N-4 | Datasetはwindowごとに動画H5全体を読み直す（`cache_data=False`時） | `Pseudo3DPointCloudDataset._load` | Policy I-5（動画単位のI/O最適化は初回に含めない）とS5-1（全データcacheなし）に従い、そのまま使う。時間は実測値として扱う |
+| N-5 | 既存trainerは`last.pt`／`best.pt`をコピーとして保存する | `train_stage5.save_checkpoint`の呼出し | S5-19はepochファイルを1つだけ保存し、best/latestはmanifestの参照にする（Policy §7.5.3） |
+| N-6 | `infer_stage5`のwindow設定はCLIで上書きできる | `resolve_window_settings` | S5-19推論は保存記録から決め、要求と違えば停止（V-INF-3） |
+| N-7 | R-3のharnessはcontext moduleをsegmentorと別に登録している | `s5_19_r3_harness_modules.py`の`all_parameters` | 本番は`pointnext`と同じ親に`s519_context`を登録する（I-2）。R-3コードは参照に留め、本番へ流用しない |
+| N-8 | 検証仕様V-PROV-1の根拠欄「Policy §7.2.1.2」はPolicyに存在しない節番号 | 検証仕様§3.10 | Policy §7.2.1〜7.2.5と読む。仕様の内容は変わらない |
+
+### 5.2 管理側への判断依頼
+
+**Q1：各epochのvalidationで計算する範囲と、領域診断の実施方法**
+
+- 背景：引継ぎ§8は「各epochのvalidationは…AP/Dice/P/R/FPR・TP0・frame/FP/幾何・window不一致を評価」とする。一方、Policy §6.3〜6.6で全epochを要するのは補助best（AP）と退化判定（AP）で、frame存在・遠隔FP・P0幾何は固定epoch5/10/20の非悪化判定に使う。S5-17の幾何診断はteacher・intermediate H5と評価器の生成時来歴を読む別CLIで、S5-18では1件36〜73秒かかった。資源計画§7.4.3は「全epochのvalidation指標・採否に必要な診断」を保存するとしている。
+- 推奨案：(a) 毎epoch、trainer内で点単位の全指標（pooled・動画別AP、Recall@FPR1/5/10、hard Dice/P/R、TP0、window不一致、M=1/M≥2層別）を計算・保存する。(b) frame存在・FP空間分類・P0幾何は、保持する予測（固定5/10/20と補助best）に対して事後に計算する。予測の保持形式はS5-18の評価記録（NPZ＋生成時来歴）と互換にし、幾何CLIにS5-19用profileを追加する。再推論はしない。(c) sanity3はS5-18と同じく固定epochの別表とし、毎epochのvalidationに含めない。
+- 影響：(b)を毎epochにすると、trainer内で幾何診断を回すか540回の外部起動が必要になり、時間・実装量が増える。
+
+**Q2：27runの比較・採否ツールの実装時期と検証**
+
+- 背景：Policy §6.3〜6.6（Q、paired差、退化、構成選択）を機械的に適用する比較CLIは、S5-18の`compare_stage5_s5_18_arms.py`（2arm・1seed固定）を拡張できない規模で、新規実装が必要になる。43検証IDのうちV-INF-4は指標の計算だけを対象とし、比較・採否規則の検証IDはない。
+- 推奨案：毎epochの指標と保持予測はS19-4で実装し、V-INF-4で検証する。比較・採否CLIはV3通過後、S19-11より前の別サブステップで実装し、手計算可能な合成例による追加検証を「43IDとは別の追加検証」として記録する（V0〜V3のgateは変えない）。学習経路から独立しているため、正式学習の開始を遅らせない。
+- 代替：S19-4に含め、V0の対象に入れる（開始は遅れるが、全体の静的監査が1回で済む）。
+
+**Q3：ファイル構成**
+
+- 推奨案：§3.3〜3.4のとおり、新サブパッケージ`stage5/s519/`と新CLI`train_stage5_s5_19.py`／`.sh`、`infer_stage5_s5_19.py`を作る。既存の`train_stage5.py`・評価CLIは、S5-19 checkpointを拒否するguard以外は変えない。
+- 理由：既存trainerはS5-18の凍結テストで挙動を固定しており、動画単位のsampler・backward・保存契約を同じファイルへ入れると、legacy／s5_18 profileへの影響の監査範囲が広がる。
+
+**Q4：V-INF-3の実施段階**
+
+- 背景：検証仕様§3.8の表ではV-INF-3の段階は「V1・V2」だが、§4のV2一覧に含まれていない。
+- 推奨案：表のとおりV1（stub）とV2（実PointNeXt）の両方で実施し、V2の必須gateに含める。gateを緩める変更ではない。
+
+**Q5：sampler順列の生成規則と全体RNGの扱い**
+
+- 背景：Policy §7.2.3は派生seedと専用generatorを確定しているが、順列を作る関数は定めていない。またglobal RNGのseed設定についての記載はない。
+- 推奨案：規則版を`s519-sampler-v1`とし、「`torch.Generator`（CPU）を派生seedで初期化し、`torch.randperm(len(h5_paths), generator=g)`でDatasetの全動画index順を並べ替える」と固定して保存記録に残す。global RNG（Python・NumPy・torch CPU/CUDA）は、Policyの対象外の偶発的な消費に備えて run seedで初期化し、その状態をcheckpointに保存する。sampler・新規module初期化の結果はglobal RNGに依存しない（V-SMP-1、V-INIT-2で確認）。
+
+### 5.3 後段で固定する事項（現時点では判断を求めない）
+
+| 事項 | 固定する段階 |
+| --- | --- |
+| 実機runtimeの版・拡張binaryの来歴 | V1/V2の各実行の来歴 |
+| 初期artifactの実key集合・hash | S19-8（V3） |
+| R-4の3動画（R-1共有結果に動画別名簿がないため、frame_order読取り範囲の明記が必要）と、parityに使うS5-18学習済みcheckpointの選定 | S19-8の実行計画 |
+| V1/V2/V3それぞれの実行範囲・上限 | 各段階の開始前 |
+| 実データのepoch時間、checkpoint実サイズ、RAM/disk、GPU利用枠 | S19-9 |
+
+---
+
+## 6. 作成文書とS19-1着手前の確認事項
+
+### 6.1 作成した文書
+
+| 文書 | 内容 |
+| --- | --- |
+| [stage5_s5_19_implementation_management.md](stage5_s5_19_implementation_management.md) | 現行の固定事項、基準版、実行可能範囲、S19-0〜11の完了条件と状態 |
+| 本書 | S19-0の提出（理解、版差、変更計画、43対応表、判断依頼） |
+
+`docs/stage5/README.md`と`docs/stage5/s5-19/README.md`への索引追加はしていない。管理側で必要なら追加する。
+
+### 6.2 S19-1へ進む前に確認していただきたい事項
+
+1. §3の変更計画とQ3のファイル構成でS19-1〜4を始めてよいか。
+2. Q1・Q2の回答。S19-1〜3には影響しないため、S19-4の開始までに回答があれば足りる。
+3. Q4・Q5の扱い。Q5はS19-1（sampler）に影響する。
+4. S19-1〜4の進め方：各ステップの差分を`py_compile`で確認し、変更ファイルと静的確認の結果を本書へ追記して報告する。CPU/GPUでの実行はS19-5（V0）の後に、実行範囲を確認してから行う。
+
+---
+
+## 7. 更新履歴
+
+| 版 | 日付（JST） | 内容 |
+| --- | --- | --- |
+| 1 | 2026-10-20 | S19-0の提出。文書・既存ソースの静的読取り、基準版との照合、S19-1〜4の変更計画、43検証項目の対応表、不整合N-1〜N-8、判断依頼Q1〜Q5。コード変更・検証実行・private読取り・学習なし |
+| 2 | 2026-10-20 | ユーザー採用に基づき§8へQ1〜Q5の管理回答を追記。Q2は判定ロジック・合成検証を正式学習前へ変更。文書同期事項を明記。コード変更・検証実行・private読取り・学習なし |
+| 3 | 2026-10-21 | §8への対応。管理書・Policy・実装引継ぎ・検証仕様・実施計画・資源計画・受領記録を同期し、§4.2の件数をQ4に合わせて更新。§9にQ1〜Q5の対応計画（評価・保存対象表、幾何profileの入力契約案、追加検証A-CMP、guard位置、段階表、sampler契約）を追記。コード変更・検証実行・private読取り・学習なし |
+| 4 | 2026-10-21 | §10へ第2回管理回答を追記。bestと固定epochの参照、manifest hashの対象、seed方向の合成検証、現行参照版の4件を修正事項として記録。S19-0の最終受入は対応確認後。コード変更・検証実行なし |
+| 5 | 2026-10-21 | §10（第2回管理回答）への対応を§11に記録。R2-1・R2-2は§9.2の計画を修正し、Policy・実施計画・資源計画へ反映。R2-3はA-CMP-2の期待caseを追加。R2-4は現行参照を引継ぎv4・検証仕様版7・資源計画版5・実施計画版6へ同期。コード変更・検証実行・private読取り・学習なし |
+| 6 | 2026-10-21 | §12へ管理回答を追記。R2-1〜4の対応計画を確認しS19-0受入・S19-1着手を承認。A-CMP-2cの数値補正と保存整理後のmanifest検証はS19-4までの補足事項として記録。検証・学習実行なし |
+| 7 | 2026-10-21 | §12（S19-0受入・S19-1着手承認）を確認し、管理書を版4へ同期。§13にS19-1の実装方針・境界・静的確認項目を記録。§12.2の補足2件はS19-4までの対応事項として管理書へ記録。コード変更・検証実行・private読取り・学習なし |
+
+## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
+
+総括管理チャットで提示した推奨案をユーザーが採用したため、§5.2への回答として記録する。§3〜5の原提案は履歴として保持し、以下を現行の管理判断として対応文書へ反映する。
+
+| ID | 管理判断 | 主な反映事項 |
+| --- | --- | --- |
+| Q1 | 毎epochの点単位評価と、保持予測からの領域診断の事後計算を条件付き採用 | 保存対象・生成時来歴・sanity3の評価／保持範囲を明示。固定比較の必須診断は維持 |
+| Q2 | 原提案の後回し案を修正し、判定ロジックと合成検証を正式学習前に完成させる | S19-4で実装、S19-5で静的監査、S19-6で43IDとは別の追加検証。S19-11で実結果へ適用 |
+| Q3 | `stage5/s519/`と専用CLIによる構成を採用 | 旧経路のcheckpoint拒否、共有評価器の変更・回帰範囲を具体化 |
+| Q4 | V-INF-3をV1・V2の両方で必須実施 | 検証仕様§4のV2一覧と報告書の件数説明を同期。ユニーク43IDは維持 |
+| Q5 | 専用CPU generator＋`torch.randperm`、global RNGの初期化・保存を補足付きで採用 | 既存の派生seed式を維持し、順列生成方式の版・resume順序を明記 |
+
+### 8.1 Q1：毎epoch評価と事後の領域診断
+
+毎epoch、pooled・動画別AP、Recall@FPR1/5/10、hard Dice/P/R、TP0、window不一致、M=1／M≥2層別等の点単位指標を計算・保存する。全20epochのAPを、補助bestと退化判定に用いる。
+
+frame存在・instance検出・FP空間分類・P0幾何は、固定epoch5／10／20と補助bestの保持予測から事後計算する案を採用する。評価時点・評価対象は固定し、事後計算へ移すことで必須評価を省略しない。固定epochの領域診断が揃うまで正式比較完了としない。最終bestを得るための追加再推論は前提にしない。
+
+条件は次のとおり。
+
+1. S19-4で、事後診断に必要な予測・point/frame対応・評価集合・生成時来歴を保存する。NPZ等の形式互換だけでなく、checkpoint／run／epoch／対象集合との対応を確認する。
+2. 平均確率だけからwindow不一致は復元できないため、不一致は毎epochの集約中に算出し、対象点数・分母とともに記録する。
+3. sanity3はin-sampleの別表とし、validationの採否集計に混ぜない。固定epochの別表とする案を採用する。ただし、**補助bestにsanity3予測を保持するかどうかはまだ固定していない**。既存幾何CLIにはvalidation18＋sanity3を要求する部分があるため、S19-4前に評価時点別の保存対象表とS5-19用profileの入力契約を提示する。既存profileの要求を黙って緩めない。
+4. 固定5／10／20とbestが同じepochの場合の扱いを明示し、不要な再推論・重複評価を前提にしない。評価集合・定数・未定義の扱いは既存Policyを維持する。
+5. 引継ぎ§8の「各epochで幾何まで評価する」と読める記述を、毎epoch評価と保持予測の事後診断に分けて修正する。Policy・資源計画の対応箇所にも実施時点を整合させる。
+
+### 8.2 Q2：比較・採否ツールの実装時期
+
+比較処理が学習から独立している点は妥当だが、採否ロジックを正式学習開始後へ送る案は採用しない。必要な入力の不足や判定分岐の解釈漏れを実結果取得後に発見することを避け、**実結果を見る前にロジックと合成検証を固定する**。
+
+| ステップ | 実施内容 |
+| --- | --- |
+| S19-4 | 比較入力schema、判定関数、最小CLI、手計算可能な合成fixtureを実装。必要な値・集合・来歴が学習／評価出力に存在することを確認 |
+| S19-5 | Policy §6.3〜6.6との対応を静的監査 |
+| S19-6 | 43IDとは区別した追加検証としてCPU合成検証を実施し、正式学習前に合格を確認 |
+| S19-11 | 全27runの実結果へ適用し、比較表・総括報告を作成 |
+
+追加検証には、閾値境界（丸め前の値と比較演算）、3seed・固定3epochの集約、共通評価集合、欠測・必須未定義、退化観測／未観測による保留、Qの同程度集合、parameter数・条件番号のtie-break、C2追加効果、採用可能C1不在、保留候補を含む最終選択の禁止を含める。具体的な追加検証ID・期待結果は実装計画で定め、既存43IDやV-INF-4へ曖昧に吸収しない。
+
+表示の整形は後回しにできるが、判定ロジック・入力契約・最小CLIと追加合成検証の完了は正式初期9epochの開始前に必要とする。V0→V1→V2→V3の順序は変更しない。
+
+### 8.3 Q3：専用パッケージとCLI
+
+`stage5/s519/`、`train_stage5_s5_19.py`／`.sh`、`infer_stage5_s5_19.py`の構成案を採用する。既存Dataset・frame window・指標等をimportして再利用し、動画単位の入力・backward・保存／resumeを専用経路へ分ける。
+
+以下を変更計画へ補足する。
+
+- 旧経路はS5-19 checkpointの誤投入を拒否する。`s519`メタ情報に加え、context keyが存在する場合も確認対象とし、メタ情報破損をlegacyとして黙って読み込まない。C0にはcontext keyがないため、S5-19形式の識別・schema検査も明示する。
+- §3.4の対象一覧とQ3本文を統一する。推論・評価・学習／resume等、実際にcheckpointを受け入れる入口を調査し、どこへguardを置くかを列挙する。既存trainerを変更しない方針とguard追加の例外を曖昧にしない。
+- Q1による幾何profile追加は許容する。既存S5-17／18 profileの挙動を保持し、共有部分に影響する変更は適切に回帰確認する。変更対象・責務・依存方向・既存テストへの影響を示す。
+
+### 8.4 Q4：V-INF-3の適用段階
+
+V-INF-3は検証仕様§3.8の表どおり、V1とV2の両方で必須実施する。§4のV2一覧の記載漏れとして修正する。
+
+- V1：stubで保存preset・window設定の照合と不一致拒否を検証。
+- V2：実PointNeXtでC1/C2の保存・読込み後の推論経路を検証。
+
+新規IDは追加せず、ユニークID数43を維持する。報告書§4.2の段階別件数はV1 30、V2 19、V3 2、V1・V2共通7件、V1・V3共通1件へ同期する。Q2の追加検証はこの件数とは別に管理する。
+
+### 8.5 Q5：sampler順列とglobal RNG
+
+順列生成方式の版を`s519-sampler-v1`とし、専用CPU `torch.Generator`と`torch.randperm`で全動画indexの順列を生成する案を採用する。これは**順列生成方式の版**であり、Policy §7.2.3の派生seed式を置き換えるものではない。
+
+- 派生seedは`["s519-init-v1", run_seed, "sampler", [epoch]]`を既定どおり空白なしJSON→UTF-8→SHA-256先頭8byte→符号なしbig-endian→mod 2^63で生成する。epochは1始まり。
+- 各epochで専用CPU generatorを初期化し、`torch.randperm(len(h5_paths), generator=g)`を使用する。固定されたDatasetの全動画index順が基準であり、M=0動画も含む。presetやmodule構築順で動画順を変えない。
+- 新規開始時にPython・NumPy・torch CPU/CUDAのglobal RNGをrun seedで初期化し、状態をcheckpointへ保存する。samplerと新規module初期化は専用generatorを使い、global RNGの消費に依存させない。
+- resumeはPolicy §7.2.5どおり構造・学習契約・model・optimizer・counter・履歴・sampler等を復元し、最後に保存したglobal RNG状態を復元する。その後にrun seedで再初期化しない。次epochのsamplerは当該epochの派生seedから再構成し、前epochのgenerator状態を使い回さない。
+- 順列生成方式の版と基準index順・契約の対応を保存記録へ含め、V-SMP-1、V-INIT-2、保存／resume検証で独立性と再現性を確認する。
+
+global RNGの固定を、CUDA演算の全経過のbitwise一致保証とは扱わない。GPUの復元確認範囲は既定V-SR-2を維持する。
+
+### 8.6 文書同期と次の報告
+
+実装チャットは本回答を管理書へ同期し、報告書に対応箇所を追記する。Policy、実装引継ぎ、検証仕様、実施計画・資源計画の該当箇所を整合させ、変更した文書の版・最終更新日を更新する。提出時SHA256SUMSは原本の記録として保持し、現在版との差は受領記録とGitで追えるようにする。N-8の存在しない節番号も対応時に訂正する。
+
+次の報告には、Q1の評価／保存対象表、Q2の比較ツールと追加検証の計画、Q3のguard・既存変更対象一覧、Q4の段階表と件数、Q5のsampler契約を示す。Q1・Q2の詳細はS19-4開始までに確定できるが、Q5とS19-1に関係する計画は着手前に同期する。
+
+本返信はQ1〜Q5の採用内容を記録するもの。S19-0全体の受入・S19-1〜4の着手状態は、対応結果の確認と区別して管理書に明示する。CPU/GPU検証・private読取り・正式学習の実行許可を追加するものではない。
+
+## 9. 管理回答への対応（2026-10-21 JST）
+
+§8の回答を受けて文書を同期し、§8.6で求められた計画を以下に示す。§9.2〜9.6は**提案**であり、管理確認後に管理書へ同期する。コードの変更・実行はしていない。
+
+### 9.1 文書の同期
+
+| 文書 | 変更箇所 | 版・最終更新日 |
+| --- | --- | --- |
+| [管理書](stage5_s5_19_implementation_management.md) | §2へQ1〜Q5の採用事項、§5の状態、§6の現行計画 | 版2、2026-10-21 |
+| [Policy](stage5_s5_19_policy.md) | §6.2（領域診断の事後計算、sanity3別表、「実施時点」行を追加）、§7.2.3（`s519-sampler-v1`、global RNG）、§7.3.1（V2にV-INF-3）、§7.4.3（事後診断用の保存対象）、§7.5.1（比較・採否ロジックの事前検証） | 最終更新日2026-10-21 |
+| [実装引継ぎ](stage5_s5_19_implementation_handoff.md) | §6のV2行、§8の評価時点の記述（Q1条件5）、§10.1のS19-4・S19-6 | 版3 |
+| [検証仕様](stage5_s5_19_0_s6_4_verification_matrix.md) | §4のV2一覧にV-INF-3、段階別件数、追加検証の位置づけ、V-PROV-1の参照節（N-8） | 版6 |
+| [実施計画](stage5_s5_19_0_s6_6_execution_plan.md) | §2のD、§3のV1・V3行、§5の評価・保存 | 版5 |
+| [資源計画](stage5_s5_19_0_s6_5_resource_plan.md) | §4.3に事後診断・sanity3推論の時間区分 | 版4 |
+| [受領記録](stage5_s5_19_0_receipt.md) | SHA256SUMSと一致しなくなった5文書の一覧 | 2026-10-21追記 |
+
+Policyは従来、変更理由を調査管理書へ記録する運用だったが、S5-19-0はクローズ済みのため、本番での変更経緯は本書に記録する（Policyのメタ情報に本書の節を記載）。比較条件・合否基準・27run計画は変更していない。§4.2の段階別件数はQ4に合わせて更新した。
+
+### 9.2 Q1：評価時点別の保存対象と、幾何profileの入力契約
+
+#### 評価時点別の計算・保存対象［提案］
+
+| 時点 | 毎epochの点単位指標・window不一致 | validation予測（NPZ）と評価記録 | sanity3の推論・予測 | 領域診断（frame・instance・FP空間・P0幾何） |
+| --- | --- | --- | --- | --- |
+| 全epoch（1〜20） | 計算し`metrics`へ保存 | 一時出力のみ | 行わない | 行わない |
+| 固定epoch 5／10／20 | 同上 | 評価ディレクトリとして保持 | **推論して保持**（別表用） | 事後計算（validation＋sanity3） |
+| 暫定bestの更新時 | 同上 | 保持（後に固定epochでも最終bestでもなくなれば、自run生成物として整理し記録） | 行わない（Q1-a） | — |
+| 最終の補助best | — | 保持済みのものを使用 | Q1-aによる | 事後計算（validation） |
+
+- 補助bestが固定epochと同じepochなら、その固定epochの評価ディレクトリを参照し、予測・評価・診断を重複させない（S5-18の`resolve_targets`と同じ規則）。best側のラベルには参照先epochを記録する。
+- 学習中のbest候補は「pooled APが過去最大を真に上回った場合」だけ更新する（同値は最早epochを保つ規則と一致）。
+- window不一致（点ごとの骨確率max−min、陽性・陰性の混在割合、GT陽性/陰性別、動画別、M=1／M≥2層別、対象点数・分母）は毎epochの集約中に計算し、`metrics`へ残す。保持予測からは再計算しない。
+
+**Q1-a（判断依頼）：補助bestでsanity3予測を保持するか。** 推奨は「保持しない」。sanity3はPolicy上in-sampleの別表で採否に使わず、固定epochで3時点分そろう。保持する場合は、暫定bestの更新ごとにsanity3の3動画を追加推論することになり、更新回数に比例して時間・容量が増える。最終bestのcheckpointは全epoch分残るため、後で必要になれば許可を得て再推論できる。
+
+#### 評価ディレクトリの構成［提案］
+
+trainerがvalidation（固定epochではsanity3も）の後に、S5-18の評価記録と同じファイル名・NPZ keyで書き出す。
+
+- `summary.json`（checkpointファイル名・epoch、window設定、`selected_train_files`、`validation_files`）、`h5_metrics.csv`、`window_metrics.csv`。
+- `predictions/validation/*.npz`、固定epochのみ`predictions/train_sanity/*.npz`。NPZのkeyは既存どおり`point_indices`（`arange(N)`、H5の点順）、`prob_femur`（float32）、`pred_label`（2列argmax）、`vote_count`。
+- 生成時来歴`evaluation_provenance.json`（新schema `stage5_s5_19_evaluation_provenance_v1`）：論理run ID・attempt ID、preset、seed、epoch、checkpointのファイル名とSHA-256、`s519.active_sha256`、`training_contract_sha256`、manifestのSHA-256、validation・sanity3の集合fingerprint、window、git、各成果物のSHA-256、coverageのSHA-256、収録集合（`validation`または`validation+train_sanity`）。
+- 生成時coverage（動画identityはprivate）。
+- 書込み順：validation→checkpointの一時保存とhash→評価記録（checkpoint hashを含む）→epoch完了manifestを最後に公開。
+
+#### 幾何CLIのS5-19用profile［提案］
+
+- `evaluate_stage5_geometry.py`に新しいsubcommand `diagnose-s519`を追加し、既存の`register-coverage`・`audit`・`run`・`verify-constants`・`diagnose`は変更しない。
+- 入力契約：`--checkpoint_label`は`^(C0|C1-[1-4]|C2-[1-4])_s(042|100|200)_e(05|10|20|[0-9]{2}_best)$`の形式、`--expected_epoch`・`--expected_checkpoint_sha256`は必須で、生成時来歴と一致しなければ停止。validation18は常に必須。sanity3は**固定epochラベルでは必須**、bestラベルでは来歴の収録集合が`validation`であることを確認してvalidationだけを解析し、sanity3表を「契約上対象外」と明示する（既存`diagnose`の要求を緩めるのではなく、別profileの契約として定める）。S5-17の定数、P0、表現(c)主・(b)(d)副、後処理、未定義の扱いは既存のまま。
+- 共有部分（動画入力・予測読込み・解析・集計の関数）は呼ぶだけで変更しない。S5-19来歴の読取りは`stage5/s519/evaluation_records.py`（stdlibのみ）に置き、CLI→`stage5.s519`の一方向の依存とする。共有JSONの項目表は`shared_schema.py`へ`S5_19_GEOMETRY_SPEC`を追加する（既存表は変更しない）。
+- 回帰確認：`check_dummy_geometry_core`、`check_dummy_geometry_cli_guard`、`check_dummy_geometry_supplement`、`check_dummy_s5_18_geometry_producer`、`check_dummy_s5_18_shared_schema`、`check_dummy_s5_18_compare`、`check_dummy_s5_18_val_agreement`を変更後に実機で再実行する。
+
+### 9.3 Q2：比較・採否ツールと追加検証の計画
+
+| 部品 | 内容 |
+| --- | --- |
+| `stage5/s519/comparison.py` | numpy/stdlibのみの判定関数。入力は丸め前の値。Policy §6.3〜6.6の評価成立→非悪化→改善→退化→構成選択を順に適用 |
+| `compare_stage5_s5_19_runs.py` | 最小CLI。全27runの台帳・各epochの`metrics`・固定epochの幾何診断private記録を来歴付きで読み、判定とprivate/共有JSONを出力。表示の整形は後回し可 |
+| 入力schema | run台帳（preset、seed、run ID、attempt、完了epoch、checkpoint hash）、各epochのpooled・動画別AP、Recall@FPR、Dice/P/R、TP0、window不一致、固定epochの領域診断、追加parameter数、条件番号 |
+| 合成fixture | 手計算可能な9条件×3seed×20epochの指標表と幾何表 |
+
+追加検証のIDは`A-CMP-*`とし、43IDとは別のsummaryで管理する。
+
+| ID | 検証内容 |
+| --- | --- |
+| A-CMP-1 | 閾値境界：丸め前の値に対し、≥・>・≤の区別（AP+0.005、Recall+0.01、−0.005、−0.01、−0.02、1.05倍、幾何+0.05、Q差0.0025） |
+| A-CMP-2 | 集約：同seed差→3seed平均、改善は固定3epoch中2以上、残りepochの平均−0.005、各seedの3固定epoch平均−0.005 |
+| A-CMP-3 | 動画別AP：GT陽性ありの共通集合、paired差の中央値>0、過半数で>0（同値は勝ちにしない、18動画なら10以上） |
+| A-CMP-4 | Recall@FPR1/5/10の「2水準以上」 |
+| A-CMP-5 | 非悪化：Dice（pooled・macroの共通集合）、Recall、TP0（3seed平均と各seed+1以内）、frame P/R、遠隔FP（C0=0なら候補も0）、幾何の片側・両側未定義 |
+| A-CMP-6 | 欠測・必須未定義→判定不能（0埋め・seed置換なし）、27run未完了で最終選択しない |
+| A-CMP-7 | 退化：3epoch連続、開始epoch、4分岐（両方観測で3epoch以上早ければ保留、候補のみ観測で保留等） |
+| A-CMP-8 | Q：9点平均、方式ごとの同程度集合（Q_max−Q<0.0025、連鎖させない）、parameter数→条件番号のtie-break |
+| A-CMP-9 | C2追加効果（ΔQ≥0.0025、2固定epoch、2seed、C1に対する非悪化）、採用可能C1がない場合のC2選択 |
+| A-CMP-10 | 保留候補を含む最終選択の禁止、採用候補なし→C0保持 |
+| A-CMP-11 | 補助best：全20epochの有限AP、最大・同値は最早、欠測・非有限でfallbackしない |
+| A-CMP-12 | 入力来歴：run・epoch・checkpoint hashの一致、欠損・重複・未知run、学習・評価出力に必要な値と集合がそろうこと |
+
+実施：S19-4で実装、S19-5で静的監査、S19-6でCPU合成検証。合格は正式初期9epochの開始条件（Policy §7.5.1）。
+
+### 9.4 Q3：guardの位置と既存ファイルの変更対象
+
+旧経路でモデルの重みを読む入口を調べた結果、すべて`stage5/models/model_factory.py`の`_extract_state_dict`を通る［コード］。
+
+| 入口 | 経路 |
+| --- | --- |
+| `evaluate_stage5.py`（`model_from_checkpoint`） | `_extract_state_dict` |
+| `model_from_checkpoint`を使う実データcheck 6件（`check_stage5_batchnorm_mode_parity`、`_batchnorm_recalibration`、`_coordinate_transform_diagnostics`、`_label_policy_ablation_eval`、`_overlap_aggregation`、`_per_window_context_diagnostics`） | 同上 |
+| `infer_stage5.py` | `_extract_state_dict` |
+| `train_stage5.py --checkpoint`、`build_stage5_model(checkpoint=…)`を使うcheck（transfer、padding parity、S5-15 preflight等） | `load_stage5_checkpoint`→`_extract_state_dict` |
+| 重みを読まない入口（`check_stage5_checkpoint_identity`、`inspect_pointnext_checkpoint`、`check_stage5_s5_18_parity`のepoch読取り、S5-18の幾何・比較のhash照合） | guard対象外。S5-18用の比較・幾何は既存のラベル規則でS5-19ラベルを受け付けない |
+
+guardは`_extract_state_dict`に1か所だけ追加する［提案］。次のいずれか1つでもあればS5-19形式として停止し、S5-19専用経路を案内する：(1) top-levelの`schema`が`s519-state-`で始まる、(2) top-levelに`s519`記録がある、(3) `config`に`s519`記録がある、(4) state dictに`s519_context.`で始まるkeyがある。C0はcontext keyを持たないため(1)〜(3)で識別する。逆にS5-19専用の読込みは(1)〜(3)すべてがそろい、schemaと構造hashが一致することを要求し、どれかが欠けたcheckpointをlegacy扱いで読まない。(1)〜(4)がすべて除去されたC0 checkpointは旧経路で読めてしまうが、その重みは同じPointNeXt-S構造であり、失われるのは来歴である。この残余は記録しておく。
+
+`train_stage5.py`のファイル自体は変更しない。共有loaderのguardにより、`--checkpoint`にS5-19のcheckpointを渡した場合だけ停止するようになる（S5-19以外の入力の挙動は変わらない）。これが「既存trainerを変更しない」方針の唯一の例外である。
+
+既存ファイルの変更対象（確定案）：
+
+| ファイル | 変更 | 回帰確認（実機） |
+| --- | --- | --- |
+| `stage5/models/model_factory.py` | `_extract_state_dict`にS5-19形式の拒否を追加 | `check_dummy_training`、`check_dummy_inference`、`check_dummy_pointnext_s_training`、`check_dummy_pointnext_s_groupnorm`、`check_dummy_s5_18_evaluator_provenance`、`check_dummy_s5_18_trainer`、新規guardテスト |
+| `evaluate_stage5_geometry.py` | `diagnose-s519`の追加（§9.2） | §9.2の7件 |
+| `stage5/evaluation/shared_schema.py` | `S5_19_GEOMETRY_SPEC`の追加 | `check_dummy_s5_18_shared_schema` |
+| `docs/stage5/FILES.md` | 新規・変更ファイルの記載 | — |
+
+`infer_stage5.py`・`evaluate_stage5.py`の本体は、共通loaderのguardで足りるため変更しない（§3.4の案から縮小）。
+
+### 9.5 Q4：段階表
+
+| 段階 | ID数 | 内訳 |
+| --- | ---: | --- |
+| V1 | 30 | §4.2の#1〜9、12、14、20〜32、34、37〜39、42、43 |
+| V2 | 19 | #10〜21、23、24、33、35、37、40、41 |
+| V3 | 2 | #4、36 |
+| V1・V2共通 | 7 | V-ADP-2、V-ADP-4、V-GRAD-5、V-VID-1、V-VID-3、V-VID-4、V-INF-3 |
+| V1・V3共通 | 1 | V-KEY-2 |
+| ユニーク | 43 | A-CMP-1〜12は別管理 |
+
+### 9.6 Q5：sampler契約
+
+- 方式の版：`s519-sampler-v1`。派生seedは`["s519-init-v1", run_seed, "sampler", [epoch]]`（epochは1始まり）をPolicy §7.2.3の式でseed化し、各epochで新しいCPU `torch.Generator`を作って`torch.randperm(len(h5_paths), generator=g)`を得る。基準はDatasetの全動画index順（M=0を含む）。
+- 訪問Batchは順列の順に1動画ずつ、K=2で更新groupに区切る。端数はPolicy §3.4。
+- 保存：方式の版、基準index順のhash（h5_pathsのidentity列）、完了epoch・次epoch、そのepochの順列のhash。resume時は次epochの派生seedから順列を作り直し、保存された前epochのgenerator状態は使わない。
+- global RNG：新規開始時にPython・NumPy・torch CPU/CUDAをrun seedで初期化し、epoch完了時の状態を保存する。resumeでは最後に復元し、run seedで再初期化しない。
+- 確認：V-SMP-1（同seed・9 presetで同一、seed間で異なる、構築乱数と独立）、V-INIT-2、V-SR-1（CPUでの継続一致）、V-SR-2(a)。
+
+### 9.7 確認していただきたい事項
+
+1. S19-0全体の受入と、S19-1（動画入力・adapter・C0）への着手可否。Q5はPolicyと§9.6に同期済みで、S19-1はこの契約で進める。
+2. Q1-a（補助bestでsanity3予測を保持しない案）。S19-4の開始までに回答があれば足りる。
+3. §9.2の評価ディレクトリ・`diagnose-s519`の入力契約、§9.3のA-CMP-1〜12、§9.4のguard位置。いずれもS19-4までに確定すればよい。
+
+## 10. 第2回管理回答：§9の対応確認（2026-10-21 JST）
+
+更新された管理書・報告書・Policy・詳細仕様を確認した。Q1〜Q5の主要な回答は反映されている。S19-0の最終受入前に、以下の4件を修正・明確化する。§9は提出時点の計画として保持し、対応結果を本報告書へ追記して現行文書へ同期する。
+
+### 10.1 修正・明確化事項
+
+| ID | 対象 | 確認結果と必要な対応 |
+| --- | --- | --- |
+| R2-1 | §9.2：bestと固定epochの入力契約 | 固定epochの成果物をbestでも再利用する規則と、bestラベルでは収録集合を`validation`に限定する規則が矛盾する。固定epochの成果物は`validation+train_sanity`なので、現案のままでは拒否される。**固定epochと一致するbestは、固定epochの成果物・診断を参照する別名として扱い、再計算しない。固定epoch以外のbestだけをvalidation専用とする。** ラベル解決・収録集合の検査・診断出力の参照を一貫させる |
+| R2-2 | §9.2：評価来歴のmanifest hashと保存順序 | `evaluation_provenance.json`に含める「manifestのSHA-256」の対象が不明確。最後に公開するepoch完了manifestを指し、そのmanifestも評価来歴のhashを持つなら循環参照になる。**split manifestとepoch完了manifestを名称・フィールドで区別する。epoch完了manifestがcheckpoint・評価来歴・成果物のhashを保持し、評価来歴からそのepoch完了manifestのhashを逆参照しない構成を推奨する。** 各ファイルのhash対象と生成・確定順序を明記する |
+| R2-3 | §9.3：A-CMPのseed方向検証 | Policy §6.4の改善条件「同epochのAP差が3seed中2seed以上で正」の確認が明示されていない。A-CMP-2等へ、**平均改善は満たすが正方向が1seedしかない場合は改善epochと判定しない**ケースを追加する。差が0のseedを正方向に数えない境界も含める。追加検証IDを増やすこと自体は必須ではなく、期待caseを明示すればよい |
+| R2-4 | 現行文書の参照版 | 本体は更新されているが、管理書の文書一覧、引継ぎの参照欄、Policyの詳細仕様参照、実施計画の確定仕様欄等に旧版表記が残る。**現行参照を引継ぎv3・検証仕様v6・資源計画v4・実施計画v5へ同期する。** 今回の修正で版を上げる場合は、その修正後の対応版へ揃える。提出時点の履歴表記は保持する |
+
+### 10.2 Q1-aおよび妥当と確認した対応
+
+Q1-aの「補助bestのためにsanity3を追加推論しない」案は、R2-1の補足付きで妥当と判断する。固定epochと一致したbestに既存のsanity3予測が付随することまで禁止する意味ではない。固定epochの別表とvalidationの採否集計を分離し、重複推論・重複診断を行わない契約へ整理する。
+
+以下の対応は妥当である。
+
+- **Q2：** 比較・採否ロジックをS19-4で実装、S19-5で静的監査、S19-6で43IDとは別に合成検証する計画。A-CMP-1〜12は概ね必要な分岐をカバーしており、R2-3を補足する。
+- **Q3：** `_extract_state_dict`へ旧経路の拒否guardを集約する方針。確認した`infer_stage5.py`・`evaluate_stage5.py`・共通loaderはこの関数を通る。guardの実装成立と既存経路への影響は後続の静的監査・回帰検証で確認する。
+- **Q4：** V2を19ID、V1・V2共通を7IDとし、ユニーク43IDを維持した件数整理。
+- **Q5：** 既存の派生seed式を維持する専用sampler方式と、resume時に最後にglobal RNGを復元する契約。
+
+### 10.3 S19-0受入・S19-1着手の扱い
+
+S19-1の動画入力・adapter・C0の方針に、新たな阻害要因は見つかっていない。R2-1〜3は主としてS19-4の評価・保存・比較に関する詳細事項であり、S19-1開始前にそのコードを完成させる要求ではない。
+
+ただし、対応計画にR2-1〜3の修正を明示し、R2-4の現行参照を揃えた上でS19-0を最終受入する。**本返信時点では対応結果の確認待ちであり、S19-0全体の最終受入とS19-1着手承認はまだ記録しない。** 実装チャットは各IDの対応先を報告すること。今回の確認は文書・既存コードの静的確認で、CPU/GPU検証、private読取り、正式学習の実行は行っていない。
+
+## 11. 第2回管理回答への対応（2026-10-21 JST）
+
+§10のR2-1〜R2-4に対応した。§9は提出時点の計画として保持し、以下で修正した部分が現行の計画である。比較条件・合否基準・27run計画は変更していない。コード変更・実行はしていない。
+
+| ID | 対応 | 反映先 |
+| --- | --- | --- |
+| R2-1 | 固定epochと一致する補助bestは、固定epochの成果物・診断を参照する別名とし、再推論・再診断しない。固定epoch以外の補助bestだけをvalidation専用とする。ラベル解決・収録集合の検査・診断出力の参照を§11.1で統一 | 本書§11.1、Policy §7.4.3、実施計画版6 §5、資源計画版5 §4.3、管理書§2 |
+| R2-2 | split manifestとepoch完了manifestを名称・フィールドで区別し、hash参照を一方向にした。生成順と各ファイルのhash対象を§11.2に明記 | 本書§11.2、実施計画版6 §5、管理書§2 |
+| R2-3 | A-CMP-2にseed方向の期待caseを追加（IDは増やさない） | 本書§11.3、管理書§2 |
+| R2-4 | 現行参照を引継ぎv4・検証仕様版7・資源計画版5・実施計画版6へ同期（今回の修正で版を上げたため、修正後の版へ揃えた）。提出時点の履歴表記は保持 | §11.4の一覧 |
+
+### 11.1 R2-1：補助bestのラベル解決と収録集合
+
+| ラベル | 解決 | 要求する収録集合 | 領域診断 |
+| --- | --- | --- | --- |
+| `<preset>_s<seed>_e05`／`e10`／`e20`（固定epoch） | そのepochの評価ディレクトリ | `validation+train_sanity` | `diagnose-s519`で1回だけ実行（validation＋sanity3別表） |
+| `<preset>_s<seed>_e<NN>_best`、NNが05・10・20のいずれか | 固定epochラベルへの**別名**。補助best記録に参照先の固定ラベルと、そのepoch完了manifestのSHA-256を記録 | 参照先の固定epochと同じ（`validation+train_sanity`） | 実行しない。`diagnose-s519`はこのラベルを受け付けず、固定ラベルを使うよう案内して停止する。比較CLIは固定ラベルの診断記録を参照する |
+| `<preset>_s<seed>_e<NN>_best`、NNが固定epoch以外 | そのepochの評価ディレクトリ（暫定best時に保持したもの） | `validation`だけ。`train_sanity`が含まれていれば不一致として停止 | `diagnose-s519`で1回だけ実行（validationのみ。sanity3表は契約上対象外と記録） |
+
+- 収録集合は評価来歴の`collection`フィールド（`validation`／`validation+train_sanity`）で宣言し、`summary.json`の`selected_train_files`の有無とNPZのディレクトリ構成がこれと一致することを確認する。
+- 固定epochでbestと一致したepochには、sanity3予測が固定epochの成果物として付随する。これは別表用であり、validationの採否集計には含めない。bestのために追加推論・追加診断はしない。
+- §9.2の「bestラベルでは収録集合が`validation`であることを確認」は、上表の3行目（固定epoch以外のbest）だけに適用するよう修正する。
+
+### 11.2 R2-2：manifestの区別とhashの生成順
+
+| 名称 | 内容 | 持つhash | 持たないhash |
+| --- | --- | --- | --- |
+| `split_manifest_sha256` | Step 0で確定したsplit manifest（pin済み）のSHA-256。学習契約・評価来歴・epoch完了manifestがフィールドとして持つ | — | — |
+| 評価成果物 | `summary.json`、`h5_metrics.csv`、`window_metrics.csv`、`predictions/**/*.npz`、そのepochの指標記録 | なし | — |
+| checkpoint `epoch_XXXX.pt` | model、optimizer、そのepochの`val_metrics`、counter、RNG、履歴、構造・学習契約hash等（Policy §7.2.5） | `split_manifest_sha256`（学習契約経由） | 評価来歴、epoch完了manifest |
+| coverage | 評価成果物と動画identityの対応（private） | 各成果物のSHA-256 | 評価来歴、epoch完了manifest |
+| 評価来歴`evaluation_provenance.json` | run・attempt・preset・seed・epoch・収録集合 | `split_manifest_sha256`、checkpointのSHA-256、各評価成果物のSHA-256、coverageのSHA-256、構造・学習契約hash | epoch完了manifest |
+| epoch完了manifest `epoch_XXXX_complete.json` | そのepochの論理的な完了標識 | checkpoint、評価来歴、coverage、各評価成果物・指標のSHA-256、`split_manifest_sha256`、構造・学習契約hash、前epochの完了manifestのSHA-256 | — |
+| best・latestの参照 | epoch完了manifestを指す参照ファイル | 参照先のepoch完了manifestのSHA-256 | — |
+
+生成・確定の順序：(1) validation（固定epochではsanity3の推論も）と評価成果物の一時書込み→(2) checkpointの一時書込みとSHA-256→(3) coverage→(4) 評価来歴→(5) 全ファイルのhashを再計算して照合→(6) epoch完了manifestを最後に公開→(7) best・latestの参照を更新。各ファイルは自分より前に確定したファイルのhashだけを持つため、循環参照は生じない。hashはファイルのbyte列のSHA-256とする。JSONの内容hash（構造・学習契約）はPolicy §7.2.1の正規化を使う。§9.2で「manifestのSHA-256」と書いた評価来歴の項目は`split_manifest_sha256`を指す。
+
+### 11.3 R2-3：A-CMP-2の期待case
+
+A-CMP-2を「集約とseed方向」とし、次の期待caseを固定する。
+
+| case | 入力（同epochのseed別AP差、他の改善条件は満たす） | 期待結果 |
+| --- | --- | --- |
+| 2a | 3seed平均差≥+0.005だが、正のseedが1つだけ（例：+0.020、−0.001、−0.002） | その固定epochは改善epochと判定しない |
+| 2b | 正のseedが2つ（例：+0.010、+0.006、−0.001） | seed方向の条件を満たす |
+| 2c | 差がちょうど0のseedを含む（例：+0.015、0.0、−0.0001） | 0は正方向に数えず、正は1seed→改善epochと判定しない |
+| 2d | 表示上は丸めると0になるが、丸め前は正の差（例：+1e-9） | 丸め前の値で比較し、正方向に数える |
+| 2e | 3seedすべて正だが平均差<+0.005 | 平均の条件で不成立（seed方向だけでは改善としない） |
+
+既存のA-CMP-2の内容（同seed差→3seed平均、固定3epoch中2以上、残りepochの平均−0.005、各seedの3固定epoch平均−0.005）は維持する。
+
+### 11.4 R2-4：参照版の同期
+
+| 文書 | 修正した参照 | 文書自身の版 |
+| --- | --- | --- |
+| 管理書 | 文書一覧（引継ぎv4・検証仕様版7・資源計画版5・実施計画版6）、§5の「実装引継ぎv4 §10.1」 | 版3 |
+| 実装引継ぎ | 詳細欄、§6、§10、§11の参照。詳細欄に管理書を追加。末尾のSHA256SUMS注記を現行版v4へ | 版4 |
+| Policy | §7.3（検証仕様版7）、§7.4（資源計画版5）、§7.5（実施計画版6）、メタ情報 | 最終更新日2026-10-21 |
+| 検証仕様 | 参照の定義（資源計画版5、実施計画版6） | 版7 |
+| 資源計画 | §6のS6-4参照（版7） | 版5 |
+| 実施計画 | 確定仕様欄（検証仕様版7、資源計画版5） | 版6 |
+| 受領記録 | 「現在の文書と優先関係」に提出時版と現行版を併記、2026-10-21追記の版一覧 | 2026-10-21 |
+
+保持したもの：提出時点の`README.md`（S5-19-0提出パッケージ案内）、各文書の更新履歴の行、本書§1〜10の当時の記載（例：対象依頼の「実装引継ぎv2」）。本チャットの担当範囲外のため、`docs/stage5/README.md`（S5-19節）と全体管理記録のS5-19-0節に残る「検証仕様版5・資源計画版3・実施計画版4」は変更していない。現行版へ更新する場合は管理側での対応をお願いしたい。
+
+### 11.5 確認していただきたい事項
+
+1. §11.1〜11.3の対応内容。
+2. S19-0の最終受入と、S19-1（動画入力・adapter・C0）の着手承認。承認後は、S19-1の差分を`py_compile`で確認し、変更ファイルと静的確認の結果を本書へ追記して報告する。
+
+
+## 12. 第3回管理回答：S19-0受入・S19-1着手承認（2026-10-21 JST）
+
+§11と管理書・Policy・詳細仕様への反映を確認した。**S19-0（開始前確認・実装計画）を受け入れ、S19-1（動画入力・adapter・C0）のコード実装への着手を承認する。** これは計画・仕様対応の受入であり、本番コードや検証結果を受け入れた意味ではない。
+
+### 12.1 R2-1〜R2-4の確認結果
+
+| ID | 判断 |
+| --- | --- |
+| R2-1 | 対応を受入。固定epochと一致するbestを別名として固定成果物・診断へ解決し、固定epoch以外のbestのみvalidation専用とする契約は整合している。`diagnose-s519`で固定epochのbestラベルを拒否して固定ラベルへ案内し、比較CLIが参照を解決する案を採用する。Q1-aはこの条件で確定し、bestのためのsanity3追加推論は不要 |
+| R2-2 | hash参照の一方向化と生成順を受入。評価来歴のmanifest hashをsplit manifestに限定し、epoch完了manifestを逆参照しないことで循環は解消。具体的な保存・復旧コードはS19-4以降で検証する |
+| R2-3 | seed方向を独立して確認するcase追加を受入。ただしcase 2cの数値は§12.2のとおり補正する。これはS19-1の阻害事項ではない |
+| R2-4 | 本番管理書・Policy・詳細仕様の現行参照が引継ぎv4・検証仕様版7・資源計画版5・実施計画版6へ同期されたことを確認。提出時の履歴表記を保持する扱いは妥当。総括側の索引には現行文書を案内する |
+
+### 12.2 S19-4までに反映する補足
+
+1. **A-CMP-2cの例を補正する。** 現在の`(+0.015, 0.0, −0.0001)`は3seed平均が約0.0049667であり、「他の改善条件は満たす」という前提に反する。例えば`(+0.016, 0.0, −0.0001)`なら平均0.0053でAP平均条件を満たし、正方向が1seedしかないことだけで当該条件を不成立にできる。他の改善条件もfixtureで成立させ、失敗理由がseed方向であることを確認する。2dも実際の3seed値と他条件を具体化して検証する。
+2. **予測整理とmanifest照合の両立を明記する。** 全epochの完了manifestが一時予測や旧暫定bestのhashを持つ一方、それらはPolicyに従い後で整理できる。正式に整理された予測を破損と誤認せず、不正な欠損を見逃さないよう、永続保持物と整理可能な予測、整理記録、resume／監査時の照合対象を区別する。過去manifestを書き換えてhash連鎖を壊す方式は避ける。固定epoch・現best予測、全epoch checkpoint・指標・来歴の保持条件は維持する。具体案と合成検証をS19-4で提示する。
+
+この2点は評価・保存・追加検証の具体化であり、S19-0の受入やS19-1の着手を止める条件とはしない。追加検証A-CMP-1〜12は既存43IDと分離し、正式初期9epoch前に合格させる既定方針を維持する。
+
+### 12.3 承認範囲と次の報告
+
+今回承認するのはS19-1の実装とworkspaceでの構文確認・静的確認である。採用済みsampler契約に従い、全動画index、M=0の訪問、window metadata、paddingなしcollate、共有backbone・C0、adapterと小window事前停止を実装する。変更ファイル・責務・Policyとの対応・構文確認結果・残課題を本報告書へ追記し、S19-1完了時に静的監査を依頼する。
+
+S19-2〜4への一括着手承認や、CPU/GPU検証・private/checkpoint読取り・正式学習の実行許可を追加するものではない。internal_testの封印を継続する。管理書のS19-0を受入済み、S19-1を着手承認済みへ同期し、実作業開始・完了は実績に応じて更新する。
+
+## 13. S19-1の実装方針・境界・静的確認項目（2026-10-21 JST）
+
+§12の受入・承認を確認した。§12.2の補足2件（A-CMP-2c・2dの数値の具体化、予測整理とepoch完了manifest照合の両立）はS19-4までの対応事項として管理書§6へ記録した。S19-1の着手前に、§3.3の計画をS19-1の範囲へ絞り、方針を以下に固定する。
+
+### 13.1 範囲と境界
+
+| 区分 | 内容 |
+| --- | --- |
+| 実施する | 動画単位入力（全動画index、M=0の訪問、window metadata、paddingなしのwindow list）、`s519-sampler-v1`、共有backboneの親module、C0の動画forward（M-1の全経路checkpoint）、adapterの段階呼出しと小window事前停止、構成時検査（I-9）、`docs/stage5/FILES.md`への記載、`py_compile` |
+| 実施しない | C1/C2のmodule・区間A・fusion（S19-2〜3）、preset・Config・hash・初期化・保存/resume（S19-3）、loss・trainer・評価・CLI・旧経路guard（S19-4）、検証harnessの作成と実行（S19-4〜6）、CPU/GPU実行、private・checkpointの読取り |
+| 変更しない既存ファイル | OpenPoints、`stage5/models/*`、`stage5/datasets/*`、`stage5/utils/*`、`stage5/training/*`、`stage5/evaluation/*`、`train_stage5.py`／`infer_stage5.py`／`evaluate_stage5.py`とlauncher |
+
+### 13.2 新規ファイルと責務
+
+| ファイル | 責務 | 対応する仕様 |
+| --- | --- | --- |
+| `stage5/s519/__init__.py` | パッケージ宣言のみ（重いimportをしない） | — |
+| `stage5/s519/rng.py` | `INIT_SPEC_VERSION="s519-init-v1"`。`derive_seed(run_seed, role, dimensions)`：`[版, run_seed, role, dimensions]`を空白なしJSON→UTF-8→SHA-256先頭8byte→big-endian→mod 2^63。roleは`tokenizer`・`fusion`・`c2_block`・`sampler`のASCIIに限定し、run_seed・dimensionsは整数（boolは拒否）。専用CPU `torch.Generator`の生成 | Policy §7.2.3 |
+| `stage5/s519/video_data.py` | (1) 動画index：overlapモード・16/8/tailのDatasetを受け、`h5_paths`の全動画を母集合として`samples`をh5_indexごとに束ねる。各動画のsample indexをwindow_id昇順に並べ、非空ordinalを付ける。M=0の動画も空listで残す。(2) sampler `s519-sampler-v1`：各epochで`derive_seed(seed,"sampler",[epoch])`の新しいgeneratorから`torch.randperm(動画数)`。状態は方式版・run seed・動画数・基準index順のfingerprint・次epochで、前epochのgenerator状態を持ち越さない。(3) K=2の訪問group分割（端数は実動画数のまま）。(4) 動画の取得：各windowを`dataset[i]`→既存`pad_point_window_collate([sample])`で単独collateし、padding 0（`num_points`＝点数）を確認。window_id、非空ordinal、実N、`point_indices`、`frame_order`、window範囲、h5_indexを保持し、h5_indexの不一致は停止 | Policy §3.5、I-5、§6.1、§7.2.3 |
+| `stage5/s519/adapter.py` | `nn.Module`にしないPointNeXt-S adapter。`check_window_points(N_w)`：custom opより前に、`N_w<256`を`window_internal_stage_empty`、`256≤N_w<768`を`window_too_few_fp_neighbors`として区別して停止。段階呼出し：`encode`（`forward_seg_feat`の結果をlistコピー）、FP段の個別呼出し、コピーしたlistでの`decode_from`、head。SA3（`f[4]`）はFP1の実行前に参照を取る。shape由来の実在mask `[1,N_s]`。`check_construction`（I-9：dropoutのmodule不在、全normが`Stage5GroupNorm`・group 8でBatchNormなし、decoder各段が単一FP、parameterがfloat32） | I-1、I-3、I-4、I-9 |
+| `stage5/s519/model.py` | `PointNeXtSSegmentor`を継承した親module。backboneは§2.1の値（width32、expansion4、dropout0、radius0.1、nsample32、sa_layers2、residualあり、GN8、2特徴・2クラス）を明示して構築し、`pointnext.*`のkeyを変えない。S19-1で受け付けるpresetはC0だけ（C1/C2は未実装として停止）。`forward_video(windows)`：M=0なら空を返す。各windowで小window検査→学習時は既存`forward`の全経路を`checkpoint(..., use_reentrant=False)`で1区間、推論時はcheckpointなし。入力の非有限値は停止。既存`forward(batch)`はそのまま | §3、I-1、I-2、I-7（C0） |
+
+stage点数はI-4どおり`N//4`の繰返しで求める（FPSの`N//stride`と一致）。エラーはコード付きの例外クラスにまとめ、S19-3のV-STOP-1で列挙できる形にする。動画identityやパスは共有出力へ出さない（metadataとして保持するだけ）。
+
+### 13.3 S19-1完了時の静的確認項目
+
+| 完了条件（管理書§5） | 確認方法（静的） |
+| --- | --- |
+| point paddingなし | 単独collateであること、`num_points`と点数の一致を検査するコード |
+| 全非空windowの保持 | 動画indexが`samples`全件を過不足なく1回ずつ含むことを構築時に検査するコード |
+| 空動画の訪問 | M=0動画が順列・訪問groupに含まれ、forwardが空を返す分岐 |
+| 小windowの事前停止 | `check_window_points`がencoder呼出しより前にあること、境界値255・256・767・768の分岐 |
+| 既存state key | 親moduleが`pointnext`以外のparameter・bufferを持たない（C0） |
+| SA3取得とdecoder listの所有 | adapterがlistをコピーして処理し、SA3の参照をFP1より前に取る箇所 |
+| sampler | 派生seed・新しいgenerator・`randperm`・状態の内容が§9.6と一致 |
+| 構文 | 新規ファイルすべての`python3 -m py_compile` |
+
+実行による確認（V-VID-2・V-VID-5・V-SMP-1・V-SMP-2・V-ADP-2のshape・V-ADP-4の停止はV1、V-ADP-1・V-ADP-4の768はV2）は、S19-4でharnessを作り、全体V0の後に実行範囲を確認してから行う。S19-1の時点ではpassを記録しない。
+
+### 13.4 報告の予定
+
+S19-1の完了時に、変更ファイル、責務、Policyとの対応、`py_compile`の結果、残課題を本書§14として追記し、静的監査を依頼する。S19-2へはその監査と着手確認の後に進む。
+

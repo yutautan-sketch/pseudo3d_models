@@ -3,15 +3,15 @@
 | メタ情報 | 内容 |
 | --- | --- |
 | 作成日 | 2026-10-18（JST） |
-| 最終更新日 | 2026-10-18（JST） |
-| 版 | 5（整合監査A-02〜A-04の補正：backbone構成照合・2列argmax・参照先統一） |
+| 最終更新日 | 2026-10-21（JST） |
+| 版 | 7（報告書§10 R2-4：参照版の同期。版6でV-INF-3のV2記載漏れ・追加検証の位置づけ・V-PROV-1の参照節を訂正） |
 | 状態 | **仕様確定、未実行**。ユーザーがS4-1〜S4-7の推奨案を全て採用。正本はPolicy §7.3 |
 | 作成・更新 | 原案版2：専用静的監査チャット。本版：S5-19-0本チャット |
 | 根拠 | Policy（2026-10-18）§3.1〜3.6・§5・§6.1〜6.2・§7.1（I-1〜I-9、M-1）。調査管理書§9.5（S6-4の行）。静的監査報告§5.3・§8.4（B1〜B4）・§33・§36〜静的監査報告書§38。R-3計画書版7（判定規則L-1、同梱references/r3）。採用済みS6-2（同梱Policy §7.2） |
 
 本版は採用済みS6-2（Policy §7.2）と整合するS6-4の検証仕様。元の原案版2はZIP内、検討版3は前版outputsに保持する。本書の確定は本番実装・検証実行・private読取り・学習開始の承認を意味しない。
 
-**参照の定義**：Policyは[同梱正本](stage5_s5_19_policy.md)、静的監査報告書は[返却原本](references/implementation_return/stage5_s5_19_0_shared_backbone_static_audit_report.md)、R-3計画書は[版7](references/r3/stage5_s5_19_0_r3_gpu_measurement_plan.md)。S6-2の採用済み内容はPolicy §7.2、S6-5はPolicy §7.4と同梱資源計画版3、S6-6はPolicy §7.5と同梱実施計画版4を参照する。旧版・履歴節の記述は現行仕様を上書きしない。
+**参照の定義**：Policyは[同梱正本](stage5_s5_19_policy.md)、静的監査報告書は[返却原本](references/implementation_return/stage5_s5_19_0_shared_backbone_static_audit_report.md)、R-3計画書は[版7](references/r3/stage5_s5_19_0_r3_gpu_measurement_plan.md)。S6-2の採用済み内容はPolicy §7.2、S6-5はPolicy §7.4と同梱資源計画版5、S6-6はPolicy §7.5と同梱実施計画版6を参照する。旧版・履歴節の記述は現行仕様を上書きしない。
 
 **表記**：【確定】Policy・採用済みの規則。【既存実測】R-1〜R-3の結果。【確定仕様】本版で採用した検証契約。**監査上の補正**（静的監査報告書§38で求められ、本版で反映したもの）と、**本チャットで採用した判断**（§7）を区別する。
 
@@ -165,7 +165,7 @@ forwardの許容差（1e-5・1e-6）は、R-3計画書のG-parity・G-ckptと同
 
 | ID | 内容 | 段階 | 基準 | 根拠 |
 | --- | --- | --- | --- | --- |
-| V-PROV-1 | 要求Config・有効Config・学習契約とそれぞれのhash・初期stateのhash・初期化仕様の版・コード版・runtime版が、config.json・checkpoint・run provenanceに記録される | V1 | E | Policy §7.2.1.2・§6・§7.1 |
+| V-PROV-1 | 要求Config・有効Config・学習契約とそれぞれのhash・初期stateのhash・初期化仕様の版・コード版・runtime版が、config.json・checkpoint・run provenanceに記録される | V1 | E | Policy §7.2.1〜7.2.5・§6・§7.1 |
 | V-STOP-1 | 構成時の検査（I-9）・小window・非有限値・Configの不整合・初期artifactの不一致・resumeの拒否条件で、指定したerror codeで停止する | V1 | S | Policy §2.1・§7.2 |
 
 ---
@@ -176,12 +176,14 @@ forwardの許容差（1e-5・1e-6）は、R-3計画書のG-parity・G-ckptと同
 | --- | --- | --- | --- |
 | V0 静的 | 本番実装のコードを、S6-2・本仕様・Policyと照合（総括管理側の監査） | なし | 監査で実行を阻む指摘がない |
 | V1 CPU合成 | V-CFG・V-KEY-1・V-KEY-2（合成artifact）・V-INIT-1a〜3・V-ADP-2（shape）・V-ADP-4（停止）・V-GRAD-5・V-VID-1〜5（stub）・V-LOSS・V-SMP・V-SR-1・V-SR-3・V-INF-3〜5・V-PROV・V-STOP | 実機でのCPU実行（R-3の自己検査と同じ形） | 全項目が合格 |
-| V2 GPU合成 | V-INIT-4・V-ADP-1〜5・V-GRAD-1〜5・V-VID-1・3・4・V-SR-2・V-INF-1・V-CAP-1・2 | GPUの使用（合成点群、データは読まない） | 全項目が合格（V-CAP-2は記録のみ、V-ADP-5は必須。V-CAP-1は全9条件で`margin_effective ≥ M_safe`。V-INF-1のL-cはneeds_review扱い） |
+| V2 GPU合成 | V-INIT-4・V-ADP-1〜5・V-GRAD-1〜5・V-VID-1・3・4・V-SR-2・V-INF-1・V-INF-3・V-CAP-1・2 | GPUの使用（合成点群、データは読まない） | 全項目が合格（V-CAP-2は記録のみ、V-ADP-5は必須。V-CAP-1は全9条件で`margin_effective ≥ M_safe`。V-INF-1のL-cはneeds_review扱い） |
 | V3 限定実データ | V-KEY-2（実際の初期artifact）、V-INF-2（R-4）、必要ならV-CAP-2の実データ版 | 初期artifact・既存checkpoint・validationのH5の読取り（集計値だけを共有。internal_testの封印と、共有出力の範囲は従来どおり） | 合格後、確定済みPolicy §7.4〜7.5の初期実行枠と学習開始許可を照合し、正式初期9epochへ進む |
 
 - 1つの段階で不合格・判定不能があれば、次の段階へ進まない。基準を変える場合は、本仕様の別版として理由を付けて再判断する（結果を見てから閾値を変えて合格にしない）。
 - V1・V2は、R-3のharnessと同じ作り（1プロセス1検証、invocationの記録、行のschema、要約の別ファイル、`not_run`、CPU自己検査）により、結果管理の方式を再利用する【S4-4採用済み】。
 - 正式初期9epochの開始は、V3まで合格し、Policy §7.4〜7.5の枠と開始許可がそろった後の別の判断である。
+- 段階別のID数（重複を含む）はV1 30、V2 19、V3 2。V1・V2共通7件（V-ADP-2・V-ADP-4・V-GRAD-5・V-VID-1・V-VID-3・V-VID-4・V-INF-3）、V1・V3共通1件（V-KEY-2）。ユニークIDは43。
+- Policy §6.3〜6.6の比較・採否ロジックは、43IDとは区別した追加検証（ID体系は実装計画で定める）でV1と同じ段階にCPU合成検証し、正式初期9epochの開始前に合格を確認する（Policy §7.5.1）。追加検証を43IDやV-INF-4へ吸収しない。
 
 ---
 
@@ -282,3 +284,7 @@ S6-4は別run ID・別保存先とし、R-3の結果を上書きしない。検�
 | 4 | 2026-10-18 | S4-1〜S4-7をユーザー採用。本文・V2 gate・V-ADP-5の必須化を整合。Policy §7.3を正本として明示。R-3の実例9ファイルを参照用に同梱し、§7.3にファイル名・役割・所在と管理規則を明記。新規検証の実行なし |
 
 | 5 | 2026-10-18 | 整合監査A-02〜A-04を補正。backbone全構成と同shape/radius/nsample差の拒否をV-CFG/V-SRへ追加。V-INF-5を2列argmaxの有限精度規則へ明確化。現行の参照を同梱Policyへ統一し、S6-5/6確定後のgateへ更新。43項目を維持、検証未実行 |
+
+| 6 | 2026-10-21 | S5-19本番の管理回答（報告書§8 Q2・Q4）を反映。§4のV2一覧へV-INF-3を追加（§3.8の表どおり）、段階別件数を明記、比較・採否ロジックの追加検証を43IDと別に位置づけ、V-PROV-1の存在しない参照節を訂正。基準・ID数43は変更なし、検証未実行 |
+
+| 7 | 2026-10-21 | 報告書§10 R2-4に従い、参照の定義を資源計画版5・実施計画版6へ同期。検証項目・基準の変更なし |

@@ -3,9 +3,9 @@
 | 項目 | 内容 |
 | --- | --- |
 | 作成日 | 2026-10-18 JST |
-| 版 | 4 |
+| 版 | 6（2026-10-21：管理回答Q1・Q2、報告書§10 R2-1・R2-2・R2-4を反映） |
 | 状態 | **E6-1〜E6-8採用済み、仕様確定・未実行**。Step6最終整合と総括report/引継ぎ作成を完了。実装・検証・学習は未実施 |
-| 確定仕様 | 同梱`stage5_s5_19_policy.md` §7.1〜7.5、S6-4検証仕様版5、S6-5資源計画版3 |
+| 確定仕様 | 同梱`stage5_s5_19_policy.md` §7.1〜7.5、S6-4検証仕様版7、S6-5資源計画版5 |
 | 本書の目的 | 依存関係に沿う実装、承認済み範囲内での検証、固定27 run、保存・復旧・共通修正・引継ぎの計画をつなぐ。採用済みモデル・loss・比較・資源条件を変更しない |
 
 E6-1〜E6-8はS6-6内の判断IDであり、既存のStep6区分名とは区別する。
@@ -30,7 +30,7 @@ E6-1〜E6-8はS6-6内の判断IDであり、既存のStep6区分名とは区別�
 | A | 単一共有backbone、PointNeXt adapter、C0、動画wrapper/collate、全動画indexとwindow metadata | OpenPointsを変更しない、既存pointnext key、point paddingなし、空動画訪問、小window fail-fast、SA3の取得時点とdecoder listの所有 |
 | B | mean+max tokenizer、Conv1d residual fusion、C1四位置 | 取得/融合の組合せ、meanの自己包含、GT非依存mask、M=1通常演算、zero-init |
 | C | C2-F block、9preset・要求/有効Config、初期化・厳密load・保存契約 | 幅32/4heads、postnorm/FFN、将来r/n/f切替と初回固定の区別、専用RNG、parameter数、state keyと同seed初期値 |
-| D | S_v/Z_v、video backward/K2正規化・clip・step、trainer、mean確率集約、評価器、epoch保存、来歴・資源計測 | graphをdetachしない、更新境界10項目、動画分離、lossと予測集約の区別、評価/選択仕様、best・resume・予算記録 |
+| D | S_v/Z_v、video backward/K2正規化・clip・step、trainer、mean確率集約、評価器（毎epochの点単位指標・window不一致、領域診断用の予測と来歴の保存）、比較入力schema・採否判定関数・最小CLI・合成fixture、epoch保存、来歴・資源計測 | graphをdetachしない、更新境界10項目、動画分離、lossと予測集約の区別、評価/選択仕様、best・resume・予算記録 |
 
 A〜Dは実装差分の依存順序であり、各段階だけで私有データやGPUを使ってよいという意味ではない。各差分の静的確認は行えるが、全体V0を通る前にV1へ、全V1を通る前にV2へ進まない。CPUではstubとCPUで動く部分を使い、CUDA専用custom opを無理にCPUで再現しない。
 
@@ -40,9 +40,9 @@ A〜Dは実装差分の依存順序であり、各段階だけで私有データ
 | --- | --- | --- |
 | 仕様確定 | 現行Policy、管理書、S6-4/S6-5/S6-6仕様と版 | 実装範囲の許可。文書採用だけで研究コードを変更しない |
 | 実装・V0 | 設計とコードの対応、対象版、実行を阻む指摘の解消 | 承認されたCPU合成検証の範囲でV1 |
-| V1 | CPU合成・比較器自己検査・Config/state/loss/順序の必須項目pass | 承認されたGPU合成検証の範囲でV2 |
+| V1 | CPU合成・比較器自己検査・Config/state/loss/順序の必須項目pass。同じ段階で、43IDと区別した比較・採否ロジックの追加検証もpass | 承認されたGPU合成検証の範囲でV2 |
 | V2 | 全9条件勾配/容量、四位置、identity、負例、動画分離、resume、推論等の必須項目pass | V3対象と読取り/実行範囲を固定。R-3の許可を流用しない |
-| V3 | 初期artifact照合、R-4のpoint/window/確率/labelの結果、保留解消 | S6-5の開始枠と正式学習開始の許可がそろえば初期9epoch |
+| V3 | 初期artifact照合、R-4のpoint/window/確率/labelの結果、保留解消 | 比較・採否ロジックの追加検証が合格済みで、S6-5の開始枠と正式学習開始の許可がそろえば初期9epoch |
 | 初期9epoch | 同一仕様の正常epoch1を9runに保存、時間・容量記録 | 残り予算上限・disk/RAMの余裕を確認して後続へ |
 | 正式比較 | 全27run、20epoch、540checkpointの所在と540validation記録、必須時点/指標、異常/欠測を照合 | 採用済みStep5規則で判定し総括へ報告。internal_test解禁・production採用とは別 |
 
@@ -69,7 +69,10 @@ run台帳は少なくともarchitecture、seed、論理run ID、attempt ID、予
 
 checkpointは各epochの全更新groupとvalidationが完了した後に保存する。epoch番号を固定したファイルへ一時保存し、書込み完了とファイルhash・対応epoch・構造/学習契約・指標・必要な予測の整合を確認してからepoch完了manifestを最後に公開する。途中ファイルは正式完了へ数えない。manifest公開は複数ファイル全体を物理的に同時書込みできたという主張ではなく、論理的な完了の標識とする。
 
+hashの参照は一方向とする。Step 0のsplit manifest（`split_manifest_sha256`）とepoch完了manifest（`epoch_manifest`）は名称・フィールドで区別する。生成順は、評価成果物（予測・指標・集計表）→checkpoint→coverage→評価来歴→epoch完了manifestとし、各ファイルは前段のファイルのSHA-256だけを持つ。評価来歴はsplit manifest・checkpoint・評価成果物・coverageのhashを持ち、epoch完了manifestのhashを持たない。epoch完了manifestはそのepochの全ファイル（checkpoint・評価来歴・coverage・評価成果物・指標）のhashと、前epochの完了manifestのhashを持つ。best/latestの参照はepoch完了manifestの公開後に更新し、そのmanifestのhashを指す。
+
 - 全epochのcheckpoint・指標・診断は不変のepoch識別子で保持する。best/latestはその参照で、checkpointのコピーを増やさない。
+- 毎epochの点単位指標とwindow不一致は集約中に計算して保存する。frame存在・instance検出・FP空間分類・P0幾何は固定5/10/20と補助bestの保持予測から事後計算し、再推論を前提にしない。固定epochではsanity3の予測も別表用に保持する。補助bestが固定epochと一致する場合は、その固定epochの成果物（validation＋sanity3）・診断を参照する別名とし、再推論・再診断しない。固定epoch以外の補助bestはvalidation専用で、sanity3を追加推論しない。
 - point予測は固定5/10/20か新しい暫定bestの場合に保持。新bestを確定する前に現在epochの予測を一時出力し、best更新が分かってから入力を再推論する方式にしない。未採用の一時出力は完了後に整理し、その一時容量も予算に含める。
 - 新bestの予測・指標・参照の整合が確認できた後、旧best予測が固定epochでも現bestでもなければ管理対象の一時best候補として整理できる。対象run内の自分が作ったファイルだけを扱い、置換・整理を記録する。既存研究成果物全体を自動削除しない。全epoch checkpointは削除しない。
 - 同じepochの再開・再保存で既存正常ファイルを黙って上書きしない。別attemptとして原因と旧結果の利用可否を記録する。latest参照だけに依存せず、保存契約と完了manifestで検証する。
@@ -123,3 +126,7 @@ S6-6（E6-1〜E6-8）は採用済み。補正後の再監査と総括report/実�
 | 3 | 2026-10-18 JST | 整合監査補正後のS6-4版5/S6-5版3と同梱Policyを参照するよう同期。arm/seed順・540epoch・保存/復旧/修正条件は変更なし |
 
 | 4 | 2026-10-18 JST | 軽い再監査・総括report/実装引継ぎ・予定表を作成しStep6設計を完了。実施順/研究条件は変更なし。実装・検証・正式学習未実施、未送信 |
+
+| 5 | 2026-10-21 JST | S5-19本番の管理回答（報告書§8 Q1・Q2）を反映。Dに評価の実施時点・保存対象と比較・採否ロジックの事前実装を追加し、V1段階での追加検証の合格を初期9epochの開始条件へ追加。arm/seed順・540epochは変更なし |
+
+| 6 | 2026-10-21 JST | 報告書§10 R2-1（固定epochと一致する補助bestは成果物の別名）、R2-2（split manifestとepoch完了manifestの区別、一方向のhash参照と生成順）、R2-4（参照版）を反映。arm/seed順・540epochは変更なし |

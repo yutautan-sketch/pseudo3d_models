@@ -96,13 +96,14 @@ Step 0の担当開始には[実装依頼書](s5-16/stage5_step0_implementation_h
 
 ## S5-19
 
-最終更新：2026-10-19。**S5-19-0は調査・仕様策定完了／クローズ。本番の実装・検証・正式学習は後続。**
+最終更新：2026-10-21。**S5-19-0は調査・仕様策定完了／クローズ。本番S19-0を受入、S19-1の実装着手を承認（本番報告書§12）。検証・正式学習は後続。**
 
 - [受領・配置記録](s5-19/stage5_s5_19_0_receipt.md)：現行状態、提出時点の記載との区別、来歴と配置。
+- [本番実装管理書](s5-19/stage5_s5_19_implementation_management.md)／[本番報告書](s5-19/stage5_s5_19_report_to_policy_chat.md)：S19-0〜11の現行状態と判断・実装履歴。
 - [現行Policy](s5-19/stage5_s5_19_policy.md)：S5-19の確定仕様の正本。
 - [総括報告](s5-19/stage5_s5_19_0_report_to_policy_chat.md)／[調査管理書v1.74](s5-19/stage5_s5_19_0_research_management.md)：成果・根拠・判断履歴。
 - [実装引継ぎ](s5-19/stage5_s5_19_implementation_handoff.md)：新規実装チャットの入口。
-- [検証仕様版5](s5-19/stage5_s5_19_0_s6_4_verification_matrix.md)／[資源計画版3](s5-19/stage5_s5_19_0_s6_5_resource_plan.md)／[実施計画版4](s5-19/stage5_s5_19_0_s6_6_execution_plan.md)。
+- [検証仕様版7](s5-19/stage5_s5_19_0_s6_4_verification_matrix.md)／[資源計画版5](s5-19/stage5_s5_19_0_s6_5_resource_plan.md)／[実施計画版6](s5-19/stage5_s5_19_0_s6_6_execution_plan.md)。
 - [提出パッケージ案内](s5-19/README.md)／[R-3記録](s5-19/references/r3/README.md)：既存根拠。全9条件の本番成立や性能改善を証明するものではない。
 
 - [S5-19-0調査依頼書](s5-19/stage5_s5_19_0_research_handoff.md)：調査開始時点の旧依頼。履歴資料として保持。
