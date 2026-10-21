@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-10-21 JST |
-| 版 | 7（§13：S19-1の実装方針・境界・静的確認項目） |
+| 版 | 11（§17：S19-1再監査・受入） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **§12でS19-0受入、S19-1のコード実装着手を承認。§13にS19-1の実装方針を記録。実装は未着手。** 本番コードの変更、CPU/GPU検証、private・checkpointの読取り、学習は未実施 |
+| 状態 | **§17でS19-1の再監査・受入を完了。今回の変更をユーザーがコミットし、実装チャットがその完了を確認後にS19-2へ着手可。** CPU/GPU検証、private・checkpointの読取り、学習は未実施 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -314,6 +314,10 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 5 | 2026-10-21 | §10（第2回管理回答）への対応を§11に記録。R2-1・R2-2は§9.2の計画を修正し、Policy・実施計画・資源計画へ反映。R2-3はA-CMP-2の期待caseを追加。R2-4は現行参照を引継ぎv4・検証仕様版7・資源計画版5・実施計画版6へ同期。コード変更・検証実行・private読取り・学習なし |
 | 6 | 2026-10-21 | §12へ管理回答を追記。R2-1〜4の対応計画を確認しS19-0受入・S19-1着手を承認。A-CMP-2cの数値補正と保存整理後のmanifest検証はS19-4までの補足事項として記録。検証・学習実行なし |
 | 7 | 2026-10-21 | §12（S19-0受入・S19-1着手承認）を確認し、管理書を版4へ同期。§13にS19-1の実装方針・境界・静的確認項目を記録。§12.2の補足2件はS19-4までの対応事項として管理書へ記録。コード変更・検証実行・private読取り・学習なし |
+| 8 | 2026-10-21 | S19-1を実装（`Stage5/stage5/s519/`の6ファイル、`FILES.md`）。§14に変更ファイル・Policyとの対応・構文確認・静的確認・残課題を記録し、静的監査を依頼。CPU/GPU実行・private読取り・学習なし |
+| 9 | 2026-10-21 | §15へS19-1の静的監査回答を追記。samplerの形式検査、decoder再開段の検査、sampler保存記録の担当を補足事項として記録。新規6ファイルの構文確認成功。モデル実行なし |
+| 10 | 2026-10-21 | §15（S19-1第1回静的監査）への対応を§16に記録。R1：samplerの保存状態の型・形式を一致判定の前に検査。R2：`decode_from`／`fp_stage`の不正な再開段を`resume_stage_invalid`で拒否。R3：完了epochと順列hashの記録を`epoch_record`／`verify_epoch_record`で提供し、保存はS19-4のcheckpoint・来歴が担当。`py_compile`成功。CPU/GPU実行・private読取り・学習なし |
+| 11 | 2026-10-21 | §17に再監査結果を追記。R1〜R3を受入、6ファイル構文確認成功。S19-1受入、コミット完了確認後のS19-2実装着手を承認。実行検証は後続 |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -697,3 +701,146 @@ stage点数はI-4どおり`N//4`の繰返しで求める（FPSの`N//stride`と�
 
 S19-1の完了時に、変更ファイル、責務、Policyとの対応、`py_compile`の結果、残課題を本書§14として追記し、静的監査を依頼する。S19-2へはその監査と着手確認の後に進む。
 
+## 14. S19-1の実装結果と静的監査の依頼（2026-10-21 JST）
+
+対象HEAD：`a9abb87`（S19-0受入のコミット）。§13の範囲どおり実装した。既存のコードファイルは変更していない。
+
+### 14.1 変更ファイル
+
+| ファイル | 区分 | 内容 |
+| --- | --- | --- |
+| `Stage5/stage5/s519/__init__.py` | 新規 | パッケージ宣言のみ（importなし） |
+| `Stage5/stage5/s519/errors.py` | 新規 | `S519Error(code, message)`と固定のエラーコード一覧。未登録コードでの送出自体を拒否する（V-STOP-1で列挙するため） |
+| `Stage5/stage5/s519/rng.py` | 新規 | `derive_seed`、`make_generator`（Policy §7.2.3） |
+| `Stage5/stage5/s519/video_data.py` | 新規 | `VideoIndex`、`ordered_index_fingerprint`、`order_sha256`、`VideoEpochSampler`（`s519-sampler-v1`）、`visit_groups`、`load_video`（Policy §3.5、§6.1、I-5） |
+| `Stage5/stage5/s519/adapter.py` | 新規 | `check_window_points`、`check_window_input`、`exists_mask`、`PointNeXtSAdapter`、`check_construction`（I-1、I-3、I-4、I-9） |
+| `Stage5/stage5/s519/model.py` | 新規 | `S519Segmentor`（C0のみ）、`forward_video`（I-1、I-2、I-7のC0） |
+| `docs/stage5/FILES.md` | 追記 | `stage5/s519/`の記載 |
+
+### 14.2 完了条件との対応（静的確認）
+
+| 完了条件 | 実装箇所 | 確認結果 |
+| --- | --- | --- |
+| point paddingなし | `video_data.load_video` | 各windowを既存`pad_point_window_collate([sample])`で単独collateし、`points`が`[1,N,3]`、`num_points`がN、`point_indices`が`[1,N]`であることを検査。違反は`video_window_padded` |
+| 全非空windowの保持 | `VideoIndex.__init__` | `samples`をh5_indexで束ね、window_id昇順に並べる。window_idの重複と、件数が`samples`全件と一致しない場合は`video_index_inconsistent` |
+| 空動画の訪問 | `VideoIndex`、`VideoEpochSampler.order`、`visit_groups`、`forward_video` | 母集合は`h5_paths`の全動画で、M=0の動画も空listで順列・訪問groupに残る。`forward_video`は空listなら何も計算せず空を返す |
+| 小windowの事前停止 | `adapter.check_window_points`／`check_window_input` | `forward_video`と`prepare`の冒頭（encoderやcustom opより前）で実行。N≤0は`window_empty`、N<256は`window_internal_stage_empty`、256≤N<768は`window_too_few_fp_neighbors`、768以上は通過。shape・float32・非有限値も同じ位置で検査 |
+| 既存state key | `S519Segmentor.__init__` | `PointNeXtSSegmentor`を継承し、§2.1の値（dropout0、nsample32等）を明示して構築。state dictが`pointnext.*`以外を含めば停止。adapterは`nn.Module`ではない通常属性で、backboneを二重登録しない |
+| SA3取得とdecoder listの所有 | `PointNeXtSAdapter` | `encode`はencoderの結果を新しいlistにして返す。`fp_stage`はlistへ書き込まない。`decode_from`はlistをコピーして処理する。`run_staged`はSA3（slot 4）をFP1の実行前に読み、FP1の出力を別tensorとして持つ |
+| sampler | `VideoEpochSampler` | 各epochで`derive_seed(seed,"sampler",[epoch])`から新しいCPU generatorを作り`torch.randperm(動画数)`。global RNGは消費しない。状態は方式版・run seed・動画数・基準index順fingerprint・次epochだけで、resume時は全項目の一致を要求し（不一致は`sampler_state_mismatch`）、generator状態は復元しない |
+| C0の経路 | `S519Segmentor.forward_video` | 各windowで既存wrapperの`forward`を呼ぶ。`use_checkpoint=True`なら入力→logitsの全経路を`checkpoint(..., use_reentrant=False)`の1区間とする。`use_checkpoint`は呼出し側が明示する必須の引数 |
+| 構成時検査（I-9） | `adapter.check_construction` | dropout moduleの存在、BatchNorm、`Stage5GroupNorm`以外・group 8以外・affineなしのGroupNorm、単一FPでないdecoder段、5段でないencoder、float32でないparameterを列挙して`construction_invalid`で停止 |
+
+### 14.3 構文確認
+
+`python3 -m py_compile`を新規6ファイルに実行し、すべて成功した（生成した`__pycache__`は削除）。workspaceにはtorchがないため、torchを使う部分は実行していない。あわせて`derive_seed`（stdlibのみ）の値を参考として算出した（例：seed42・sampler・[1]→`5624893416583265160`）。これは検証の合格ではなく、V-INIT-3の独立した規範生成器との照合はV1で行う。
+
+### 14.4 残課題とS19-2以降への引継ぎ
+
+| 項目 | 扱い |
+| --- | --- |
+| run seedの値域（42/100/200）、Datasetの`cache_data=False`・augmentationなし・label policy等の検査 | 学習契約の一部として、S19-3（Config）とS19-4（CLI）で入口検査する。S19-1の部品は値の妥当性を前提にしない |
+| 基準index順のfingerprintに使う動画identity | S19-4のCLIで既存`roles.list_identities`から作り、hashだけを記録する |
+| windowごとのH5読直し（§5.1 N-4） | Datasetを変えず、そのまま使う。時間は実測値として扱う |
+| `PointNeXtSAdapter.prepare`／`run_staged` | C0の学習・推論経路では使わない。V-ADP-2（位置の取得・再開）と、S19-2の位置別区間Aで使う |
+| 実行による確認 | V-VID-2・V-VID-5・V-SMP-1・V-SMP-2・V-ADP-2（shape）・V-ADP-4（停止）はV1、V-ADP-1・V-ADP-4（768）はV2で、S19-4でharnessを作り全体V0の後に行う。S19-1ではpassを記録しない |
+
+### 14.5 依頼
+
+S19-1の差分の静的監査をお願いしたい。指摘があれば修正して本書へ追記する。S19-2（共通tokenizer・fusion・C1）には、監査と着手の確認を受けてから進む。
+
+
+## 15. 第4回管理回答：S19-1の第1回静的監査（2026-10-21 JST）
+
+報告書§14、新規`Stage5/stage5/s519/`の6ファイル、接続先の既存Dataset・collate・PointNeXt wrapper／encoder／decoderを確認した。**通常のC0経路に明確な不整合は見つからなかったが、入力・復元契約について次の3件を補正・明記する。** 数値一致・勾配・容量の実行による合格判定は行っていない。
+
+### 15.1 補足事項
+
+| ID | 対象 | 確認結果・対応依頼 |
+| --- | --- | --- |
+| S19-1-R1 | `video_data.py`：`VideoEpochSampler.__init__`／`from_state_dict` | `index_fingerprint`は長さ64だけを確認しているため、16進文字でない64文字も通過する。また保存値と要求値の比較がPythonの値比較だけなので、保存された`42.0`と要求値`42`を区別しない。**SHA-256の文字形式と、保存されたrun seed・動画数等の型を検査してから一致判定する。** 整数項目ではboolも拒否し、型・形式の異常と契約値の不一致をエラーコードに沿って区別する |
+| S19-1-R2 | `adapter.py`：`PointNeXtSAdapter.decode_from` | `first_stage=6`等ではループが実行されず、未処理の特徴を返す。現在の`run_staged`は2を渡すため通常経路で問題はないが、S19-2で再開経路が増える前に、**不正な再開段を明示的に拒否する。** 最終段処理済みを表す値を許す場合は、その意味・許可範囲・入力stateの前提を明記する。整数以外やboolを暗黙に受け入れない |
+| S19-1-R3 | sampler保存記録と§14.4の残課題 | §9.6で予定した「完了epoch・当該epoch順列のhash」は、現在のsamplerの`state_dict()`には含まれない。次epochの派生seedから順序を再生成する実装自体は妥当。**これらをsampler自身で保存するか、S19-4のcheckpoint／来歴側で保存するかを明示する。** 後者なら§14.4に残課題と担当を追記し、保存・resume検証へ対応付ける。前epochのgenerator状態を次epochへ持ち越さない契約は維持する |
+
+R1・R2の異常入力とR3の保存記録について、後続のV1で検査できるよう期待caseを検証計画へ接続する。今回の返信によりCPU/GPU検証の実行を前倒しするものではない。
+
+### 15.2 静的に確認できた事項
+
+- 全動画indexを訪問母集合とし、M=0も空のwindow listとして訪問枠へ保持する構成。
+- 各windowの単独collateと、点数・shapeによるpaddingなしの確認。
+- 確定した派生seed式、各epochの新しい専用CPU generator、`torch.randperm`によるsampler。
+- C0で既存wrapperのforwardを呼び、入力からlogitsまでを1区間のnon-reentrant checkpointとする構成。
+- adapterを`nn.Module`にせず、backboneを二重登録しない構成。
+- SA3をFP1の前に取得し、decoder処理では特徴listをコピーして扱う構成。
+- 小windowをsampling／custom opより前に停止し、内部0点と少近傍の理由を分離する構成。
+
+新規6ファイルに対する`py_compile`は管理側でも成功した。torchによるimport・forward・backward、CPU/GPU合成検証、privateデータ・checkpoint読取り、学習は実施していない。構文確認はV1／V2のpassではなく、実行時のparity・勾配・容量は後続で確認する。
+
+### 15.3 受入と次の報告
+
+上記3点の補正・明記を確認した後に、S19-1の受入とS19-2（共通tokenizer・fusion・C1）の着手を確定する。**現時点は対応確認待ちであり、S19-2着手はまだ承認しない。** 実装チャットは各IDの対応箇所、構文確認結果、後続検証への対応を本報告書に追記し、管理書の状態を同期すること。
+
+今回の管理側作業は静的監査・構文確認と報告書への回答追記であり、実装コードは変更していない。
+
+## 16. S19-1静的監査（§15）への対応（2026-10-21 JST）
+
+§15の3件を補正・明記した。変更したのは`Stage5/stage5/s519/`の`video_data.py`、`adapter.py`、`errors.py`だけで、C0の通常経路の処理は変えていない。
+
+### 16.1 対応箇所
+
+| ID | 対応 | 箇所 |
+| --- | --- | --- |
+| S19-1-R1 | 型・形式の検査を一致判定より前に行うようにした。整数項目（`run_seed`、`num_videos`、`next_epoch`、`epoch`）は`int`だけを受け付け、`bool`・`float`（例：`42.0`）・文字列を拒否する。`index_fingerprint`と`order_sha256`は小文字16進64文字（`hashlib.hexdigest()`の形式）を要求する。`version`は文字列であることを先に確認する。型・形式の異常は`sampler_invalid_state`、型が正しく値が違う場合は`sampler_state_mismatch`とし、保存された`42.0`が要求値`42`と一致扱いになることはない。要求側の値（コンストラクタ引数）にも同じ検査を適用する | `video_data.py`：`_require_strict_int`、`_require_sha256_hex`、`VideoEpochSampler.__init__`／`order`／`state_dict`／`from_state_dict` |
+| S19-1-R2 | `decode_from`の`first_stage`は1〜4の`int`だけを受け付ける（1＝encoderの出力から、4＝FP4だけが残る状態）。「全段処理済み」は再開点として認めず、最終特徴を持つ呼出し側は`head_logits`を直接呼ぶ。範囲外・`bool`・`float`は新しいエラーコード`resume_stage_invalid`で停止する。再開stateが6 slotのlistであることも検査する。`fp_stage`の段番号も同じ規則に揃えた（従来の`construction_invalid`から変更） | `adapter.py`：`fp_stage`、`decode_from`（docstringに再開stateの前提を記載）、`errors.py` |
+| S19-1-R3 | samplerの`state_dict()`は、次epochの順序を作り直すのに必要な項目（方式版、run seed、動画数、基準index順fingerprint、次epoch）だけを持つ。完了epochとその順列hashは`epoch_record(epoch)`が`{version, epoch, order_sha256}`として返し、**保存はS19-4のepoch checkpointと来歴が担当する**。resume時は`verify_epoch_record(record)`で最後の完了epochの順列を作り直してhashの一致を確認し、その後に次epochを派生seedから生成する。前epochのgenerator状態は保存も復元もしない | `video_data.py`：`epoch_record`、`verify_epoch_record`、クラスdocstring。§14.4の残課題に下記の行を追加 |
+
+§14.4への追記：
+
+| 項目 | 扱い |
+| --- | --- |
+| samplerの完了epoch記録（`epoch_record`）の保存と、resume時の`verify_epoch_record` | S19-4でepoch checkpoint（Policy §7.2.5のsampler状態）と来歴に保存し、resume手順のsampler復元段で照合する。V-SR-1・V-SR-3で検証する |
+
+### 16.2 後続のV1検証への接続
+
+S19-4のharnessで、次の期待caseを該当IDの展開に含める。今回は実行していない。
+
+| 対象 | 期待case | ID |
+| --- | --- | --- |
+| R1 | 保存状態の`run_seed`が`42.0`・`True`・`"42"`、`num_videos`が0・`True`・浮動小数、`next_epoch`が0・`True`、fingerprintが64文字の非16進・大文字・長さ違い、`version`が非文字列、項目の欠落・余分 → `sampler_invalid_state`。型が正しく値だけ違う（seed、動画数、fingerprint、version）→ `sampler_state_mismatch`。要求側の不正値も`sampler_invalid_state` | V-SR-3、V-STOP-1 |
+| R2 | `first_stage`が0・5・6・`True`・`1.0`・`"2"`、6 slotでない再開state → `resume_stage_invalid`。1〜4は通過し、`first_stage=1`の結果が既存`decoder.forward`の結果と一致すること（V2） | V-STOP-1、V-ADP-2 |
+| R3 | 保存した`epoch_record`による再開で次epochの順序が中断なしと一致、順列hashの改変・epoch違い・version違い → `sampler_state_mismatch`、形式異常 → `sampler_invalid_state` | V-SR-1、V-SR-3、V-SMP-1 |
+
+### 16.3 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全6ファイルに実行し、成功した（`__pycache__`は削除）。torchを使う部分は実行していない。
+
+### 16.4 依頼
+
+上記の確認と、S19-1の受入・S19-2（共通tokenizer・fusion・C1）の着手判断をお願いしたい。
+
+
+## 17. 第5回管理回答：S19-1再監査・受入（2026-10-21 JST）
+
+§16と修正された`video_data.py`・`adapter.py`・`errors.py`、管理書・FILESの対応を確認した。**S19-1をコード実装・静的監査の範囲で受け入れる。今回の変更のコミット完了を実装チャットが確認した後、S19-2（共通tokenizer・fusion・C1）の実装へ着手してよい。** V0全体監査やV1／V2の合格を意味しない。
+
+### 17.1 再監査結果
+
+| 指摘 | 確認結果 | 判断 |
+| --- | --- | --- |
+| S19-1-R1 | 要求側・保存側とも整数型を先に確認し、bool・float・文字列を拒否。fingerprint／順列hashは小文字16進64文字を要求。version型・フィールド集合を確認した後に値を比較し、形式異常と契約不一致を区別する | 対応受入 |
+| S19-1-R2 | `fp_stage`／`decode_from`の段を整数1〜4に限定し、bool・float・範囲外を`resume_stage_invalid`で拒否。再開stateの6 slot確認とdocstringが追加され、最終特徴からはheadを直接呼ぶ契約が明確 | 対応受入 |
+| S19-1-R3 | `epoch_record`と`verify_epoch_record`を追加し、完了epochと順列hashの保存・resume時の接続をS19-4の担当として明記。V-SR-1・V-SR-3・V-SMP-1への検証接続も記載 | 部品実装と担当分担を受入。checkpointへの統合はS19-4の残務 |
+
+管理側でも全6ファイルの`py_compile`が成功した。実モデルのimport・forward・backward、CPU/GPU合成検証、privateデータ・checkpoint読取り、学習は行っていない。現在の静的監査範囲でS19-2への移行を妨げる指摘は残っていない。
+
+### 17.2 S19-4での統合上の確認
+
+`verify_epoch_record`は、記録内のepochから再生成した順列とhashの自己整合を確認する関数である。checkpointの期待epochを引数として受け取らないため、**S19-4のresume側で、checkpointの完了epoch＝epoch_record.epoch、sampler.next_epoch＝完了epoch＋1、および履歴・manifestのepochが一致することを別途照合する。** 他epochの正しいrecordを丸ごと差し替えた場合も拒否するcaseをV-SR-3へ含める。§16.2の「epoch違いで停止」は、この統合照合を含めて確認するものとする。これは現在の部品設計を変更する要求ではなく、保存・復元を接続する際の責務の明確化である。
+
+### 17.3 コミットと次の着手範囲
+
+今回のコード6ファイル、FILES、管理書、本報告書をコミットし、実装チャットでrevisionと作業ツリーを確認してからS19-2を開始する。コミット完了前にS19-2の差分を混在させない。
+
+S19-2は、採用済みのmean＋max tokenizer、幅32のtoken、zero-initの残差fusion、自己window包含のC1四位置とその接続を対象とする。位置4はSA3取得→FP1融合、特徴listの所有、GT非依存の実在mask、M=1の通常演算、full-gradientとM-1の契約を維持する。構文確認と静的確認を行い、差分・仕様対応・残課題を報告して監査を受ける。
+
+今回の承認はS19-2の実装・構文確認・静的確認まで。S19-3以降の一括着手、CPU/GPU検証、private読取り、正式学習の実行許可は追加しない。internal_testは封印を継続する。
