@@ -8,8 +8,9 @@ from torch.utils.checkpoint import checkpoint
 from stage5.models.pointnext_s_segmentor import PointNeXtSSegmentor
 
 from .adapter import POSITION_CHANNELS, PointNeXtSAdapter, check_construction, check_window_input, exists_mask
-from .context import S519Context, c1_parameter_count
+from .context import S519Context
 from .errors import S519Error
+from .presets import ContextSpec, check_run_seed, initial_spec, theoretical_parameter_counts, validate_spec
 
 # ----------------------------------------------------------------------------
 # S5-19: the parent module of every preset (Policy 2.1, 3, 4, 5.4, 7.1 I-1/I-2/I-7).
@@ -30,7 +31,13 @@ from .errors import S519Error
 # self-inclusive mean context; then per window the residual fusion into the
 # target and the remaining decoder / head (region B, not checkpointed). The
 # whole video stays one graph: nothing is detached. M = 1 runs the same
-# arithmetic. C2 follows in S19-3.
+# arithmetic.
+#
+# C2 (S19-3): the same flow with the C2 block over the video's tokens instead of
+# the mean (self-inclusive standard MHA, post-norm, FFN; Policy 5.1).
+#
+# The model is built from a ContextSpec (stage5.s519.presets). The initial
+# runs use build_initial_model(preset, run_seed), which accepts no override.
 #
 # Loss, video sums and backward belong to the trainer (S19-4).
 # ----------------------------------------------------------------------------
@@ -48,51 +55,47 @@ BACKBONE_KWARGS: dict[str, Any] = {
     "pointnext_norm": "groupnorm",
     "pointnext_norm_groups": 8,
 }
-PRESETS: tuple[str, ...] = ("C0", "C1-1", "C1-2", "C1-3", "C1-4", "C2-1", "C2-2", "C2-3", "C2-4")
-IMPLEMENTED_PRESETS: tuple[str, ...] = ("C0", "C1-1", "C1-2", "C1-3", "C1-4")  # C2 from S19-3
 
 
-def parse_preset(preset: str) -> tuple[str, int | None]:
-    """(method, position): C0 -> ("none", None), C1-k -> ("mean", k), C2-k -> ("attention", k)."""
-    if preset == "C0":
-        return "none", None
-    if preset in PRESETS:
-        return ("mean" if preset.startswith("C1-") else "attention"), int(preset[-1])
-    raise S519Error("preset_not_implemented", f"unknown preset {preset!r}")
+def build_initial_model(preset: str, run_seed: int, *, overrides: Mapping[str, Any] | None = None
+                        ) -> "S519Segmentor":
+    """The initial-experiment entry: preset name and seed (42/100/200) only; any override stops (Policy 7.2.1)."""
+    spec = initial_spec(preset, overrides=overrides)
+    return S519Segmentor(spec, run_seed=check_run_seed(run_seed))
 
 
 class S519Segmentor(PointNeXtSSegmentor):
     """Shared PointNeXt-S backbone + `s519_context` (context presets only); one model per preset."""
 
-    def __init__(self, preset: str, *, run_seed: int) -> None:
-        method, position = parse_preset(preset)
-        if preset not in IMPLEMENTED_PRESETS:
-            raise S519Error("preset_not_implemented", f"preset {preset!r} is not implemented yet")
+    def __init__(self, spec: ContextSpec, *, run_seed: int) -> None:
+        spec = validate_spec(spec)  # exact types and consistency with its preset (initial or experimental)
         if isinstance(run_seed, bool) or not isinstance(run_seed, int):
             raise S519Error("rng_invalid_seed", f"run_seed must be an int, got {run_seed!r}")
         super().__init__(**BACKBONE_KWARGS)
-        self.preset = preset
-        self.method = method
-        self.position = position
+        self.spec = spec
+        self.preset = spec.preset
+        self.method = spec.method
+        self.position = spec.position
         self.run_seed = run_seed
-        expected_new = 0
-        if method != "none":
-            source_channels, target_channels = POSITION_CHANNELS[position]
+        allowed: tuple[str, ...] = ("pointnext.",)
+        if spec.method != "none":
+            if (spec.source_channels, spec.target_channels) != POSITION_CHANNELS[spec.position]:
+                raise S519Error("config_invalid", f"{spec.preset}: Ds/Dt differ from position {spec.position}")
             # Built with skip_init and initialised from dedicated generators: no global RNG draw.
-            self.s519_context = S519Context(
-                method=method, source_channels=source_channels, target_channels=target_channels, run_seed=run_seed
-            )
-            expected_new = c1_parameter_count(source_channels, target_channels)
+            self.s519_context = S519Context(spec, run_seed=run_seed)
+            allowed += ("s519_context.tokenizer.", "s519_context.fusion.")
+            if spec.method == "attention":
+                allowed += ("s519_context.block.",)
         check_construction(self)
-        allowed = ("pointnext.",) if method == "none" else ("pointnext.", "s519_context.tokenizer.", "s519_context.fusion.")
         unexpected = [name for name in self.state_dict() if not name.startswith(allowed)]
         if unexpected:
-            raise S519Error("construction_invalid", f"{preset}: unexpected state keys {unexpected[:5]}")
+            raise S519Error("construction_invalid", f"{spec.preset}: unexpected state keys {unexpected[:5]}")
         new_parameters = sum(p.numel() for name, p in self.named_parameters() if name.startswith("s519_context."))
+        expected_new = theoretical_parameter_counts(spec)["total"]
         if new_parameters != expected_new:
             raise S519Error(
                 "construction_invalid",
-                f"{preset}: {new_parameters} new parameters, Policy 5.5 gives {expected_new}",
+                f"{spec.preset}: {new_parameters} new parameters, Policy 5.5 gives {expected_new}",
             )
         # Plain attribute (not an nn.Module): references the backbone without registering it again.
         self.adapter = PointNeXtSAdapter(self)
@@ -119,7 +122,7 @@ class S519Segmentor(PointNeXtSSegmentor):
         `windows` are single-window batches with `points` [1, N, 3] and `features` [1, N, 2] already on the
         model's device. M = 0 returns an empty list (no context, no forward). use_checkpoint is the M-1 switch
         and is passed explicitly by the caller (True for training; False for inference and reference runs):
-        C0 checkpoints the whole window path, C1 region A only."""
+        C0 checkpoints the whole window path, C1/C2 region A only."""
         if not isinstance(use_checkpoint, bool):
             raise TypeError("use_checkpoint must be given explicitly as a bool")
         if self.method == "none":
@@ -162,7 +165,7 @@ class S519Segmentor(PointNeXtSSegmentor):
         if not states:
             return []  # M = 0: no token, no softmax / mean, nothing to fuse
         # Phase 2: context over all non-empty windows of this video only (self included).
-        context = context_modules.context(torch.stack(tokens, dim=0))
+        context = context_modules.mix(torch.stack(tokens, dim=0))
         # Phase 3: fuse into each window's target and resume the rest of the network.
         logits: list[torch.Tensor] = []
         for index, (pos, target, rest) in enumerate(states):

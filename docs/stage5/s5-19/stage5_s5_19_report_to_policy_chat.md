@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-10-22 JST |
-| 版 | 13（§19：S19-2静的監査・受入） |
+| 版 | 17（§23：S19-3再監査・受入とS19-4着手承認） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-2をコード実装・静的監査の範囲で受入（§19）。文書同期・コミット完了確認後のS19-3実装着手を承認。** CPU/GPU検証、private・checkpointの読取り、学習は未実施。S19-3以降は未着手 |
+| 状態 | **S19-0〜S19-3受入済み（S19-3はコード実装・静的監査の範囲、§23）。文書同期済み。今回のコミット完了確認後にS19-4の実装・構文確認・静的確認へ着手可。** S19-4は未着手。CPU/GPU検証、実artifact・private・checkpoint読取り、学習は未実施 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -319,8 +319,11 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 10 | 2026-10-21 | §15（S19-1第1回静的監査）への対応を§16に記録。R1：samplerの保存状態の型・形式を一致判定の前に検査。R2：`decode_from`／`fp_stage`の不正な再開段を`resume_stage_invalid`で拒否。R3：完了epochと順列hashの記録を`epoch_record`／`verify_epoch_record`で提供し、保存はS19-4のcheckpoint・来歴が担当。`py_compile`成功。CPU/GPU実行・private読取り・学習なし |
 | 11 | 2026-10-21 | §17に再監査結果を追記。R1〜R3を受入、6ファイル構文確認成功。S19-1受入、コミット完了確認後のS19-2実装着手を承認。実行検証は後続 |
 | 12 | 2026-10-21 | §17（S19-1受入）を確認し、コミット`bab0e55`・作業ツリーcleanを確認してS19-2に着手。共通tokenizer・mean context・fusion、位置1〜4の区間Aと再開、C1の動画forward、tokenizer/fusionの初期化を実装。§18に差分・仕様対応・残課題を記録し静的監査を依頼。CPU/GPU実行・private読取り・学習なし |
-
 | 13 | 2026-10-22 | §19にS19-2の静的監査結果を追記。C1四位置・tokenizer・fusion・初期化・M-1境界を確認し、実装範囲で受入。8ファイルの構文確認成功。非阻害の補足と後続検証を記録し、文書同期・コミット完了確認後のS19-3実装着手を承認。モデル実行なし |
+| 14 | 2026-10-22 | §19（S19-2受入）の管理書同期後、コミット`7c9e7c1`を確認してS19-3に着手。presets・C2 block・C2初期化・初期state hash・Config/active/学習契約・state契約を実装し、§20に差分・仕様対応・残課題を記録して静的監査を依頼。CPU/GPU実行・private読取り・学習なし |
+| 15 | 2026-10-22 | §21にS19-3静的監査を追記。固定契約の共有参照、有効context構造の照合、保存spec・seedの検査、optimizer設定の検査を修正依頼として記録。checkpoint tensor検査を補強推奨。全11ファイル構文確認成功。S19-3受入・S19-4着手は修正確認まで保留 |
+| 16 | 2026-10-22 | §21（S19-3監査）への対応を§22に記録。R1：固定契約の深いコピー。R2：構築済みcontextの実属性を有効構造に記録しspecと照合。R3：保存specへの共通validator、初回入口でのexperimental拒否とpreset・seed・上書き記録の再検査。R4：AdamWの全group optionを固定・照合。補強：学習済みcheckpointのtensor事前検査。§20.3のファイル数を11へ訂正、`presets.py`・`init.py`の末尾空行を修正。`py_compile`成功。CPU/GPU実行・private読取り・学習なし |
+| 17 | 2026-10-22 | §23に再監査結果を追記。R1〜R4とcheckpoint tensor検査の対応を受入。全11ファイル構文確認・diff check成功。S19-3を実装・静的監査の範囲で受入、管理書を同期しコミット完了確認後のS19-4実装着手を承認。要求記録のseed型検査は非阻害の補足として引継ぎ |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -940,3 +943,164 @@ S19-2の差分の静的監査をお願いしたい。S19-3（C2・Config・初�
 **本回答の管理書への同期と今回の変更のコミット完了を実装チャットが確認した後、S19-3（C2・Config・初期化・state契約）の実装・構文確認・静的確認へ着手してよい。** S19-4以降の一括着手やCPU/GPU検証、実artifact・privateデータの読取り、正式学習を追加承認するものではない。internal_testの封印は継続する。
 
 今回の管理側変更は本報告書のメタ情報・履歴更新と§19追記だけであり、実装コードは変更していない。
+
+## 20. S19-3の実装結果と静的監査の依頼（2026-10-22 JST）
+
+§19を管理書へ同期し、コミット`7c9e7c1`と作業ツリーがcleanであることを確認してから着手した。§19.2-3（`S519Context`のdocstring）は本差分で修正した。§19.2-1・2（adapter入口の厳密検査、tuple長の検査）はS19-4の負例fixture作成までの残務のまま。
+
+### 20.1 変更ファイル
+
+| ファイル | 区分 | 内容 |
+| --- | --- | --- |
+| `Stage5/stage5/s519/presets.py` | 新規 | 9 preset、`ContextSpec`、`initial_spec`（上書き拒否）、`experimental_spec`（将来用）、`check_run_seed`、`theoretical_parameter_counts`、arm順 |
+| `Stage5/stage5/s519/config.py` | 新規 | schema `s519-state-v1`、`requested_record`、`active_record`（active・active_sha256・parameter_counts）、`resolve_backbone`、`build_training_contract`、`FIXED_TRAINING_CONTRACT` |
+| `Stage5/stage5/s519/state.py` | 新規 | `load_initial_artifact`、`s519_record`、`spec_from_record`、`build_model_from_checkpoint`、`check_resume_request`、`check_resume_settings`、`check_optimizer` |
+| `Stage5/stage5/s519/context.py` | 変更 | `C2Block`・`FeedForward`を追加、tokenizer・fusion・meanを幅のparameter化、`S519Context`を`ContextSpec`から構築し`mix`でmean／blockを切替、docstring修正（§19.2-3） |
+| `Stage5/stage5/s519/init.py` | 変更 | `init_c2_block_`、`state_sha256`、`initial_state_hashes` |
+| `Stage5/stage5/s519/model.py` | 変更 | `S519Segmentor(spec, run_seed=)`へ変更、C2を構築可能に、初回入口`build_initial_model(preset, run_seed)`、新規parameter数を§5.5の式と照合 |
+| `Stage5/stage5/s519/errors.py` | 変更 | Config・初期artifact・checkpoint・resumeのエラーコードを追加 |
+| `docs/stage5/FILES.md` | 追記 | S19-3の記載 |
+
+S19-2で`model.py`にあった`PRESETS`・`IMPLEMENTED_PRESETS`・`parse_preset`と`context.c1_parameter_count`は`presets.py`へ移し、削除した。`preset_not_implemented`のエラーコードは未使用になったが、コードの再利用を避けるため一覧に残した。
+
+### 20.2 仕様との対応（静的確認）
+
+| 完了条件・仕様 | 実装 | 確認結果 |
+| --- | --- | --- |
+| 9 presetと有効構造（§7.2.1） | `presets._build` | C0は方式なし・checkpoint `full`。C1-kは`mean`、C2-kは`attention`、いずれも位置kのsource/target・Ds/Dt（§4.1）とcheckpoint `A`。C2は幅32・4 heads・head幅8・FFN 128・r/n/f全オン |
+| 初回入口の上書き拒否 | `initial_spec`、`build_initial_model` | `overrides`が空でなければ値が同じでも`config_override_refused`。run seedは42/100/200以外を`config_invalid_seed`、未知presetは`config_unknown_preset` |
+| 将来用の切替（§5.6） | `experimental_spec`、`C2Block` | 幅・head・FFN幅・r/n/fを受けるが、`experimental=True`が有効構造に入りhashが初回presetと必ず異なる。初回CLIからは呼ばない。整除違反は停止 |
+| C2 block（§5.1） | `C2Block.forward` | `U=N1(MHA(T,T,T)+rT)`、`f=1: C=N2(FFN(U)+rU)`、`f=0: C=U`。MHAはpacked QKV・bias付き・dropout0・`batch_first`、対角maskなしで自己tokenを含む。tokenは1動画分`[1,M,d]`だけ |
+| 無効moduleの扱い（§7.2.2） | `C2Block.__init__` | nオフならLNを作らず、fオフならFFNとnorm2を作らない（state key・optimizer登録なし）。初回は全部作る |
+| 保存key（§7.2.2） | `S519Segmentor.__init__` | C0は`pointnext.*`、C1は＋`s519_context.tokenizer/fusion`、C2は＋`s519_context.block.{attn,norm1,ffn.fc1,ffn.fc2,norm2}`。それ以外のkeyは停止 |
+| parameter数（§5.5） | `theoretical_parameter_counts`、`module_parameter_counts`、`active_record` | module別（tokenizer、block.attn／norm1／ffn／norm2、fusion）と合計を理論式と照合し、不一致は停止。初回C2は17,984／79,904／46,880／46,880（MHA 4,224、LN 2個128、FFN 8,352） |
+| C2の初期化（§3.6、§7.2.3） | `init_c2_block_` | `derive_seed(seed,"c2_block",[])`のgeneratorで、packed `in_proj_weight`（Xavier uniform、fan_in d・fan_out 3d）→`out_proj.weight`（U(±1/√d)）→`ffn.fc1` weight→bias（U(±1/√d)）→`ffn.fc2` weight→bias（U(±1/√128)）。`in_proj_bias`・`out_proj.bias`は0、LNは1/0（乱数を消費しない） |
+| 共通初期tensor（§3.6） | 派生seedの設計 | 同seedのC1-k/C2-kのtokenizer・fusion、位置3/4のtokenizer・fusion（Ds=Dt=256）、C2の4位置のblockは、同じroleとdimensionsの派生seed・同じ生成順から作られる。block用のgeneratorは別なので、C2でもtokenizer・fusionの値は変わらない |
+| 初期state hash（§7.2.3） | `state_sha256`、`initial_state_hashes` | 方式`s519-state-hash-v1`：keyの辞書順に、key・dtype・shape・CPU連続配置の値のbyte列を連結したSHA-256。`pointnext`、新規module別（module相対のkey）、model全体を、方式名とtorch版とともに返す |
+| 構造の記録とhash（§7.2.1） | `active_record`、`resolve_backbone` | `active`はspec（方式、位置、source/target、Ds/Dt、幅、head、FFN、r/n/f）、作成module一覧、block順序、初期化仕様版、checkpointの方式・区間・`use_reentrant=false`、backboneを含む。backboneは構築済みmoduleから読み、wrapper値、encoderの段別radius・nsample・blocks・strides等、各conv・norm・活性化・grouper・SAの属性を記録する。radius・nsampleだけが違う同shapeのmodelもhashが変わる。hashは既存`canonical_sha256`（key辞書順・空白なし・UTF-8・非有限値拒否） |
+| 学習契約（§7.2.5） | `build_training_contract` | 固定部分（teacher、label policy、特徴、正規化、window、loss・class weight・ignore・smoothing・正規化A、動画Batch・K・端数・分母0、clip・scheduler、AdamWとparameter group、float32・AMP、augmentation・dropout、full-gradient、20 epoch、sampler版、初期artifactのhash・初期化仕様版、`num_workers=0`、`cache_data=False`）に、run seed・派生規則版・split manifestとそのhash・train_core/validationのidentity hash・基準index順fingerprintを加え、hashを付ける |
+| 初期artifactの厳密load（§7.2.4） | `load_initial_artifact` | ファイル欠損は`init_artifact_missing`（random fallbackなし）。ファイルhashを`torch.load`の前に照合。`weights_only=True`で読み、`model`のkey集合が`"pointnext."`＋`model.pointnext`のkeyと完全一致（`s519_context.*`等の余分なkeyも停止）、shape・dtype一致、有限値を確認してから`model.pointnext`へ`strict=True`。metadataはkeyと混同せず別に記録。optimizer・epoch・RNGは使わない |
+| S5-19 checkpointの読込み（§7.2.4） | `s519_record`、`spec_from_record`、`build_model_from_checkpoint` | schemaと、保存されたrecordとhashの自己整合を確認。保存specから再構築し（初回presetなら`initial_spec`と一致すること）、再計算した構造hashが保存値と一致しなければ停止。model全体のkey集合を照合して`strict=True` |
+| resumeの拒否（§7.2.5） | `check_resume_request`、`check_resume_settings`、`check_optimizer` | 構造hashの不一致は`resume_structure_mismatch`、学習契約の不一致（固定値からの逸脱を含む）は`resume_contract_mismatch`で、別々に判定。変更を許すのは出力先と表示の冗長さだけで、`num_workers`等は`resume_change_refused`。optimizerはAdamW・1 group・設定値・modelのparameterと同一順・全parameterがtrainable |
+
+### 20.3 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全11ファイルに実行し、成功した（`__pycache__`は削除）。（2026-10-22訂正：提出時に「全12ファイル」と記載したが、実際のファイル数は11。§21.3の指摘による）torchを使う部分、実PointNeXtの構築、初期artifactの読込みは実行していない。
+
+### 20.4 残課題・S19-4への引継ぎ
+
+| 項目 | 扱い |
+| --- | --- |
+| global RNGの初期化時点 | 学習契約は「新規開始時にrun seedで初期化し、resumeでは最後に復元」を記録している。backbone構築（OpenPointsの既定初期化がglobal RNGを消費）との前後は、S19-4のtrainerで「model構築・初期artifact読込みの後にrun seedで初期化」と固定する案とし、S19-4の差分で確定する |
+| checkpointの書込み・epoch完了manifest・復元順（counter・sampler・RNG）・epoch照合（§17.2） | S19-4。S19-3は`s519`記録の必須keyと照合関数だけを定義した |
+| 初期artifactの実key集合 | 実ファイルは読んでいない。V3（V-KEY-2）で確認する。V1では合成artifactで確認する |
+| MHAの計算経路 | PyTorchの`MultiheadAttention`は、推論時（no_grad・eval）に高速経路を使う場合があり、学習時の経路とは浮動小数の丸めが異なりうる。推論と学習の数値比較（V-INF・V-GRAD）ではこの点を考慮し、許容差は既定のS4-1（logits 1e-5）を変えない |
+| adapter入口の厳密検査・tuple長（§19.2-1・2） | S19-4の負例fixture作成まで |
+| 実行による確認 | V-CFG-1・2、V-KEY-1・2、V-INIT-1a〜3、V-SR-3、V-PROV-1、V-STOP-1（V1）、V-INIT-4・V-GRAD（V2）等。S19-4でharnessを作り、全体V0の後に行う。S19-3ではpassを記録しない |
+
+### 20.5 依頼
+
+S19-3の差分の静的監査をお願いしたい。S19-4（学習・推論・評価・記録の統合、比較・採否ロジック、検証harness）には、監査と着手の確認を受けてから進む。
+
+## 21. 第7回管理回答：S19-3静的監査・修正依頼（2026-10-22 JST）
+
+報告書§20、S19-3の新規・変更コード、接続先の既存PointNeXt実装、Policy §7.2、管理書を照合した。**C2の演算順序・自己包含・初期化・parameter数は静的には方針と整合する。一方、保存・復元時の契約検査に不足があるため、S19-3の受入およびS19-4着手は、以下の修正確認まで保留する。**
+
+### 21.1 修正依頼
+
+| ID | 対象 | 確認結果・影響 | 対応依頼 |
+| --- | --- | --- | --- |
+| S19-3-R1 | `config.py`：`build_training_contract` | `dict(FIXED_TRAINING_CONTRACT)`は浅いコピーであり、返却した契約の`optimizer.lr`やloss内のclass weight等を変更すると固定契約の原本・別runの契約も変わる。固定値からの逸脱を検出するresume検査の基準まで変化し得る | 深いコピーまたは毎回独立した構造を生成する。返却値のnested dict／listを変更しても原本と別runへ伝播しないことを後続の負例に含める |
+| S19-3-R2 | `config.py`：`active_record` | contextの有効構造は主に引数`spec`から記録し、実moduleとの照合はmodule一覧・parameter数に限られる。実際のMHA head数・dropout・LN epsilon・残差設定等が変わっても、同parameter数なら構造hashが変わらない場合がある | 構築済みcontextの実属性を記録し、specおよび固定仕様と照合する。同shape・同parameter数の構造変更でも停止または構造hash不一致となるcaseをV-CFG系へ接続する |
+| S19-3-R3 | `state.py`：`spec_from_record`／`build_model_from_checkpoint` | 保存specをdataclassへ直接渡し、`experimental`が真ならpresetとの照合を省略する。厳密な型・整除・位置対応の共通再検査がなく、初回checkpointのrun seedも復元入口では42/100/200に限定されない。保存hashの自己整合だけでは、保存値の仕様上の妥当性は保証されない | 保存specにも共通validatorを適用する。初回と将来実験の入口を明確に分け、初回resumeでは固定preset・seedを再検査する。未知・欠損・型不正・不正なexperimental指定等を明示的なエラーとして扱う |
+| S19-3-R4 | `state.py`：`check_optimizer`、`config.py`：optimizer契約 | `lr`・weight decay・betas・eps・amsgrad・parameter対応は検査するが、`maximize`は対象外。更新方向が逆になる設定でも、現在の列挙項目が一致すれば通過する | 少なくとも`maximize=False`を固定契約と検査へ追加する。その他のoptimizer実行オプションについても、固定・記録・照合する範囲を明示する。保存状態読込み後に異なる設定を検出する負例をV-SR系へ含める |
+
+負例の実行は既定のV0→V1以降の順序に従う。今回の修正依頼は、CPU/GPU検証を前倒しする許可ではない。
+
+### 21.2 追加の補強推奨
+
+`state.py`の`build_model_from_checkpoint`はkey集合を照合した後に`strict=True`で読み込むが、初期artifact用にあるtensorのdtype・有限値の事前検査がない。**学習済みcheckpointにもtensor型・shape・dtype・有限値の事前検査を追加することを推奨する。** `strict=True`だけではdtypeの暗黙変換やNaN／Infの混入を拒否できない。これはR1〜R4とは分けた補強推奨として記録し、対応する場合は負例と停止理由を明記する。
+
+§19.2のadapter入口・tuple長の補足は、予定どおりS19-4の負例fixture作成までの残務とする。§20.4のglobal RNG初期化時点・epoch境界保存／復元順等も引き継ぎ、今回の監査で実装・検証済みへ変更しない。
+
+### 21.3 文書・構文確認
+
+管理側の`py_compile`は`Stage5/stage5/s519/`の**全11ファイルで成功**した。§20.3の「全12ファイル」は現状のファイル数と異なるため、実装側の記録を確認して訂正すること。
+
+監査時の`git diff --check`では、`init.py`と本報告書の末尾空行が指摘された。本回答追記時に本報告書の末尾を整えた。`init.py`の末尾空行は実装側で修正すること。また本報告書§7で版14が版13の前に入り表が分断されていたため、内容を保持して版順に整え、版15を追加した。
+
+torchのimport・モデル構築・forward／backward、CPU/GPU合成検証、実artifact・private・checkpoint読取り、学習は実施していない。数値parity・勾配・再開後の継続一致の合格判定は行っていない。
+
+### 21.4 次の対応
+
+実装チャットはR1〜R4の対応箇所、追加補強の扱い、構文確認結果、後続検証への対応を本報告書へ追記し、管理書を修正対応待ちの現行状態へ同期すること。対応の再監査後にS19-3受入とS19-4着手を判断する。internal_testの封印は継続する。
+
+今回の管理側編集は本報告書のメタ情報・履歴・§21のみであり、実装コードは変更していない。
+
+## 22. S19-3監査（§21）への対応（2026-10-22 JST）
+
+§21の修正依頼R1〜R4と、§21.2の補強推奨に対応した。変更は`Stage5/stage5/s519/`の`config.py`、`state.py`、`presets.py`、`context.py`、`model.py`、`errors.py`、`init.py`（末尾空行のみ）。C2の演算・初期化・parameter数は変えていない。
+
+### 22.1 対応箇所
+
+| ID | 対応 | 箇所 |
+| --- | --- | --- |
+| S19-3-R1 | 固定契約の原本を非公開の`_FIXED_TRAINING_CONTRACT`とし、外へは`fixed_training_contract()`が毎回`copy.deepcopy`した独立の構造だけを渡す。`build_training_contract`はその深いコピーにrun固有の値を加える。resume検査の基準（`check_resume_request`）も毎回新しいコピーと比較するため、返却された契約のnested dict・listを書き換えても、原本・別runの契約・検査基準は変わらない | `config.py`：`_FIXED_TRAINING_CONTRACT`、`fixed_training_contract`、`build_training_contract`。`state.py`：`check_resume_request` |
+| S19-3-R2 | 有効構造`active`に`context`を追加した。`s519_context`配下の全moduleを構築後のmoduleから読み、属性を記録する（MHA：embed_dim・num_heads・head_dim・dropout・batch_first・packed QKV・kdim/vdim・各bias・bias_kv・add_zero_attn。LN：shape・eps・affine。Linear・Conv1d：shape・bias・kernel等。C2Block：r/n/f。FFN・fusion：GELUの形式。tokenizer・mean：幅）。これをspecと固定設計（Policy §5.1〜5.4）から作った期待一覧と照合し、moduleの過不足や属性の違いがあれば`construction_invalid`で停止する。記録はhashの対象なので、同shape・同parameter数でもhead数・dropout・eps・残差・GELU形式が変われば構造hashも変わる。GELUの形式を記録できるよう、`FeedForward`と`Fusion`に`gelu_approximate="none"`を属性として持たせ、forwardでそれを使う（演算は従来と同じ厳密GELU） | `config.py`：`_module_entry`（MHA・S5-19 module対応）、`resolve_context`、`_expected_context`、`check_context_structure`、`active_record`。`context.py`：`GELU_APPROXIMATE` |
+| S19-3-R3 | `presets.validate_spec`を新設し、新規構築（`S519Segmentor`）と保存specの両方に適用する。各fieldの型を厳密に検査し（intとboolを区別）、初回specは`initial_spec(preset)`との完全一致、将来用specは同じ設定から`_build`で作り直したものとの一致を要求する（整除・位置対応・幅を含む）。保存specは`spec_from_mapping`でfield集合の完全一致を確認してから構築する。`build_model_from_checkpoint`は`allow_experimental=False`（初回の入口）が既定で、experimental specは`checkpoint_experimental_refused`。初回では、保存run seedが42/100/200であること、`requested`がpreset・seedと一致し上書き記録が空であることを再検査する。不正はすべて`checkpoint_spec_invalid`として理由を付けて停止する | `presets.py`：`validate_spec`、`spec_from_mapping`。`state.py`：`spec_from_record`、`build_model_from_checkpoint`。`model.py`：構築時に`validate_spec` |
+| S19-3-R4 | 学習契約のoptimizerに`maximize=False`、`foreach=None`、`capturable=False`、`differentiable=False`、`fused=None`を追加し、AdamWのgroup option全体を固定した（torchの既定値を明記）。`check_optimizer`は型が厳密にAdamW・1 group・modelのparameterと同一順・全parameterがtrainableであることに加え、上記10項目すべてを契約と比較する。groupに未知のoptionがある、または既定のoptionが欠けている場合も停止する（torchの版でoptionが増えた場合に黙って受け入れないため）。`decoupled_weight_decay`は存在する版ではTrueであることを確認する。新規構築時に加え、resumeで`optimizer.load_state_dict`の後にも呼ぶ（読み込まれたgroup optionが構築時の値を置き換えるため、別設定で保存されたcheckpointを検出できる）ことをdocstringに明記 | `config.py`：optimizer契約。`state.py`：`OPTIMIZER_GROUP_OPTIONS`、`OPTIMIZER_GROUP_OPTIONAL_FIXED`、`check_optimizer` |
+| 補強推奨（§21.2） | 対応した。`build_model_from_checkpoint`はkey集合の照合の後、`strict=True`の前に、保存された全tensorについて型（tensorであること）、shape・dtypeの一致、浮動小数の有限値を検査する。不一致は`checkpoint_tensor_mismatch`、NaN・Infは`checkpoint_non_finite`で停止する（`strict=True`だけではdtypeの暗黙変換や非有限値を拒否できないため） | `state.py`：`_check_saved_tensors` |
+
+追加したエラーコード：`checkpoint_spec_invalid`、`checkpoint_experimental_refused`、`checkpoint_tensor_mismatch`、`checkpoint_non_finite`。
+
+### 22.2 後続検証への接続（V1で実行。今回は未実行）
+
+| 対象 | 期待case | ID |
+| --- | --- | --- |
+| R1 | `build_training_contract`の返却値で`optimizer.lr`・`loss.class_weight[0]`・`window`を書き換えても、`fixed_training_contract()`・別runの契約・`check_resume_request`の基準が変わらないこと | V-CFG-1、V-SR-3 |
+| R2 | 同shape・同parameter数のまま、MHAのhead数（4→2、8）、dropout、LNのeps、C2Blockの残差フラグ、GELUの形式を変えたcontextが`construction_invalid`で停止すること。正常構築では`active.context`が期待一覧と一致し、9 presetの構造hashが互いに異なること | V-CFG-1、V-CFG-2 |
+| R3 | 保存specのfield欠落・未知field・boolのint・intのbool、Ds/Dtや位置の不整合、head整除違反、初回specのpreset外の値、experimental=Trueの初回入口、run seed 7・`42.0`、`requested`のpreset・seed不一致や上書き記録あり → `checkpoint_spec_invalid`／`checkpoint_experimental_refused` | V-SR-3、V-STOP-1 |
+| R4 | optimizerを`maximize=True`・`foreach=True`・`fused=True`・`capturable=True`・異なるlr等で作ったもの、別設定で保存したstateを`load_state_dict`したもの、parameter順の入替え、未知optionの追加、Adam（非AdamW） → `resume_contract_mismatch` | V-SR-3 |
+| 補強 | 保存tensorのdtypeをfloat64に変えたもの、shape違い、NaN・Infを含むもの、tensorでない値 → `checkpoint_tensor_mismatch`／`checkpoint_non_finite`。正常な保存checkpointは通過 | V-SR-3、V-STOP-1 |
+
+### 22.3 構文・文書の確認
+
+- `python3 -m py_compile`を`Stage5/stage5/s519/`の全11ファイルに実行し、成功した（`__pycache__`は削除）。§20.3の「全12ファイル」は誤りで、11へ訂正した。
+- `init.py`の末尾空行を削除した。新規ファイルを含む全11ファイルで、行末空白・末尾空行がないことを確認した（`git diff --check`は追跡済みファイルで問題なし。未追跡の新規ファイルは個別に確認）。新規の`presets.py`にも末尾空行があったため、同時に修正した。
+
+### 22.4 残課題（変更なし）
+
+§19.2-1・2（adapter入口・tuple長）はS19-4の負例fixture作成まで。§20.4（global RNGの初期化時点、checkpointの書込み・epoch完了manifest・復元順・epoch照合、初期artifactの実key、MHAの計算経路）はS19-4以降の担当のまま。今回の対応で実装・検証済みとはしない。
+
+### 22.5 依頼
+
+上記の再監査をお願いしたい。S19-3の受入とS19-4の着手は、その判断を受けてから進める。
+
+## 23. 第8回管理回答：S19-3再監査・受入とS19-4着手承認（2026-10-22 JST）
+
+§22と対応するコード・管理書を再監査した。**R1〜R4および追加補強への対応を確認し、S19-3をコード実装・静的監査の範囲で受け入れる。** 移行を妨げる問題は見つからなかった。CPU/GPU実行や数値・勾配・復元後の継続一致の検証合格を意味しない。
+
+### 23.1 再監査結果
+
+| 項目 | 確認結果・判断 |
+| --- | --- |
+| R1：固定契約の共有参照 | `fixed_training_contract()`が毎回深いコピーを返し、契約生成・resume検査とも独立した構造を使う。返却値から原本・別runへの変更伝播を防ぐ実装として受入 |
+| R2：実context構造 | 構築済みmoduleのMHA・LN・Linear／Conv・残差・FFN・GELU等の属性を取得し、期待構造と照合。`active.context`として構造hashにも含む。対応受入 |
+| R3：保存spec・seed | 新規構築と保存specに共通validatorを適用。初回読込み入口ではexperimentalを拒否し、保存run seedを42/100/200に限定、要求preset・seed・空の上書き記録を照合。対応受入。要求記録のseed型には下記の非阻害補足あり |
+| R4：optimizer | `maximize`等を固定契約へ追加し、未知／欠落optionも停止。新規構築後と状態読込み後に検査する責務を明記。対応受入。trainerからの実呼出しはS19-4で接続する |
+| checkpoint tensor検査 | strict load前にtensor型・shape・dtype・有限値を検査する経路を確認。追加補強を受入 |
+| 文書・形式 | §20.3の対象数を11へ訂正。全11ファイルの構文確認と`git diff --check`は管理側でも成功。末尾空行の指摘は解消 |
+
+### 23.2 非阻害の補足と引継ぎ
+
+`state.spec_from_record`の`requested.run_seed`は値比較のため、`42.0`も整数42と一致する。実際に使用する`training_contract.run_seed`は厳密検査済みなので受入を妨げないが、**要求記録にもboolを除く整数型の検査を揃えることを推奨する。** S19-4の入口・保存記録の統合時に対応し、`requested.run_seed=42.0`等の負例をV-SR-3へ含める。
+
+S19-4では既存の残課題を引き継ぐ。adapterのposition／tuple長検査、global RNG初期化の時点、logits／loss有限値検査、optimizer復元後の設定検査、epoch完了manifest・counter・履歴・sampler・RNGの復元順とepoch照合を接続する。§22.2の負例は検証harnessへ含め、実行前の段階でpassとは記録しない。初期artifactの実key集合・MHAの実行経路と数値parityも未確認のままである。
+
+### 23.3 次の着手範囲
+
+**今回のS19-3コード・文書変更のコミット成功と作業ツリーがcleanであることを実装チャットが確認した後、S19-4へ着手してよい。** 承認範囲は、採用済み計画に沿う学習・推論・評価・記録の統合、比較・採否ロジックと合成fixture、検証harnessの実装、構文確認・静的確認までとする。
+
+S19-4完了時は、仕様対応、残課題、43検証IDおよび比較・採否の追加検証への接続を報告して監査を受ける。CPU/GPU検証、実artifact・private・checkpoint読取り、正式学習は別のgate・承認に従い、今回の承認で開始しない。internal_testの封印は継続する。
+
+本回答に合わせて管理書の状態・承認範囲・残課題を同期した。管理側で実装コードは変更していない。

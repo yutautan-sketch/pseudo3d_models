@@ -34,6 +34,30 @@ ERROR_CODES: frozenset[str] = frozenset(
         "construction_invalid",
         "preset_not_implemented",
         "video_forward_required",
+        # presets / Config (Policy 7.2.1)
+        "config_invalid",
+        "config_invalid_seed",
+        "config_unknown_preset",
+        "config_override_refused",
+        # initial artifact (Policy 3.6, 7.2.4)
+        "init_artifact_missing",
+        "init_artifact_hash_mismatch",
+        "init_artifact_format_invalid",
+        "init_artifact_keys_mismatch",
+        "init_artifact_tensor_mismatch",
+        "init_artifact_non_finite",
+        # S5-19 checkpoint / resume (Policy 7.2.4, 7.2.5)
+        "checkpoint_format_invalid",
+        "checkpoint_schema_mismatch",
+        "checkpoint_structure_mismatch",
+        "checkpoint_keys_mismatch",
+        "checkpoint_spec_invalid",
+        "checkpoint_experimental_refused",
+        "checkpoint_tensor_mismatch",
+        "checkpoint_non_finite",
+        "resume_structure_mismatch",
+        "resume_contract_mismatch",
+        "resume_change_refused",
     }
 )
 
