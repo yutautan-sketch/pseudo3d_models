@@ -3,11 +3,11 @@
 | 項目 | 内容 |
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
-| 最終更新日 | 2026-10-21 JST |
-| 版 | 11（§17：S19-1再監査・受入） |
+| 最終更新日 | 2026-10-22 JST |
+| 版 | 13（§19：S19-2静的監査・受入） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **§17でS19-1の再監査・受入を完了。今回の変更をユーザーがコミットし、実装チャットがその完了を確認後にS19-2へ着手可。** CPU/GPU検証、private・checkpointの読取り、学習は未実施 |
+| 状態 | **S19-2をコード実装・静的監査の範囲で受入（§19）。文書同期・コミット完了確認後のS19-3実装着手を承認。** CPU/GPU検証、private・checkpointの読取り、学習は未実施。S19-3以降は未着手 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -318,6 +318,9 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 9 | 2026-10-21 | §15へS19-1の静的監査回答を追記。samplerの形式検査、decoder再開段の検査、sampler保存記録の担当を補足事項として記録。新規6ファイルの構文確認成功。モデル実行なし |
 | 10 | 2026-10-21 | §15（S19-1第1回静的監査）への対応を§16に記録。R1：samplerの保存状態の型・形式を一致判定の前に検査。R2：`decode_from`／`fp_stage`の不正な再開段を`resume_stage_invalid`で拒否。R3：完了epochと順列hashの記録を`epoch_record`／`verify_epoch_record`で提供し、保存はS19-4のcheckpoint・来歴が担当。`py_compile`成功。CPU/GPU実行・private読取り・学習なし |
 | 11 | 2026-10-21 | §17に再監査結果を追記。R1〜R3を受入、6ファイル構文確認成功。S19-1受入、コミット完了確認後のS19-2実装着手を承認。実行検証は後続 |
+| 12 | 2026-10-21 | §17（S19-1受入）を確認し、コミット`bab0e55`・作業ツリーcleanを確認してS19-2に着手。共通tokenizer・mean context・fusion、位置1〜4の区間Aと再開、C1の動画forward、tokenizer/fusionの初期化を実装。§18に差分・仕様対応・残課題を記録し静的監査を依頼。CPU/GPU実行・private読取り・学習なし |
+
+| 13 | 2026-10-22 | §19にS19-2の静的監査結果を追記。C1四位置・tokenizer・fusion・初期化・M-1境界を確認し、実装範囲で受入。8ファイルの構文確認成功。非阻害の補足と後続検証を記録し、文書同期・コミット完了確認後のS19-3実装着手を承認。モデル実行なし |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -844,3 +847,96 @@ S19-4のharnessで、次の期待caseを該当IDの展開に含める。今回�
 S19-2は、採用済みのmean＋max tokenizer、幅32のtoken、zero-initの残差fusion、自己window包含のC1四位置とその接続を対象とする。位置4はSA3取得→FP1融合、特徴listの所有、GT非依存の実在mask、M=1の通常演算、full-gradientとM-1の契約を維持する。構文確認と静的確認を行い、差分・仕様対応・残課題を報告して監査を受ける。
 
 今回の承認はS19-2の実装・構文確認・静的確認まで。S19-3以降の一括着手、CPU/GPU検証、private読取り、正式学習の実行許可は追加しない。internal_testは封印を継続する。
+
+## 18. S19-2の実装結果と静的監査の依頼（2026-10-21 JST）
+
+§17を確認し、S19-1のコミット`bab0e55`と作業ツリーがcleanであることを確かめてから着手した。§17.2（resume時にcheckpointの完了epoch・`epoch_record.epoch`・`next_epoch`・履歴・manifestのepochを照合し、他epochのrecordの差替えをV-SR-3で拒否する）はS19-4の残務として管理書へ記録した。
+
+### 18.1 変更ファイル
+
+| ファイル | 区分 | 内容 |
+| --- | --- | --- |
+| `Stage5/stage5/s519/init.py` | 新規 | tokenizer・fusionの明示初期化（Policy §3.6・§5.4・§7.2.3） |
+| `Stage5/stage5/s519/context.py` | 新規 | `Tokenizer`、`MeanContext`、`Fusion`、`S519Context`、`c1_parameter_count` |
+| `Stage5/stage5/s519/adapter.py` | 変更 | 位置1〜4の`region_a`／`split_region_a`／`resume`と`POSITION_CHANNELS`を追加。S19-1の部分は変更なし |
+| `Stage5/stage5/s519/model.py` | 変更 | `run_seed`を必須引数に追加、C1-1〜4の構築と動画forward、context presetでの`forward`の拒否、新規parameter数の照合 |
+| `Stage5/stage5/s519/errors.py` | 変更 | `video_forward_required`を追加 |
+| `docs/stage5/FILES.md` | 追記 | S19-2の記載 |
+
+### 18.2 仕様との対応（静的確認）
+
+| 完了条件・仕様 | 実装 | 確認結果 |
+| --- | --- | --- |
+| tokenizer（Policy §5.4） | `Tokenizer.forward` | 実在点のchannel-wise meanとmaxを結合し、`Linear(2Ds→32, bias)`→`LayerNorm(32, eps=1e-5)`で1 token/window。mean分母は実在点数、maxは非実在点を−∞で除外（初回はpaddingなしで全点実在） |
+| GT非依存の実在mask（I-3） | `adapter.exists_mask`→`Tokenizer` | maskはsource stageのtensor shapeだけから作る。labels・`valid_mask`・`point_indices`を参照する経路はない |
+| 自己包含のmean context（§4） | `MeanContext` | 同一動画の全非空windowのtokenを均等平均し、全windowに同じcontextを返す。自己windowを除外しない。parameterなしでstate keyを作らない |
+| M=1（§6） | `MeanContext`、`_forward_video_context` | M=1でも同じ演算（c=t）とfusionを行い、バイパスしない |
+| M=0（§6.1） | `_forward_video_context` | tokenがなければcontextを計算せず空を返す |
+| 動画分離（§6.1） | `_forward_video_context` | contextは1回の呼出し（1動画）のtokenだけから作る。動画をまたぐ状態を持たない |
+| fusion（§5.4、I-8） | `Fusion.forward` | `[F; c]`→`Conv1d(Dt+32→32, k=1)`→GELU→`Conv1d(32→Dt, k=1)`の結果をFへout-of-placeで加算 |
+| zero-init（§5.4） | `init.init_fusion_` | `conv2`のweight・biasを0。初期状態でfusionはidentity（`F+0`）。最初のbackwardで上流のcontext勾配が0になる性質はV-GRAD-1で確認する |
+| 初期化（§3.6、§7.2.3） | `init.py`、`context.py` | moduleは`skip_init`で作り、global RNGを消費しない。tokenizerは`derive_seed(seed,"tokenizer",[Ds])`のgeneratorで`proj.weight`→`proj.bias`の順にU(±1/√2Ds)、LNはγ=1・β=0。fusionは`derive_seed(seed,"fusion",[Dt])`で`conv1.weight`（`[32,Dt+32,1]`）→`conv1.bias`の順にU(±1/√(Dt+32))、`conv2`は0。C1-k/C2-kと位置3・4の共通初期tensorは、同じ派生seed・同じ生成順から得られる |
+| source／target（§4.1） | `adapter.region_a`、`split_region_a`、`POSITION_CHANNELS` | 位置1：decoder最終→最終（32/32）、2：SA4→SA4（512/512）、3：FP1→FP1（256/256）、4：SA3→FP1（256/256）。幅を検査し、不一致は`window_shape_invalid` |
+| 位置4（§4.1） | `region_a`の位置3・4分岐 | SA3（slot 4）をFP1の実行前に取り、FP1の出力は別tensorとして持つ。SA3そのものへは融合せず、融合先はFP1後 |
+| 特徴listの保持・再利用（I-1） | `region_a`、`resume` | `region_a`は呼出しごとにencoderから新しいlistを作り、tensorのtupleだけを返す（checkpointの再計算でも新しいlist）。`resume`は返されたtensorから新しいlistを組み、`decode_from`がさらにコピーして処理する。listを呼出し間で保持・再利用する経路はない |
+| 再開点 | `resume` | 位置1：head、位置2：FP1〜FP4＋head（`first_stage=1`）、位置3・4：FP2〜FP4＋head（`first_stage=2`、FP1後の融合結果をSA3 slotに置く。decoderの書換え後の配置と同じ） |
+| M-1（I-7） | `_forward_video_context` | `use_checkpoint=True`なら、各windowの区間A（入力→source／target）を`checkpoint(..., use_reentrant=False)`の1区間とする。区間B（fusion以降）はcheckpointしない |
+| full-gradient | `_forward_video_context` | 動画の全windowのtoken・target・再開stateをgraph付きで保持し、detach・`no_grad`を使わない |
+| 既存state key・新規key（I-2、§7.2.2） | `S519Segmentor.__init__` | C0は`pointnext.*`だけ。C1は`pointnext.*`と`s519_context.tokenizer.*`・`s519_context.fusion.*`だけで、blockはない。それ以外のkeyは停止 |
+| parameter数（§5.5） | `c1_parameter_count`との照合 | 位置1〜4で5,280／67,200／34,176／34,176と一致しなければ`construction_invalid` |
+| 誤用の防止 | `S519Segmentor.forward` | context presetで既存のwindow単位`forward`を呼ぶとcontextが黙って抜けるため、`video_forward_required`で停止する。C0の`forward`は従来どおり |
+
+### 18.3 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全8ファイルに実行し、成功した（`__pycache__`は削除）。torchを使う部分は実行していない。
+
+### 18.4 残課題・S19-3以降への引継ぎ
+
+| 項目 | 扱い |
+| --- | --- |
+| backbone構築時のglobal RNG消費 | OpenPointsのmodule構築は既定初期化でglobal RNGを消費する。消費量は全presetで同一で、値は初期artifactの厳密読込みで上書きされる。新規moduleは消費しない。global RNGをrun seedで初期化する時点（model構築の前か後か）と保存する状態の関係は、S19-3／S19-4の学習契約で固定する |
+| presetの入口検査・Config・hash・初期state hash | S19-3。現在の`S519Segmentor`は`preset`と`run_seed`だけを受け、run seedの値域（42/100/200）や上書き拒否は検査しない |
+| C2 block（`c2_block`の初期化を含む） | S19-3。`S519Context`は`method="mean"`以外を`preset_not_implemented`で停止する |
+| 非有限値の検査 | 入力はadapterで検査済み。logits・lossはS19-4のtrainerで検査する |
+| 実行による確認 | V-INIT-1a〜3（V1）、V-INIT-4・V-ADP-2・V-ADP-3・V-ADP-5・V-GRAD-1〜4・V-VID-1・3・4（V2）等。S19-4でharnessを作り、全体V0の後に行う。S19-2ではpassを記録しない |
+| 検証用の負例（V-ADP-3・V-ADP-5） | V-ADP-3（list所有）・V-ADP-5（位置4のsource取り違え）の負例は、本番コードに分岐を入れず、テスト側で`region_a`を差し替えて作る |
+
+### 18.5 依頼
+
+S19-2の差分の静的監査をお願いしたい。S19-3（C2・Config・初期化・state契約）には、監査と着手の確認を受けてから進む。
+
+
+## 19. 第6回管理回答：S19-2静的監査・受入（2026-10-22 JST）
+
+§18、`Stage5/stage5/s519/`の実装、接続先の既存PointNeXt wrapper・encoder・decoder、およびPolicy・管理書・FILESを照合した。**S19-2をコード実装・静的監査の範囲で受け入れる。今回の範囲で移行を妨げる不整合は見つからなかった。** 以下はソースからの判断であり、数値一致・勾配・実行容量の検証合格ではない。
+
+### 19.1 監査結果
+
+| 対象 | 確認結果・判断 |
+| --- | --- |
+| tokenizer／実在mask | sourceのshape由来のbool maskを使い、実在点のmean・max→Linear(2Ds→32)→LayerNorm(eps=1e-5)。GT・valid_maskへの依存はない。実在点0の停止もある。Policyと整合 |
+| C1／動画単位forward | 全windowのtokenを集めてから、自己windowを含む均等meanを計算する。M=1でもfusionを通り、M=0は空を返す。contextは呼出し内の局所状態で、動画間へ持ち越さない |
+| fusion | kernel=1のConv1d→GELU→Conv1dとout-of-place残差加算。最後のConvのweight・biasを0にする。有限な中間値を前提とする初期identityの設計は整合。実logitsのC0一致はV-INIT-4で確認する |
+| 初期化 | tokenizer／fusionを別roleの専用CPU generatorで生成し、weight→biasの生成順、分布、LNの1/0、conv2の0がPolicyに一致。`skip_init`後に各parameterを明示初期化する構成。global RNGの非消費と対応module間の実tensor一致は後続の実行確認事項 |
+| 4位置の取得・再開 | 位置1はdecoder最終→head、位置2はSA4→FP1〜FP4→head、位置3はFP1→FP2〜FP4→head。位置4は**FP1実行前のSA3をsourceに保持し、FP1出力へ融合**する。channel幅32/512/256/256、再開stateのslot配置は既存decoderと整合 |
+| 特徴list・座標 | 区間Aは毎回新しいlistからtensor tupleを返し、再開時もlistを再構築する。既存stemが入力座標を保持することと、その前提を`_encode_checked`で検査することを確認。位置3・4で空にするSA4 slotはFP2以降では参照しない |
+| M-1／勾配経路 | 各windowの区間Aだけをnon-reentrant checkpoint化し、tokenizer・context・fusion・残りのdecoderは区間外にある。forward中のdetach・no_gradはなく、全windowのgraphを保持する設計。checkpointあり／なしの数値・勾配一致は未検証 |
+| state／parameter数 | C0の`pointnext.*`を維持し、C1の追加stateをtokenizer・fusionへ限定。mean moduleにparameter／bufferはない。理論式を独立再計算し、追加数5,280／67,200／34,176／34,176と一致。実moduleの構築時照合はコード上にあり、実行確認は後続 |
+| 入口・未実装範囲 | context presetのwindow単位`forward`は明示停止する。C2は未実装として停止し、Config・固定seed値域・初期artifact厳密load等は§18.4の後続担当として明示されている。今回の完了範囲と整合 |
+
+### 19.2 非阻害の補足と後続への引継ぎ
+
+1. **adapter境界の異常入力検査を補強することを推奨する。** 新しい`region_a`／`split_region_a`／`resume`のposition判定は値比較なので、直接呼ぶと`True`や`1.0`を位置1として扱う。また`region_a`は不正positionを判定する前にencoderを実行する。現在の本番呼出し元はpresetから整数1〜4を生成するため、通常経路の受入を妨げない。S19-4の負例作成までに、共通入口で厳密な整数1〜4を演算前に検査する対応を検討する。
+2. `split_region_a`はsource／targetの次元数・channel幅を検査するが、tuple長そのものは検査していない。位置1〜4の期待長はそれぞれ1／9／7／8であり、不足はIndexError等、位置1の余分な要素は無視になる。現行`region_a`の返却はこの長さに一致するため非阻害。負例fixtureの誤構成と意図した失敗を区別するため、tuple長・再開state長の明示検査を後続で検討する。
+3. `S519Context`のdocstringにある「the mean has no module」は、実際には`MeanContext`を登録しているので「parameter／state keyを持たない」の意味へ修正することを推奨する。state契約の実装上の問題ではない。
+4. §18.4の責務分担を維持する。S19-3でC2・Config・初期artifact厳密load・初期state hashを接続し、S19-3／4でglobal RNG初期化の時点を固定する。S19-4でlogits／lossの有限値検査と検証harnessを接続する。zero-init直後の上流勾配0と、更新後のwindow間勾配伝播は分けて検証する。
+
+以上は現行の正常なC1経路の欠陥を示す指摘ではなく、後続統合・検証での確認事項である。管理書には担当と未完了状態を同期し、今回の静的受入を実行検証のpassへ読み替えない。
+
+### 19.3 検証範囲と次の着手
+
+管理側でも`Stage5/stage5/s519/`の全8ファイルに対する`py_compile`が成功した。torchのimport・forward・backward、CPU/GPU合成検証、privateデータ・checkpoint読取り、学習は行っていない。V-INIT・V-ADP・V-GRAD・V-VID等の実行結果は未確認のまま後続へ引き継ぐ。
+
+**本回答の管理書への同期と今回の変更のコミット完了を実装チャットが確認した後、S19-3（C2・Config・初期化・state契約）の実装・構文確認・静的確認へ着手してよい。** S19-4以降の一括着手やCPU/GPU検証、実artifact・privateデータの読取り、正式学習を追加承認するものではない。internal_testの封印は継続する。
+
+今回の管理側変更は本報告書のメタ情報・履歴更新と§19追記だけであり、実装コードは変更していない。

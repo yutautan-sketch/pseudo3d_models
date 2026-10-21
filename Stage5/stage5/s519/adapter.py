@@ -154,6 +154,85 @@ class PointNeXtSAdapter:
         final = self.decode_from(p, resumed, first_stage=2)
         return {"sa3": sa3, "sa4": sa4, "fp1": fp1, "final": final, "logits": self.head_logits(final)}
 
+    # --- context positions 1..4 (Policy 4.1 / 5.2; M-1 region A = input -> source and target) ---------------
+    #
+    # region_a(position, pos, x) returns a tuple of TENSORS only (so it can be one non-reentrant checkpoint
+    # region): the source feature, the target feature (position 4: separate; otherwise the same tensor once),
+    # and the resume state the remaining decoder needs. Every call builds its own lists from the encoder, so a
+    # recomputation never reads a list that the decoder rewrote (I-1, I-7). The stem keeps the input
+    # positions (p[1] is p[0]); resume() therefore takes `pos` from outside instead of a region output.
+    #
+    #   1  decoder final -> decoder final : region A = encoder + FP1..FP4      ; resume = head
+    #   2  SA4 -> SA4                     : region A = encoder                 ; resume = FP1..FP4 + head
+    #   3  FP1 -> FP1                     : region A = encoder + FP1           ; resume = FP2..FP4 + head
+    #   4  SA3 -> FP1                     : region A = encoder + FP1, SA3 read ; resume = FP2..FP4 + head
+    #      before FP1 runs (the SA3 slot is never overwritten here: fp_stage writes nothing)
+
+    def _encode_checked(self, pos: torch.Tensor, x: torch.Tensor) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+        p, f = self.encode(pos, x)
+        if p[SLOT_STEM] is not p[0]:
+            raise S519Error("construction_invalid", "the stem is expected to keep the input positions")
+        return p, f
+
+    def region_a(self, position: int, pos: torch.Tensor, x: torch.Tensor) -> tuple[torch.Tensor, ...]:
+        p, f = self._encode_checked(pos, x)
+        if position == 1:
+            return (self.decode_from(p, f, first_stage=1),)
+        if position == 2:
+            return (f[SLOT_SA4], p[SLOT_SA1], p[SLOT_SA2], p[SLOT_SA3], p[SLOT_SA4],
+                    f[SLOT_STEM], f[SLOT_SA1], f[SLOT_SA2], f[SLOT_SA3])
+        if position in (3, 4):
+            sa3 = f[SLOT_SA3]                      # taken before FP1
+            fp1 = self.fp_stage(1, p, f)           # FP1 output as a separate tensor
+            rest = (p[SLOT_SA1], p[SLOT_SA2], p[SLOT_SA3], f[SLOT_STEM], f[SLOT_SA1], f[SLOT_SA2])
+            return ((fp1,) if position == 3 else (sa3, fp1)) + rest
+        raise S519Error("construction_invalid", f"position must be 1..4, got {position!r}")
+
+    def split_region_a(
+        self, position: int, outputs: tuple[torch.Tensor, ...]
+    ) -> tuple[torch.Tensor, torch.Tensor, tuple[torch.Tensor, ...]]:
+        """(source, target, resume state) with the channel widths of Policy 4.1 checked."""
+        if position == 1:
+            source = target = outputs[0]
+            rest: tuple[torch.Tensor, ...] = ()
+        elif position == 2:
+            source = target = outputs[0]
+            rest = outputs[1:]
+        elif position == 3:
+            source = target = outputs[0]
+            rest = outputs[1:]
+        elif position == 4:
+            source, target = outputs[0], outputs[1]
+            rest = outputs[2:]
+        else:
+            raise S519Error("construction_invalid", f"position must be 1..4, got {position!r}")
+        source_channels, target_channels = POSITION_CHANNELS[position]
+        if source.ndim != 3 or source.shape[1] != source_channels or target.ndim != 3 \
+                or target.shape[1] != target_channels:
+            raise S519Error("window_shape_invalid", f"position {position}: unexpected source/target widths")
+        return source, target, rest
+
+    def resume(self, position: int, fused: torch.Tensor, pos: torch.Tensor,
+               rest: tuple[torch.Tensor, ...]) -> torch.Tensor:
+        """Remaining decoder stages and the head after fusion; returns [1, N, num_classes]."""
+        if position == 1:
+            return self.head_logits(fused)
+        if position == 2:
+            p_sa1, p_sa2, p_sa3, p_sa4, f_stem, f_sa1, f_sa2, f_sa3 = rest
+            p = [pos, pos, p_sa1, p_sa2, p_sa3, p_sa4]
+            f = [None, f_stem, f_sa1, f_sa2, f_sa3, fused]  # f[0] (raw input) is never read by the decoder
+            return self.head_logits(self.decode_from(p, f, first_stage=1))
+        if position in (3, 4):
+            p_sa1, p_sa2, p_sa3, f_stem, f_sa1, f_sa2 = rest
+            p = [pos, pos, p_sa1, p_sa2, p_sa3, None]       # slot 5 (SA4) is not read after FP1
+            f = [None, f_stem, f_sa1, f_sa2, fused, None]   # fused FP1 output in the SA3 slot, as the decoder has it
+            return self.head_logits(self.decode_from(p, f, first_stage=2))
+        raise S519Error("construction_invalid", f"position must be 1..4, got {position!r}")
+
+
+# Source / target channel widths per position (Policy 4.1): Ds, Dt.
+POSITION_CHANNELS: dict[int, tuple[int, int]] = {1: (32, 32), 2: (512, 512), 3: (256, 256), 4: (256, 256)}
+
 
 def check_construction(segmentor: nn.Module) -> None:
     """I-9: stop on a construction that differs from the fixed experiment; nothing is corrected silently."""

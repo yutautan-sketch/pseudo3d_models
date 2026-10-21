@@ -33,6 +33,7 @@ ERROR_CODES: frozenset[str] = frozenset(
         "non_finite_input",
         "construction_invalid",
         "preset_not_implemented",
+        "video_forward_required",
     }
 )
 
