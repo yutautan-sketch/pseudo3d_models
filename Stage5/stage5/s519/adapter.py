@@ -175,6 +175,7 @@ class PointNeXtSAdapter:
         return p, f
 
     def region_a(self, position: int, pos: torch.Tensor, x: torch.Tensor) -> tuple[torch.Tensor, ...]:
+        check_position(position)  # before the encoder runs
         p, f = self._encode_checked(pos, x)
         if position == 1:
             return (self.decode_from(p, f, first_stage=1),)
@@ -186,12 +187,19 @@ class PointNeXtSAdapter:
             fp1 = self.fp_stage(1, p, f)           # FP1 output as a separate tensor
             rest = (p[SLOT_SA1], p[SLOT_SA2], p[SLOT_SA3], f[SLOT_STEM], f[SLOT_SA1], f[SLOT_SA2])
             return ((fp1,) if position == 3 else (sa3, fp1)) + rest
-        raise S519Error("construction_invalid", f"position must be 1..4, got {position!r}")
+        raise S519Error("position_invalid", f"position must be 1..4, got {position!r}")
 
     def split_region_a(
         self, position: int, outputs: tuple[torch.Tensor, ...]
     ) -> tuple[torch.Tensor, torch.Tensor, tuple[torch.Tensor, ...]]:
-        """(source, target, resume state) with the channel widths of Policy 4.1 checked."""
+        """(source, target, resume state) with the tuple length and the channel widths of Policy 4.1 checked."""
+        check_position(position)
+        if not isinstance(outputs, tuple) or len(outputs) != REGION_A_LENGTH[position] \
+                or not all(torch.is_tensor(item) for item in outputs):
+            raise S519Error(
+                "region_state_invalid",
+                f"position {position}: region A must return {REGION_A_LENGTH[position]} tensors",
+            )
         if position == 1:
             source = target = outputs[0]
             rest: tuple[torch.Tensor, ...] = ()
@@ -205,7 +213,7 @@ class PointNeXtSAdapter:
             source, target = outputs[0], outputs[1]
             rest = outputs[2:]
         else:
-            raise S519Error("construction_invalid", f"position must be 1..4, got {position!r}")
+            raise S519Error("position_invalid", f"position must be 1..4, got {position!r}")
         source_channels, target_channels = POSITION_CHANNELS[position]
         if source.ndim != 3 or source.shape[1] != source_channels or target.ndim != 3 \
                 or target.shape[1] != target_channels:
@@ -215,6 +223,13 @@ class PointNeXtSAdapter:
     def resume(self, position: int, fused: torch.Tensor, pos: torch.Tensor,
                rest: tuple[torch.Tensor, ...]) -> torch.Tensor:
         """Remaining decoder stages and the head after fusion; returns [1, N, num_classes]."""
+        check_position(position)
+        if not isinstance(rest, tuple) or len(rest) != RESUME_STATE_LENGTH[position] \
+                or not all(torch.is_tensor(item) for item in rest):
+            raise S519Error(
+                "region_state_invalid",
+                f"position {position}: the resume state must hold {RESUME_STATE_LENGTH[position]} tensors",
+            )
         if position == 1:
             return self.head_logits(fused)
         if position == 2:
@@ -227,11 +242,21 @@ class PointNeXtSAdapter:
             p = [pos, pos, p_sa1, p_sa2, p_sa3, None]       # slot 5 (SA4) is not read after FP1
             f = [None, f_stem, f_sa1, f_sa2, fused, None]   # fused FP1 output in the SA3 slot, as the decoder has it
             return self.head_logits(self.decode_from(p, f, first_stage=2))
-        raise S519Error("construction_invalid", f"position must be 1..4, got {position!r}")
+        raise S519Error("position_invalid", f"position must be 1..4, got {position!r}")
 
 
 # Source / target channel widths per position (Policy 4.1): Ds, Dt.
 POSITION_CHANNELS: dict[int, tuple[int, int]] = {1: (32, 32), 2: (512, 512), 3: (256, 256), 4: (256, 256)}
+# Tuple lengths of region A's output and of the resume state per position.
+REGION_A_LENGTH: dict[int, int] = {1: 1, 2: 9, 3: 7, 4: 8}
+RESUME_STATE_LENGTH: dict[int, int] = {1: 0, 2: 8, 3: 6, 4: 6}
+
+
+def check_position(position: object) -> int:
+    """A context position is an int 1..4 (True / 1.0 / "1" are refused), checked before any computation."""
+    if isinstance(position, bool) or not isinstance(position, int) or position not in POSITION_CHANNELS:
+        raise S519Error("position_invalid", f"position must be an int in 1..4, got {position!r}")
+    return position
 
 
 def check_construction(segmentor: nn.Module) -> None:

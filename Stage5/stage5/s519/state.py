@@ -125,8 +125,11 @@ def spec_from_record(record: Mapping[str, Any], *, allow_experimental: bool = Fa
         except S519Error as error:
             raise S519Error("checkpoint_spec_invalid", f"saved run seed rejected: {error}") from error
         requested = record["requested"]
+        requested_seed = requested.get("run_seed") if isinstance(requested, Mapping) else None
+        # Exact int for the requested seed too: a saved 42.0 or True never equals the run seed 42.
         if not isinstance(requested, Mapping) or requested.get("preset") != spec.preset \
-                or requested.get("run_seed") != run_seed or requested.get("overrides") != {}:
+                or isinstance(requested_seed, bool) or not isinstance(requested_seed, int) \
+                or requested_seed != run_seed or requested.get("overrides") != {}:
             raise S519Error("checkpoint_spec_invalid", "the requested record does not match an initial preset run")
     return spec, run_seed
 

@@ -30,6 +30,8 @@ ERROR_CODES: frozenset[str] = frozenset(
         "window_too_few_fp_neighbors",
         "window_shape_invalid",
         "resume_stage_invalid",
+        "position_invalid",
+        "region_state_invalid",
         "non_finite_input",
         "construction_invalid",
         "preset_not_implemented",
@@ -58,6 +60,12 @@ ERROR_CODES: frozenset[str] = frozenset(
         "resume_structure_mismatch",
         "resume_contract_mismatch",
         "resume_change_refused",
+        # loss / training epoch (Policy 3.4)
+        "non_finite_logits",
+        "non_finite_loss",
+        "non_finite_gradient",
+        "group_state_invalid",
+        "epoch_zero_supervision",
     }
 )
 
