@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-10-23 JST |
-| 版 | 23（§29：S19-4b再監査・受入と4c着手承認） |
+| 版 | 24（§30：S19-4cの実装結果） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-0〜S19-3・S19-4a・4b受入済み（4bはコード実装・静的監査の範囲、§29）。今回の修正コミット完了確認後、4cの実装・構文確認・静的確認へ着手可。4cは未着手。** CPU/GPU検証、実artifact・private・checkpoint読取り、学習は未実施 |
+| 状態 | **S19-0〜S19-3・S19-4a・S19-4b受入済み（§12・§17・§19・§23・§25・§29）。S19-4c（保存・manifest・予測保持・resume・台帳・来歴/資源・学習CLI/launcher・推論CLI）を実装し、構文確認と静的確認まで完了。§30で静的監査と判断1件を依頼。** CPU/GPU検証、実artifact・private・checkpointの読取り、学習は未実施 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -330,6 +330,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 21 | 2026-10-23 | §27にS19-4b監査結果を追記。動画別Recall@FPR、window不一致の動画別内訳、点単位指標のM層別を修正依頼として記録。推論CLIの4c移管と4aのloss補強を確認。15ファイル構文確認・diff check成功。4b受入・4c着手は修正確認まで保留 |
 | 22 | 2026-10-23 | §27（S19-4b監査）への対応を§28に記録。R1：動画別Recall@FPRとmacro。R2：動画別のwindow不一致内訳。R3：M=1／M≥2層別の点単位指標。非阻害補足：Datasetのwindow設定の型検査。4c着手は再監査後とする。CPU/GPU実行・private読取り・学習なし |
 | 23 | 2026-10-23 | §29に4b再監査結果を追記。R1〜R3とwindow設定型検査の対応を受入。15ファイル構文確認・diff check成功。管理書を同期し、修正コミット完了確認後の4c実装着手を承認。overall・空の層の出力形式を後続へ引継ぎ |
+| 24 | 2026-10-23 | §29（S19-4b受入・4c着手承認）とコミット`1643a45`・作業ツリーcleanを確認してS19-4cに着手。保存・manifest・予測保持と整理・補助best・resume・台帳・来歴/資源・学習CLI/launcher・推論CLI・評価記録を実装し、§30に差分・仕様対応・判断依頼・残課題を記録。CPU/GPU実行・private読取り・学習なし |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -1348,3 +1349,75 @@ S19-4bの差分の静的監査をお願いしたい。4aの差分のコミット
 本回答に合わせて管理書を同期した。**今回の修正コミット成功と作業ツリーがcleanであることを実装チャットが確認した後、S19-4cへ着手してよい。** 範囲は、§24.1・§26.4で予定したepoch checkpoint・epoch完了manifest・予測保持／整理・補助best・resume復元順／epoch照合・run台帳・来歴／資源計測・学習CLI／launcher、および4bから移した推論CLIと評価記録の書出しの実装・構文確認・静的確認とする。
 
 既存の残課題と正式学習入口のM-1・optimizer検査・RNG契約を接続し、完了時に仕様対応と差分を報告して監査を受ける。S19-4全体の受入、CPU/GPU検証、実artifact・private読取り、正式学習の承認は追加しない。internal_testは封印を継続する。今回の管理側変更は文書のみであり、実装コードは変更していない。
+
+## 30. S19-4cの実装結果（2026-10-23 JST）
+
+§29を確認し、コミット`1643a45`と作業ツリーがcleanであることを確かめてから着手した。§29.2の出力契約（全体指標は`overall.*`、空・教師なしの層は`videos`と`undefined_reason`だけ）に従って記録処理を書いた。
+
+### 30.1 変更ファイル
+
+| ファイル | 区分 | 内容 |
+| --- | --- | --- |
+| `Stage5/stage5/s519/runtime.py` | 新規 | RNG状態の取得・復元（`weights_only=True`で読める形）、資源snapshotとepoch境界の閾値判定、コード・runtimeの来歴 |
+| `Stage5/stage5/s519/records.py` | 新規 | 評価ディレクトリの書出し（`write_evaluation_directory`）、`video_name_of`、`RunIdentity`、`SplitInput` |
+| `Stage5/stage5/s519/run_state.py` | 新規 | run directory、checkpointの内容と保存、epoch完了manifest、`verify_run`、予測整理（`prune_provisional_best`）、補助best、epoch照合、`resume_run` |
+| `Stage5/train_stage5_s5_19.py` | 新規 | 学習CLI（1論理run） |
+| `Stage5/train_stage5_s5_19.sh` | 新規 | launcher（入力固定、既定dry_run、`CONFIRM=1`、`env -i`） |
+| `Stage5/infer_stage5_s5_19.py` | 新規 | 推論CLI（4bから移動） |
+| `Stage5/stage5/s519/evaluation.py` | 変更（4b受入済み） | 各動画にwindow単位の混同行列行（`window_rows`）を追加。集約・指標は不変 |
+| `Stage5/stage5/s519/video_data.py` | 変更 | `make_s519_dataset`（固定の入力契約でDatasetを作る） |
+| `Stage5/stage5/s519/errors.py` | 変更 | 記録・resume・資源のエラーコード |
+| `docs/stage5/FILES.md` | 追記 | S19-4cの記載 |
+
+既存の`train_stage5.py`・`evaluate_stage5.py`・`infer_stage5.py`・launcherは変更していない。
+
+### 30.2 仕様との対応（静的確認）
+
+| 仕様 | 実装 | 確認結果 |
+| --- | --- | --- |
+| 学習CLIの入力（§7.2.1、§25.2） | `train_stage5_s5_19.parse_args`、`main` | 受け付けるのはpreset、seed（42/100/200）、new/resume、停止epoch（1〜20）、入力list・manifest pin・初期artifactのpath、出力root、表示の冗長さだけ。上書き用のflagはない。`train_epoch(use_checkpoint=True)`を固定し、M-1を変えられない |
+| 入力の契約（Step 0封印） | `_inputs` | H5を開く前に、split manifestのpin解決、新規学習の可否、train/val/sanityの各pathの封印照合、train_core・validationのrole（完全なidentity hash）、Step 0 sanity listのhashとtrain_core内3動画を確認する。基準index順のfingerprintは`roles.list_identities`の順序付きhash |
+| 新規開始（§3.6、§7.2.4、§20.4） | `main`（new） | presetを構築→初期artifactの厳密load→`seed_global_rng`→deviceへ→AdamW構築→`check_optimizer`。run directoryが空でなければ停止 |
+| resume（§7.2.5、§17.2） | `run_state.resume_run` | 全完了epochを`verify_run`で照合→最新manifestのhashと一致するcheckpointを`weights_only=True`で読む→構造hash・学習契約を別々に照合→変更可能設定（出力先・表示）以外の変更を拒否→epoch照合（checkpointのepoch＝完了epoch＝`epoch_record.epoch`＝manifestのepoch＝履歴の最後、履歴長＝完了epoch、`next_epoch`＝完了＋1を記録とsamplerの両方で）→model全体strict load→optimizer構築と`load_state_dict`の後に`check_optimizer`→counter・履歴・best→samplerの復元と`verify_epoch_record`→最後にRNG。他epochの正しいrecordへの差替えはepoch照合で停止する |
+| checkpointの内容（§7.2.5） | `checkpoint_payload`、`s519_epoch_record` | 既存key（`model`・`optimizer`・`config`・`epoch`・`train_metrics`・`val_metrics`・`best_score`）に、`schema`と`s519`（要求・有効構造・hash・parameter数・学習契約・初期state hash・初期artifact記録・コード/runtime、`epoch_complete`、完了epoch・次epoch・attempt、累計counter、sampler状態、epoch_record、履歴、best、RNG）を加える。`config.s519`も入れ、旧経路guardの識別子を全部持つ。中身はtensor・数値・文字列・list・dict・Noneだけで、`weights_only=True`で読める |
+| epoch完了manifest（R2-2、§11.2） | `write_epoch_manifest`、`verify_run` | 書出し順はcheckpoint→metrics→（評価ディレクトリ：成果物→coverage→評価来歴）→全fileの再hashと照合→manifestを最後に公開→pointer更新。manifestはrun識別（論理run ID、preset、seed、構造・学習契約hash、`split_manifest_sha256`）、前epochのmanifestのhash、file一覧（`permanent`／`prunable`）、checkpointのhash、評価の扱い、validation APを持つ。評価来歴はepoch完了manifestを参照しない。manifest・checkpoint・評価記録は上書きしない（既存なら停止） |
+| 予測の保持と整理（§7.4.3、§12.2-2） | `main`、`prune_provisional_best`、`verify_run` | 毎epochの予測はメモリ上で評価し、固定epoch5/10/20か新しい暫定bestのときだけ評価ディレクトリを書く。固定epochのfileは`permanent`、固定epoch以外の暫定bestは`prunable`。新bestのmanifest公開とpointer移動の後に、旧暫定bestが固定epochでなければ、その評価ディレクトリだけを削除する。削除前に、全fileがmanifestのhashと一致し、ディレクトリにmanifest外のfileがないことを確認し、削除するfileとhash・理由・後継epochとそのmanifest hashを`retention.jsonl`へ書いて同期してから消す。監査・resumeでは、`prunable`のfileが存在してhash一致するか、`retention.jsonl`に同じhashで記録されていれば正常、どちらでもなければ`run_record_broken`。過去のmanifestは書き換えない。checkpoint・metrics・固定epochの予測は削除しない |
+| 補助best（§6.3、R2-1） | `update_best`、`select_aux_best` | 学習中は有限なpooled APが過去最大を真に上回ったときだけ更新する（同値は早いepochを維持）。epoch20の後、全20epochの有限APを要求して最大・同値は最早で選び、実行中のbestと一致しなければ停止する。`aux_best.json`に、epoch・AP・manifest hash、ラベル（`…_eNN_best`）、固定epochとの別名か否か、読むべき評価ラベル（固定epochならその固定ラベル）を記録する。欠測・非有限時はloss等へfallbackせず`undetermined` |
+| 評価ディレクトリ（Q1、§11.1） | `records.write_evaluation_directory` | `summary.json`・`h5_metrics.csv`・`window_metrics.csv`・`predictions/<split>/<video>.npz`（`point_indices`＝`arange(N)`、`prob_femur`、`pred_label`、`vote_count`）をevaluate_stage5と同じ構成で書く。収録集合は固定epochで`validation+train_sanity`、それ以外の暫定bestで`validation`。ラベルは固定epochが`<preset>_s<seed>_eNN`、暫定bestが`…_eNN_best`。生成時coverage（動画identityはprivate）と、S5-19の評価来歴（論理run・attempt・preset・seed・構造/学習契約hash、`split_manifest_sha256`、role、window、成果物・予測NPZ・coverageのhash、git）を書く |
+| sanity3（Q1、§12.1） | `main` | 固定epochだけsanity3を推論して別表に保持し、validationの採否集計に混ぜない。暫定bestのためには推論しない |
+| 台帳（E6-5） | `RunDirectory.event`、`run.json` | `run.json`にrunの識別と変更可能設定、`ledger.jsonl`へattemptの開始（mode、次epoch、停止epoch、resume元、構造・契約hash、git）、epochの完了（manifest hash、AP、新best、学習・validation・保存の時間区分、資源snapshot、資源による停止理由）、attemptの終了（completed／stopped_at_epoch_boundary／held_for_resources／technical_failure）を追記する。attempt IDは開始回数から`a001`…。論理run IDは予定CSVと同じ`s519_<preset>_seed<seed>` |
+| 失敗とattempt（§7.5.3） | `main`、`RunDirectory.set_aside_incomplete` | 例外（OOM・非有限・記録の異常を含む）はprivateな停止記録とledgerに残して再送出し、続行しない。manifestのないepoch directoryは次のattemptが`…incomplete_before_<attempt>`へ移して保持し、そのepochを最初からやり直す。epoch途中からの再開はない |
+| 資源（§7.4.3） | `runtime.resource_snapshot`、`check_resources` | epochごとにprocess RSS、system available／total RAM、GPUのpeak reserved・allocated（epoch開始時にreset）とdeviceのfree／total、diskのfree／totalを記録する。epoch境界で、RAM available／total＜0.20、またはdisk free＜1.25×（そのepochの保存量×残りepoch数）なら、そのepochの完了後に`held_for_resources`で止める（完了epochからresume可能）。設定は自動変更しない |
+| 推論CLI（§26.1の移動分） | `infer_stage5_s5_19.py` | runの全完了epochを照合したうえで、指定epochのcheckpointとhashをmanifestから取り、保存presetで再構築・全体strict load・保存windowで推論し、新しい評価ディレクトリへ書く。入力は封印・roleを先に照合する。通常の経路（学習中に保持した予測）では使わず、別途承認された再推論だけに使う |
+| 旧経路との分離 | — | 既存CLIは変更していない。S5-19のcheckpointは旧loaderのguard（4a）で拒否される |
+
+### 30.3 §11.2からの変更点（2件）
+
+1. **書出し順**：§11.2では「評価成果物→checkpoint」としたが、実装はcheckpoint→評価成果物の順にした。予測はメモリ上にあり、評価来歴がcheckpointのhashを持つためである。hashの参照は一方向のまま（成果物はcheckpointを参照せず、評価来歴が両方を参照し、epoch完了manifestが全fileを参照する）で、循環は生じない。
+2. **暫定bestのラベル**：固定epoch以外の暫定bestは、評価ディレクトリの作成時から`…_eNN_best`のラベルにした（§11.1の表どおり、後から名前を変えないため）。固定epochと一致するbestは別ディレクトリを作らず、`aux_best.json`で固定ラベルを参照する。
+
+### 30.4 判断依頼
+
+**Q4c-1：teacher v7の入力preflightの扱い**
+
+- 背景：S5-18では`train_stage5.sh`の中のinline Pythonが、学習前にteacher v7の内容（`contour_teacher_schema`、label source、件数等）を固定の期待値ファイルと照合していた。S5-19の学習CLIはsplit manifest・封印・role（identity hash）を照合するが、この内容照合は持たない。既存の照合処理はS5-18のlauncher環境と一体で、そのまま呼び出すと`RUN_PROFILE=s5_18`等の環境が必要になる。
+- 推奨案：照合処理を共通の関数として切り出すのではなく、S5-19用の`input_check`（読取り専用）として、同じ期待値ファイルと同じ照合規則をS5-19 launcherから実行する小さなscriptを4eで追加し、正式初期9epochの前提条件にする。既存`train_stage5.sh`は変更しない。
+- 代替：S5-18の`run_stage5_s5_18_arm.sh MODE=input_check`の結果（同じtrain_core・validation・teacher）を前提として流用する（新しいscriptは作らないが、S5-19の入力で再確認したことにはならない）。
+
+### 30.5 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全18ファイル、`train_stage5_s5_19.py`、`infer_stage5_s5_19.py`、`stage5/models/model_factory.py`に実行し、成功した。`bash -n train_stage5_s5_19.sh`も成功。`git diff --check`と、未追跡の新規fileの行末空白・末尾空行も問題なし。torchを使う処理、launcherの実行は行っていない。生成した`__pycache__`は削除した（その際、`Stage5/`直下に以前からあった未追跡のbytecode cacheも削除した。Gitの管理外で、実行時に再生成される）。
+
+### 30.6 後続への接続と残課題
+
+| 項目 | 内容 | 担当 |
+| --- | --- | --- |
+| 検証 | 新規開始・resume・中断後の継続（CPU stubで数epochの完全一致）、resumeの拒否（構造・契約・optimizer設定・epoch境界外・epoch差替え・`num_workers`、変更可能設定だけの許可）、manifestの連鎖・改変検出、予測整理の記録と監査（正常な整理／記録なしの欠損／hash違い）、checkpointの`weights_only=True`読込み、来歴の記録、資源閾値による停止、推論CLIのwindow照合 | V-SR-1・3、V-PROV-1、V-STOP-1、V-INF-3（V1）、V-SR-2（V2）。4e |
+| 幾何の事後診断 | `diagnose-s519`（§11.1の入力契約、固定epochラベルの別名拒否）と共有schema | 4d |
+| 比較・採否 | `aux_best.json`・各epochの`metrics.json`・評価来歴を入力とする比較CLI（A-CMP、§12.2-1の2c・2d） | 4d |
+| teacher v7の入力preflight | Q4c-1の回答による | 4e（推奨案の場合） |
+| 実データでの保存量・時間 | epochごとのsnapshotとledgerに記録される。初期9epochで確認 | S19-9 |
+
+### 30.7 依頼
+
+S19-4cの差分の静的監査と、Q4c-1の判断をお願いしたい。監査結果を受けて4dへ進む。

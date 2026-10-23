@@ -73,6 +73,7 @@ class VideoPrediction:
     window_max: np.ndarray      # float32 [N] max window p_femur
     window_pos: np.ndarray      # bool [N] some window argmax = femur
     window_neg: np.ndarray      # bool [N] some window argmax = background
+    window_rows: list[dict[str, int]] = field(default_factory=list)  # per window: id, range, points, confusion
 
     @property
     def stratum(self) -> str:
@@ -110,7 +111,8 @@ class _VideoAccumulator:
         self.pos[indices] |= window_label == 1
         self.neg[indices] |= window_label == 0
 
-    def finish(self, h5_index: int, num_windows: int) -> VideoPrediction:
+    def finish(self, h5_index: int, num_windows: int,
+               window_rows: list[dict[str, int]] | None = None) -> VideoPrediction:
         if np.any(self.votes == 0):
             raise S519Error("aggregation_invalid", f"{int(np.sum(self.votes == 0))} points received no prediction")
         probability = (self.sum / self.votes[:, None].astype(np.float64)).astype(np.float32)
@@ -126,6 +128,7 @@ class _VideoAccumulator:
             window_max=self.maximum.copy(),
             window_pos=self.pos.copy(),
             window_neg=self.neg.copy(),
+            window_rows=list(window_rows or []),
         )
 
 
@@ -151,16 +154,25 @@ def predict_video(model: nn.Module, video: VideoInput, n_points: int, device: to
     logits = model.forward_video(batches, use_checkpoint=False)
     loss = video_loss(logits, batches, class_weight=class_weight)
     accumulator = _VideoAccumulator(n_points, logits[0].shape[-1])
+    window_rows: list[dict[str, int]] = []
     for window_logits, window in zip(logits, video.windows):
         probabilities = torch.softmax(window_logits[0].float(), dim=-1).cpu().numpy().astype(np.float32)
         batch = window.batch
-        accumulator.add(
-            probabilities,
-            batch["point_indices"][0].cpu().numpy(),
-            batch["labels"][0].cpu().numpy().astype(np.int64),
-            batch["valid_mask"][0].cpu().numpy().astype(bool),
-        )
-    return accumulator.finish(video.h5_index, video.num_windows), loss.s_value, loss.z_v
+        labels = batch["labels"][0].cpu().numpy().astype(np.int64)
+        valid = batch["valid_mask"][0].cpu().numpy().astype(bool)
+        accumulator.add(probabilities, batch["point_indices"][0].cpu().numpy(), labels, valid)
+        # Window-level confusion of the window's own argmax (window_metrics.csv; the aggregate is separate).
+        supervised = valid & (labels != -1)
+        gt, pred = labels == 1, np.argmax(probabilities, axis=1) == 1
+        window_rows.append({
+            "window_id": window.window_id, "window_start": window.start_frame, "window_end": window.end_frame,
+            "num_points": window.num_points,
+            "true_positive_count": int(np.sum(supervised & gt & pred)),
+            "false_positive_count": int(np.sum(supervised & ~gt & pred)),
+            "true_negative_count": int(np.sum(supervised & ~gt & ~pred)),
+            "false_negative_count": int(np.sum(supervised & gt & ~pred)),
+        })
+    return accumulator.finish(video.h5_index, video.num_windows, window_rows), loss.s_value, loss.z_v
 
 
 def predict_split(model: nn.Module, dataset: Any, index: VideoIndex, device: torch.device) -> SplitPrediction:
