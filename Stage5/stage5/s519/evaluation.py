@@ -136,6 +136,7 @@ class _VideoAccumulator:
 class SplitPrediction:
     videos: list[VideoPrediction] = field(default_factory=list)
     empty_videos: int = 0
+    empty_h5_indices: list[int] = field(default_factory=list)  # visited videos with M = 0 (no point to predict)
     windows: int = 0
     sum_s: float = 0.0
     sum_z: float = 0.0
@@ -186,7 +187,8 @@ def predict_split(model: nn.Module, dataset: Any, index: VideoIndex, device: tor
         for entry in index.videos:
             video = load_video(dataset, entry)
             if video.num_windows == 0:
-                result.empty_videos += 1  # no point, no prediction (Policy 6.1)
+                result.empty_videos += 1  # no point, no prediction (Policy 6.1); visited and recorded
+                result.empty_h5_indices.append(entry.h5_index)
                 continue
             n_points = int(video.windows[0].batch["meta"][0]["num_source_points"])
             prediction, s_value, z_value = predict_video(model, video, n_points, device, class_weight)

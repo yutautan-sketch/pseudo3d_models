@@ -70,6 +70,16 @@ ERROR_CODES: frozenset[str] = frozenset(
         "aggregation_invalid",
         "inference_window_mismatch",
         "checkpoint_hash_mismatch",
+        # run records / resume / resources (Policy 7.2.5, 7.4.3, 7.5.3)
+        "record_exists",
+        "record_invalid",
+        "run_record_broken",
+        "run_identity_mismatch",
+        "resume_not_epoch_boundary",
+        "resume_epoch_mismatch",
+        "resume_state_invalid",
+        "resource_ram_low",
+        "resource_disk_low",
     }
 )
 

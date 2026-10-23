@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-10-23 JST |
-| 版 | 24（§30：S19-4cの実装結果） |
+| 版 | 29（§35：S19-4c第3回静的監査・受入とS19-4d着手条件） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-0〜S19-3・S19-4a・S19-4b受入済み（§12・§17・§19・§23・§25・§29）。S19-4c（保存・manifest・予測保持・resume・台帳・来歴/資源・学習CLI/launcher・推論CLI）を実装し、構文確認と静的確認まで完了。§30で静的監査と判断1件を依頼。** CPU/GPU検証、実artifact・private・checkpointの読取り、学習は未実施 |
+| 状態 | **S19-4cを実装・静的監査の範囲で受入（§35）。今回の変更のコミット成功と作業ツリーcleanを実装チャットが確認した後、S19-4dの実装へ着手可。** CPU/GPU検証、実artifact・private・checkpointの読取り、学習は未実施 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -331,6 +331,11 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 22 | 2026-10-23 | §27（S19-4b監査）への対応を§28に記録。R1：動画別Recall@FPRとmacro。R2：動画別のwindow不一致内訳。R3：M=1／M≥2層別の点単位指標。非阻害補足：Datasetのwindow設定の型検査。4c着手は再監査後とする。CPU/GPU実行・private読取り・学習なし |
 | 23 | 2026-10-23 | §29に4b再監査結果を追記。R1〜R3とwindow設定型検査の対応を受入。15ファイル構文確認・diff check成功。管理書を同期し、修正コミット完了確認後の4c実装着手を承認。overall・空の層の出力形式を後続へ引継ぎ |
 | 24 | 2026-10-23 | §29（S19-4b受入・4c着手承認）とコミット`1643a45`・作業ツリーcleanを確認してS19-4cに着手。保存・manifest・予測保持と整理・補助best・resume・台帳・来歴/資源・学習CLI/launcher・推論CLI・評価記録を実装し、§30に差分・仕様対応・判断依頼・残課題を記録。CPU/GPU実行・private読取り・学習なし |
+| 25 | 2026-10-23 | §31に4c監査結果を追記。空動画保存、未完了attempt復旧、整理記録検証、checkpoint型、disk見積り、生成元来歴をR1〜R6として修正依頼。Q4c-1の専用input_check案を条件付き採用。21ファイル構文確認・bash構文確認・diff check成功。4c受入・4d着手は保留 |
+| 26 | 2026-10-23 | §31（S19-4c監査）への対応を§32に記録。R1：空動画（M=0）の明示と訪問の網羅検査。R2：epoch1完了前の失敗からの再開始と、epoch20後の確定処理だけの再実行。R3：整理記録と後継best・manifestの照合、現在bestの保護。R4：版文字列の正規化とcheckpoint全体の型検査。R5：disk残り必要量の成分別見積り。R6：生成元（学習時保持／承認された再推論）の記録。補足2件。Q4c-1の接続計画。CPU/GPU実行・private読取り・学習なし |
+| 27 | 2026-10-23 | §33に4c第2回静的監査を追記。R1・R3・R6と補足を確認。OrderedDictの保存前拒否、最終確定処理の復旧、整理後のdisk見積りを残修正事項とし、input_checkの入力内容への結び付けを補足。21ファイル構文確認・bash構文確認・diff check成功。4c受入・4d着手は保留 |
+| 28 | 2026-10-23 | §33（S19-4c第2回監査）への対応を§34に記録。R4a：`OrderedDict`（state dict）と`_metadata`を厳密に許可。R2a：確定処理の冪等化（pointerの確認・修復、既存auxの一致検査、`run_complete`記録、finalize-onlyの失敗記録）。R5a：manifestへ公開時のfile sizeを記録し、整理後も観測sizeを使う。§32.1のR6記述を訂正。Q4c-1にH5内容のfingerprintを追加。CPU/GPU実行・private読取り・学習なし |
+| 29 | 2026-10-23 | §35に第3回静的監査を追記。R4a・R2a・R5aの修正と文書同期を確認し、4cを実装・静的監査の範囲で受入。完了境界とfile size検査を非阻害の補足として記録。コミット完了確認後の4d実装着手を承認。実行検証なし |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -1421,3 +1426,192 @@ S19-4bの差分の静的監査をお願いしたい。4aの差分のコミット
 ### 30.7 依頼
 
 S19-4cの差分の静的監査と、Q4c-1の判断をお願いしたい。監査結果を受けて4dへ進む。
+
+## 31. 第12回管理回答：S19-4c静的監査・修正依頼とQ4c-1回答（2026-10-23 JST）
+
+§30、保存・来歴・runtime・学習／推論CLI・launcherと関連実装を監査した。保存・復元の基本順序は整っているが、異常終了からの復旧と記録検証等に不足がある。**S19-4cの受入およびS19-4d着手は、以下の修正確認まで保留する。**
+
+### 31.1 修正依頼
+
+| ID | 対象・確認結果・影響 | 対応依頼 |
+| --- | --- | --- |
+| S19-4c-R1 | `records.write_evaluation_directory`は予測動画indexと入力list全体の完全一致を要求する。一方、`predict_split`はM=0動画を予測listから除くため、空動画を含む集合は保存時に停止する | 空動画のidentity・indexを明示的に保持し、予測対象と空動画を合わせて全入力の訪問を検証する。欠落とM=0を区別し、coverageと評価記録にもその区別を保持する |
+| S19-4c-R2 | 学習CLIではepoch1完了前の失敗後、`new`は既存runを拒否し、`resume`は完了epochなしで拒否する。またepoch20のmanifest公開後に`aux_best.json`作成等で失敗すると、次epoch=21の検査で再開できない | 完了epochなしの技術再試行と、最終epoch後の確定処理の再実行を定義する。失敗記録を保持し、新しいattemptとして復旧する。完了epochを再学習せず、manifest公開後の確定処理を再実行できるようにする |
+| S19-4c-R3 | `run_state.verify_run`は整理記録のfile名・hashだけを用い、理由・後継epoch・後継manifest hashを照合しない。不正な整理記録でも予測欠損を正常と扱い得る | 正式な後継bestへの移行、後継manifestとの一致、整理対象範囲を照合する。現在必要なbest予測の欠損を整理済みとして通さない。固定epochの保護は維持する |
+| S19-4c-R4 | `runtime.runtime_record`と`init.initial_state_hashes`が`torch.__version__`をそのままcheckpointへ入れる。torch版によっては`TorchVersion`型であり、`weights_only=True`で読める組込み型だけという契約を保証できない | `str(torch.__version__)`へ正規化する。checkpoint全体の保存→`weights_only=True`読込みを4eの必須caseにし、runtime・初期hash・RNG等を含む実際のpayloadで確認する。今回、対象runtimeでの読込み失敗を実測したという意味ではない |
+| S19-4c-R5 | 残りdisk必要量を「今回のepoch保存量×残りepoch数」で見積もる。予測を保存しないepochでは、将来の固定epoch・sanity3・best更新時の同時保持量を過小評価する | checkpoint、固定予測、暫定bestの新旧同時保持、一時保存等を分け、Policy §7.4.3の残り必要量へ接続する。既保存分と残り分を区別し、実測値・未確定の仮定と見積りの対象範囲を記録する |
+| S19-4c-R6 | `records.write_evaluation_directory`は推論CLIから呼ばれてもcoverage・評価来歴のproducerを`train_stage5_s5_19`と記録する。再推論成果物を学習時生成と区別できない | producer・生成方式を呼出し元から渡し、学習時保持と承認された再推論を明確に区別する。coverageと評価来歴の両方へ整合して反映する |
+
+4eの検証には、M=0と欠落の区別、epoch1完了前の失敗、epoch20のmanifest公開後の確定処理失敗、整理記録の後継epoch／hash／理由の不正、現在bestの不正欠損、全payloadのweights-only読戻し、非保存epochを挟むdisk見積り、学習と再推論の生成元の区別を含める。今回の修正依頼によって検証実行を前倒ししない。
+
+### 31.2 追加補足
+
+- `runtime.source_hashes()`に、新しい学習CLI・推論CLI・launcherを追加することを推奨する。実行経路の来歴として、package内だけでなく入口のsourceも記録する。
+- 推論CLIの`--with_sanity`時は、`--sanity_list`の必須確認を`read_path_list(args.sanity_list)`より前に行い、意図した引数エラーで停止させる。
+
+### 31.3 Q4c-1：teacher v7入力preflight
+
+**S5-19専用の読取り専用`input_check`を4eで追加する推奨案を条件付きで採用する。** S5-18の既存launcherは変更せず、過去のS5-18の検査結果だけでS5-19入力を検査済みとは扱わない。
+
+条件は次のとおり。
+
+1. 封印・roleを確認した後、実際のS5-19入力を、既存と同じ期待値ファイル・照合規則で検査する。期待値の再生成や更新を検査成功の代用にしない。
+2. 入力・期待値・検査コードのhashと結果を記録する。
+3. 正式学習入口で検査成功と対象の一致を確認し、古い結果や別入力の結果を流用しない。
+4. 検査の実行自体は既定の実データ読取り承認に従う。今回の判断は実装方針の採用であり、H5読取りや学習開始の追加承認ではない。
+
+### 31.4 計画変更と確認範囲
+
+§30.3のcheckpointを評価成果物より先に保存する変更、および暫定bestを作成時から`…_eNN_best`とするラベル方式は、一方向のhash参照・固定epochとの別名関係を維持しており妥当と判断する。
+
+管理側でも、`stage5/s519/`全18ファイルと学習CLI・推論CLI・`model_factory.py`の**計21ファイルのPython構文確認**、launcherの`bash -n`、`git diff --check`が成功した。torch処理・launcherの実行、CPU/GPU合成検証、実artifact・private・checkpoint読取り、学習は行っていない。
+
+実装チャットはR1〜R6と補足の対応、Q4c-1の検証・正式入口への接続計画を報告し、管理書へ現行状態を同期して再監査を依頼すること。4dへの着手は修正確認後に判断する。internal_testは封印を継続する。今回の管理側編集は本報告書のメタ情報・履歴・§31のみで、実装コードは変更していない。
+
+## 32. S19-4c監査（§31）への対応（2026-10-23 JST）
+
+§31の修正依頼R1〜R6と補足2件に対応し、Q4c-1の接続計画を記した。S19-4dには着手していない。なお、§30の時点で変更した`evaluation.py`（window単位の混同行列行）、`FILES.md`、管理書はコミット`5e92830`に含まれていることを確認した。今回の差分は、その後の変更と、4cの未コミットの新規fileである。
+
+### 32.1 対応箇所
+
+| ID | 対応 | 箇所 |
+| --- | --- | --- |
+| S19-4c-R1 | `SplitPrediction`に、訪問したM=0動画のindex（`empty_h5_indices`）を追加した。評価記録の書出しでは、予測動画と空動画が重複なく合わせて入力listの全動画になることを要求し、どちらにもない動画（欠落）は`record_invalid`で停止する。空動画はNPZを作らず、`h5_metrics.csv`の新しい列`video_status`（`predicted`／`empty_no_window`）を持つ行で表す。split別の件数（list・予測・空）と空動画名を`summary.json`の`s519.videos`と評価来歴の`videos`に記録し、coverageには空動画を含む全訪問動画のidentityを入れる | `evaluation.predict_split`、`records.write_evaluation_directory`、`_empty_row` |
+| S19-4c-R2 | `--mode resume`の判断を3つに分けた。(1) 完了epochがない（epoch1完了前に失敗した）runは、`run.json`の識別と変更可能設定を照合したうえで、同じ初期artifact・seedから新しいattemptとして開始し直す（mode `restart_before_first_epoch`）。初期state hash・初期artifact記録・parameter数・要求記録が最初のattemptと一致しなければ停止する。(2) epoch20まで完了して`aux_best.json`がないrunは、学習せずに確定処理だけを新しいattemptで行う（mode `finalize_only`。最終checkpointのepoch照合を経て履歴とbestを読む）。完了済みなら停止する。(3) それ以外は従来の`resume_run`。いずれも先行attemptの停止記録・ledger・未完了epoch directoryは保持し、完了epochを学習し直さない。確定処理は`_finalize`にまとめ、通常完了と(2)で同じ処理を使う | `train_stage5_s5_19.main`、`_finalize`、`run_state.read_completed_run` |
+| S19-4c-R3 | epoch完了manifestに`best_update`（そのepochで暫定bestが更新されたか）を追加し、監査で各epochのAP列から再計算して一致を確認する。整理記録は次をすべて満たすときだけ有効とする：理由が`superseded_provisional_best`、対象epochが固定epochでなくbest更新epoch、後継epochがそれより後の完了epochでbest更新epoch、記録の後継manifest hashがそのmanifestの実hashと一致、後継のAPが対象より真に大きい、記録したfile一覧が対象manifestの`prunable`と完全一致、同じepochの記録が重複しない。現在のbest（最後のbest更新epoch）の整理記録があれば停止し、その予測が欠損していれば整理済みとしては通さない。`prunable`を持てるのは固定epoch以外のbest更新epochだけであることを、manifestの書出し時にも確認する | `run_state._check_retention`、`verify_run`、`write_epoch_manifest` |
+| S19-4c-R4 | `torch.__version__`等を`str`（cuDNN版は`int`、GPU名は`str`）へ正規化した。さらに、checkpointの保存前に、payload全体の値が組込みの`dict`・`list`・`tuple`・`str`・`int`・`float`・`bool`・`None`とtensorだけ（型は厳密に一致。`str`の派生型の`TorchVersion`やNumPyのscalarは拒否、dictのkeyはstrかint）であることを検査し、違反は保存前に`record_invalid`で停止する。保存→`weights_only=True`読込みの実payloadでの確認は4eの必須caseとする | `runtime.runtime_record`、`init.initial_state_hashes`、`runtime.check_weights_only_payload`、`run_state.save_checkpoint` |
+| S19-4c-R5 | 残りdisk必要量を成分別に見積もる：残りepoch数×（checkpoint＋metrics）、残りの固定epoch数×固定epochの評価（validation＋sanity3）、暫定bestの新旧が同時に存在する分として検証のみの評価2個分、保存中の一時checkpoint1個分。各sizeはこのrunで観測した値を使い、未観測のものは仮定を明記する（例：固定epochの評価が未観測なら、検証のみの評価×(1＋3/18)）。既保存量（run directoryの総量）と残り量を分け、成分・観測値・仮定をepochごとのledgerに記録する。判定は従来どおり、disk free＜1.25×残り必要量で停止 | `run_state.estimate_remaining_bytes`、`run_size_bytes`、`train_stage5_s5_19.main` |
+| S19-4c-R6 | `write_evaluation_directory`に必須の`generation`（`training_retained`＝学習中に保持、`approved_reinference`＝承認された再推論）を追加し、producer（`train_stage5_s5_19`／`infer_stage5_s5_19`）をそれから決める。coverageにはproducer、`summary.json`の`s519`にはgeneration、評価来歴にはproducerとgenerationの両方を記録する（2026-10-23訂正：提出時は「coverage・評価来歴・summaryに同じ値」と記載したが、実装のkey配置はこのとおり。§33.1による）。学習CLIと推論CLIがそれぞれの値を渡す | `records.GENERATIONS`、`write_evaluation_directory`、両CLI |
+| 補足1（§31.2） | 来歴の`source_sha256`に`train_stage5_s5_19.py`・`train_stage5_s5_19.sh`・`infer_stage5_s5_19.py`を追加 | `runtime.SOURCE_FILES` |
+| 補足2（§31.2） | 推論CLIで、`--with_sanity`のときの`--sanity_list`必須の確認を、listを読む前に行う | `infer_stage5_s5_19.main` |
+
+追加・変更したerror code：なし（既存の`record_invalid`、`run_record_broken`、`run_identity_mismatch`、`config_invalid`等を使用）。
+
+### 32.2 Q4c-1：teacher v7入力preflightの接続計画（4eで実装）
+
+§31.3の条件付き採用に従い、次の形で4eに実装する。
+
+| 項目 | 内容 |
+| --- | --- |
+| script | `checks/real_h5/check_stage5_s5_19_inputs.py`（＋`.sh`）。読取り専用。split manifestのpin・封印・role（train_core・validation・Step 0 sanity3）を先に確認してから、実際のS5-19入力H5を、S5-18と同じ期待値ファイル（`teacher_preflight_expected_162.json`）・同じ照合規則で検査する。照合規則は`train_stage5.sh`内のinline処理と同じ項目・同じ判定にし、期待値の再生成・更新はしない |
+| 記録 | private JSON：入力list file・期待値fileのSHA-256、各role集合のidentity hash、検査script自身のsource SHA-256、照合項目ごとの結果・件数、全体の合否、実行時刻・git |
+| 正式入口への接続 | 学習CLIに必須引数`--input_check_record`を追加し、新規開始・再開始・resumeの前に、(1) 合否がpass、(2) 記録された入力list・期待値fileのhashが今回の入力と一致、(3) 記録された検査scriptのsource hashが現在のscriptと一致することを確認する。不一致・失敗・記録なしは停止する。確認結果と記録のhashをledgerのattempt開始に残す |
+| 実行 | 検査の実行は実データ読取りであり、既定の承認に従う。正式初期9epochの前提条件とする |
+
+### 32.3 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全18ファイル、`train_stage5_s5_19.py`、`infer_stage5_s5_19.py`に実行し成功、`bash -n train_stage5_s5_19.sh`も成功した。`git diff --check`と新規fileの行末空白も問題なし。torchの処理、launcherの実行は行っていない（生成した`__pycache__`は削除）。
+
+### 32.4 4eで用意する検証case（§31.1の指定と対応）
+
+M=0動画を含む集合の書出しと欠落の区別、epoch1完了前の失敗からの再開始（初期state不一致の拒否を含む）、epoch20のmanifest公開後の確定処理失敗とその再実行（完了済みの拒否を含む）、整理記録の不正（理由・後継epoch・後継hash・AP・file一覧）と現在bestの不正な欠損、`best_update`の改変、checkpoint全体の保存→`weights_only=True`読戻し（runtime・初期hash・RNG・optimizer・指標を含む実payload）と型検査の負例（`TorchVersion`・NumPy scalar・非str key）、予測を保存しないepochを挟むdisk見積り、学習時保持と再推論の生成元の区別。いずれもV-SR-1・3、V-PROV-1、V-STOP-1、V-INF-3の展開に含める。
+
+### 32.5 依頼
+
+§32の再監査をお願いしたい。S19-4cの受入と4dの着手判断を受けてから4dへ進む。
+
+
+## 33. 第13回管理回答：S19-4c第2回静的監査（2026-10-23 JST）
+
+§32、更新された実装・管理書を照合した。R1・R3・R6と補足2件の対応は確認できた。一方、checkpoint保存を阻害する型検査と、復旧・資源見積りに以下の残件がある。**S19-4c受入およびS19-4d着手は、残件の修正確認まで保留する。** 以下はコードの静的確認による判断であり、実機で障害を再現した結果ではない。
+
+### 33.1 対応確認
+
+| 項目 | 確認結果 |
+| --- | --- |
+| R1 | `predict_split`がM=0のindexを保持し、writerが予測index＋空indexによる重複なしの全入力網羅を確認する。CSVの`video_status`、summary・評価来歴の空動画情報、全訪問identityを含むcoverageを確認。静的対応受入 |
+| R3 | AP列から`best_update`を再計算し、整理理由・後継epoch／manifest hash・APの改善・file一覧・重複・固定epoch保護・現在bestの整理拒否を確認。静的対応受入 |
+| R6 | 両CLIから異なる`generation`を必須で渡し、そこからproducerを決定する。coverageのproducerと評価来歴のproducerが整合し、summary・評価来歴にgenerationを保存するため、学習時保持と再推論を識別できる。静的対応受入。ただし§32.1の「coverage・評価来歴・summaryに同じ値」の記述は実際のkey配置に合わせて訂正すること。coverageはproducer、summaryはgeneration、評価来歴は両方であり、全てに同じkeyが入る実装ではない |
+| §31.2の補足 | `SOURCE_FILES`への学習CLI・launcher・推論CLI追加、および`--with_sanity`時のlist読取り前の必須引数確認を確認 |
+| R2・R4・R5 | 修正方針は妥当だが、以下の残件があり完了扱いにはしない |
+
+### 33.2 残修正事項
+
+| ID | 根拠・具体的な発生経路 | 修正条件 |
+| --- | --- | --- |
+| S19-4c-R4a（優先） | `run_state.checkpoint_payload`は`model.state_dict()`をそのまま`model`に保存する。標準の`nn.Module.state_dict()`は`OrderedDict`を返すが、`runtime.check_weights_only_payload`は`type(value) is dict`だけを認めるため、その正規のmodel stateを`record_invalid`で拒否する。外側だけの`dict(payload)`では内側は変換されない。版文字列の正規化は確認できたが、新しい型検査がepoch checkpoint保存を阻害する | 正規のstate dictを安全に保存できる契約に修正する。例えば厳密に`OrderedDict`を許可して要素と`_metadata`も検査する。単純なdict変換を採る場合はmoduleのversion metadataを失ってよいか確認し、必要なmetadataを保持する。任意の派生型を一律許可して元の問題を戻さない。4eでは手作りdictだけでなく、実際の`checkpoint_payload`が生成したmodel・optimizer・RNG等の全payloadを保存してweights-only読戻しとstrict loadまで確認する |
+| S19-4c-R2a | 完了epochなしの再開始と、`aux_best.json`未作成時の`finalize_only`分岐は追加された。ただし後者は通常の例外捕捉の外にあり、失敗時の停止記録・`technical_failure`が残らない。またaux書出し後に`attempt_end`記録で失敗すると、次回はauxの存在だけで「already complete」と拒否する。epoch20 manifest公開後・pointer更新前の失敗でも、finalize-onlyはlatest／best pointerを復旧せずcompletedを記録し得る | 最終確定処理を冪等にし、検証済みmanifest／履歴からpointerとauxの整合を確認・復旧した後に完了を記録する。既存auxは期待内容との一致を検査し、不一致は停止する。auxの存在だけで正常完了と判定しない。finalize-onlyにも停止記録・attempt終了記録を接続し、書込み先自体の障害で記録できない場合はその限界を明記する。既存成果物や失敗記録を保持し、完了epochを再学習しない |
+| S19-4c-R5a | `estimate_remaining_bytes`の`size_of`は削除済みfileを0として集計する。例えばepoch1の暫定bestをepoch5の固定bestが置き換えて整理すると、過去の非空`prunable`から`provisional=[0]`となる。`validation_only=0`なので`is None`による固定評価sizeへのfallbackに入らず、残りepochがあっても暫定best同時保持のreserveが0になる。実際の呼出し順もprune→見積りであり、この経路が成立する | 整理前の観測sizeを永続記録して参照するか、削除済み／不完全な評価を有効なsize観測と扱わず、現存する完全な評価または固定評価の上界へfallbackする。欠損を「観測された0 byte」と扱わない。既保存分と残り分の区別、仮定・観測値のledger記録は維持する |
+
+4eの必須caseに、上表の正規OrderedDict payload、epoch20 manifest公開直後／pointer更新途中／aux公開直後の失敗、finalize-only自体の失敗と再試行、固定epochが暫定bestを置き換えて旧評価を整理した直後のdisk見積りを追加する。正常完了済みの再起動拒否と、未完了の確定処理の復旧を区別して検証する。
+
+### 33.3 Q4c-1接続計画への補足
+
+§32.2の専用script・封印とroleを先に確認する順序・同一期待値と規則・正式入口でpassとhashを照合する方針は、§31.3と整合する。ただし、**入力listのhashと動画identityだけでは、同じpathのH5内容が変更された場合を検出できない。** 「古い結果や別入力を流用しない」条件を満たすため、検査対象のH5内容に結び付くfingerprint（内容hash、または内容hashで固定されたデータmanifest等）を記録し、入口でも一致を確認する方式を4eの計画に明記する。全H5を毎回hashする必要性とコストは方式選択で検討してよいが、path／identityの一致だけを内容の一致と扱わない。実行時刻の記録だけでも代用にならない。
+
+これは4eの実装条件の明確化であり、今回のprivate読取り・input_check実行・正式学習を承認するものではない。
+
+### 33.4 確認範囲と次の依頼
+
+管理側でも`stage5/s519/`全18ファイル、学習CLI・推論CLI・`model_factory.py`の計21ファイルのPython構文確認、launcherの`bash -n`、`git diff --check`が成功した。構文確認の出力は`.tmp/s519_static_compile/`に置いた。torch処理、CPU/GPU合成検証、launcher実行、実artifact・private・checkpoint読取り、学習は実施していない。
+
+実装チャットはR4a・R2a・R5aの修正と検証caseの更新、§33.1の記述訂正、§33.3の接続計画補足を行い、管理書へ現行状態を同期して再監査を依頼すること。internal_testの封印と既定の検証gateを維持する。今回の管理側編集は本報告書のメタ情報・履歴・§33のみであり、実装コードは変更していない。
+
+## 34. S19-4c第2回監査（§33）への対応（2026-10-23 JST）
+
+§33の残件R4a・R2a・R5aを修正し、§32.1のR6の記述を訂正（§32.1の該当行に訂正注記）、Q4c-1の接続計画を補足した。S19-4dには着手していない。
+
+### 34.1 対応箇所
+
+| ID | 対応 | 箇所 |
+| --- | --- | --- |
+| S19-4c-R4a | 型検査は、`dict`に加えて**厳密に`collections.OrderedDict`**（`nn.Module.state_dict()`の戻り値で、`torch.load(weights_only=True)`が読む型）を許可する。要素（keyはstrかint、値は再帰的に同じ検査）に加え、state dictが持つmoduleのversion metadata（`_metadata`）も変換せずに保持し、同じ検査を適用する。`_metadata`を持つのは`OrderedDict`だけを認める。その他のdict派生型は引き続き拒否し、元の問題（組込み型以外の混入）を戻さない。state dictを`dict`へ変換する方式は採らない（metadataを失わないため） | `runtime.check_weights_only_payload` |
+| S19-4c-R2a | 確定処理（`_finalize`）を冪等にした。検証済みmanifestとepoch20のcheckpointから期待値を作り、(1) latest pointer（epoch20のmanifest）とbest pointer（最後のbest更新epochのmanifest・AP・評価ラベル）を確認し、違えば置き換えて修復したことを記録する（checkpointのbestとmanifestのbest更新が食い違えば停止）。(2) `aux_best.json`がなければ書き、あれば期待内容との完全一致を検査し、不一致なら停止する。(3) その後に`run_complete`（`aux_best.json`のSHA-256、auxの状態、修復したpointer）をledgerへ記録する。正常完了の判定は「`aux_best.json`が存在し、かつ`run_complete`がその現在のhashを記録していること」とし、auxの存在だけでは完了としない。完了済みrunの再起動は拒否し、未完了の確定処理（epoch20のmanifest公開直後、pointer更新途中、aux公開直後、`run_complete`記録前の失敗）は`--mode resume`で確定処理だけをやり直す。finalize-onlyにも停止記録と`technical_failure`のattempt終了を接続した（通常のepoch処理と同じ`_record_failure`）。run directory自体に書けない障害では、再送出される例外だけが手がかりになるという限界をdocstringに明記した。完了epochは学習し直さず、既存の成果物・失敗記録は保持する | `train_stage5_s5_19._finalize`、`_expected_aux`、`_expected_pointers`、`_run_complete`、`_record_failure`、`main` |
+| S19-4c-R5a | epoch完了manifestに、公開時の各fileのsize（`file_bytes`、全`permanent`・`prunable`）を記録する。disk見積りはこの記録sizeを使うため、整理済みの暫定bestも観測sizeのまま数え、欠損を0 byteとして扱わない。監査（`verify_run`）では`file_bytes`のkeyがfile一覧と一致することを確認する。既保存量と残り量の区別、成分・観測値・仮定のledger記録は維持し、観測の出所（manifestの公開時size）も記録する | `run_state.write_epoch_manifest`、`verify_run`、`estimate_remaining_bytes` |
+| §33.1（R6の記述） | §32.1のR6の行を、実際のkey配置（coverage＝producer、summary＝generation、評価来歴＝両方）に訂正した | §32.1 |
+
+### 34.2 Q4c-1接続計画の補足（§33.3）
+
+§32.2の計画に、H5の内容に結び付くfingerprintを加える。
+
+| 項目 | 内容 |
+| --- | --- |
+| 検査時 | `input_check`は、検査したS5-19入力H5（train_core・validation。sanity3はtrain_coreに含まれる）のそれぞれについて、ファイル内容のSHA-256を計算して記録する。あわせて、（identity、内容SHA-256）の組を並べた`input_content_fingerprint`を記録する |
+| 正式入口 | 学習CLIは、新規開始・再開始・resumeの前に、同じ入力H5の内容SHA-256を計算し直して`input_content_fingerprint`を作り、検査記録と一致することを確認する。path・identity・時刻の一致だけを内容の一致とは扱わない |
+| 費用 | 全入力H5の内容hashを各attemptの開始時に計算する費用（時間）は、ledgerに記録する。費用が大きい場合の代替（例：内容hashで固定したデータmanifestを読取り専用の場所に置き、その照合に置き換える）は、実測値を示して別途判断を仰ぐ。暗黙にpath照合へ戻さない |
+| 限界 | 入口の照合とDatasetによる読取りの間にファイルが変わる可能性（検査と使用の時点差）は残る。必要なら各epochの開始時の再照合を追加の選択肢として示す |
+
+### 34.3 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全18ファイル、`train_stage5_s5_19.py`、`infer_stage5_s5_19.py`に実行し成功、`bash -n train_stage5_s5_19.sh`も成功した。`git diff --check`と新規fileの行末空白も問題なし。torchの処理・launcherは実行していない。
+
+### 34.4 4eの検証caseの追加（§33.2の指定）
+
+- 実際の`checkpoint_payload`が生成した全payload（`OrderedDict`のmodel state と`_metadata`、optimizer、RNG、runtime、初期hash、指標）を保存し、`weights_only=True`で読み戻して、model全体のstrict loadまで行う。`OrderedDict`以外のdict派生型・`_metadata`を持つ`dict`・`TorchVersion`・NumPy scalarの負例。
+- epoch20のmanifest公開直後、latest・best pointer更新の途中、`aux_best.json`公開直後、`run_complete`記録前のそれぞれで失敗させ、`--mode resume`で確定処理だけが完了すること。finalize-only自体の失敗と再試行、既存auxの改変（不一致で停止）、正常完了済みrunの再起動拒否。
+- 固定epochが暫定bestを置き換えて旧評価を整理した直後のdisk見積りが、整理前の観測sizeを使い、暫定best同時保持の予備を0にしないこと。
+
+### 34.5 依頼
+
+§34の再監査をお願いしたい。S19-4cの受入と4dの着手判断を受けてから4dへ進む。
+
+
+## 35. 第14回管理回答：S19-4c第3回静的監査・受入（2026-10-23 JST）
+
+§34と関連実装・管理書を再監査した。前回の阻害事項は解消されており、**S19-4cを実装・静的監査の範囲で受け入れる。** 実行検証の合格やS19-4全体の完了を意味しない。
+
+### 35.1 再監査結果
+
+| 項目 | 確認結果・判断 |
+| --- | --- |
+| R4a：checkpoint型検査 | `runtime.check_weights_only_payload`で厳密に`OrderedDict`を許可し、要素と`_metadata`を再帰検査してmetadataを保持することを確認。対応受入 |
+| R2a：最終確定処理 | `_finalize`で検証済みmanifestと最終checkpointからpointerを復旧し、既存auxの期待内容との一致を検査してから`run_complete`を記録する。auxの存在だけでは完了にせず、finalize-onlyの例外にも停止記録を接続した。対応受入。完了境界については§35.2を参照 |
+| R5a：disk見積り | manifest公開時の`file_bytes`を記録し、整理後もその観測sizeを見積りに使用する。既保存量と残り量の区別も維持。対応受入 |
+| 文書・入力検査計画 | §32.1のR6のkey配置訂正、§34.2のH5内容hashと正式入口での再照合計画、管理書への同期を確認。4eで実装する計画として受入 |
+
+### 35.2 後続への非阻害補足
+
+1. **完了境界**：`run_complete`の記録後に`attempt_end`が失敗した場合、次回の入口ではrunを完了扱いにする。成果物の確定とattempt終了記録を区別するこの境界を4eでも検証すること。`run_complete`前の失敗からの復旧だけでなく、記録後・`attempt_end`前の失敗を含め、終了記録の欠落や`technical_failure`だけから成果物を未完了と誤判定しないよう後続の読取り側にも引き継ぐ。
+2. **file sizeの検査補強**：`verify_run`は`file_bytes`のkey集合を検査するが、値の型と実sizeは照合していない。非負整数（bool除外）の検査と、現存fileの実sizeとの照合を追加することを推奨する。整理済みfileは公開時の記録値を使う契約を維持し、0へ置き換えない。
+
+上記は今回の受入を妨げない。§34.4の全payload読戻し・strict load、確定処理の各失敗境界と再試行、整理後のdisk見積りの検証caseを4eへ引き継ぐ。
+
+### 35.3 確認範囲
+
+管理側で`stage5/s519/`全18ファイル、学習CLI・推論CLI・`model_factory.py`の計21ファイルのPython構文確認、launcherの`bash -n`、`git diff --check`が成功した。torch処理、CPU/GPU合成検証、launcher実行、実artifact・private・checkpoint読取り、学習は行っていない。
+
+### 35.4 次の着手範囲
+
+管理書を本回答に同期した。**今回の変更のコミット成功と作業ツリーがcleanであることを実装チャットが確認した後、S19-4dへ着手してよい。** 範囲は、既定の分割計画に基づく幾何の事後診断と比較・採否処理の実装・構文確認・静的確認とする。4cの評価出力、manifest・aux best・生成元来歴と、§35.2の完了境界を引き継ぐ。
+
+S19-4全体の受入、CPU/GPU検証、実artifact・private読取り、正式学習の追加承認は行わない。internal_testの封印と既定の検証gateを維持する。今回の管理側編集は本報告書と管理書のみであり、実装コードは変更していない。

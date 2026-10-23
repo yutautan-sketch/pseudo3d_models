@@ -121,7 +121,7 @@ def initial_state_hashes(model: nn.Module) -> dict[str, object]:
     state = model.state_dict()
     hashes: dict[str, object] = {
         "method": STATE_HASH_METHOD,
-        "torch_version": torch.__version__,
+        "torch_version": str(torch.__version__),  # TorchVersion is not a builtin type
         "pointnext": state_sha256(state, prefix="pointnext."),
         "model": state_sha256(state),
     }

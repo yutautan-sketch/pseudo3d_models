@@ -280,3 +280,24 @@ def load_video(dataset: Any, entry: VideoEntry) -> VideoInput:
             )
         )
     return VideoInput(h5_index=entry.h5_index, windows=windows)
+
+
+def make_s519_dataset(h5_paths: Sequence[Any]) -> Any:
+    """The existing Dataset with the fixed S5-19 input contract (training contract `window`, `features`,
+    `label_policy`, `normalize_points`, `augmentation`, `cache_data`). Nothing here is configurable."""
+    from stage5.datasets.pseudo3d_pointcloud_dataset import Pseudo3DPointCloudDataset
+
+    return Pseudo3DPointCloudDataset(
+        list(h5_paths),
+        num_points=None,
+        features=("intensity", "confidence"),
+        normalize_points=True,
+        window_mode="overlap",
+        window_size_frames=WINDOW_SIZE_FRAMES,
+        window_stride_frames=WINDOW_STRIDE_FRAMES,
+        include_tail_window=INCLUDE_TAIL_WINDOW,
+        seed=None,
+        cache_data=False,
+        label_policy="bbox_noncontour_ignore",
+        augmentation_mode="none",
+    )
