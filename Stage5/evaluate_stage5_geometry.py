@@ -1424,6 +1424,216 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
 # ----------------------------------------------------------------------------
 
 
+# ----------------------------------------------------------------------------
+# S5-19 S19-4d: diagnose-s519 -- one evaluation label of one S5-19 run, from the predictions the trainer kept
+# (report 9.2, 11.1, 30.3). The S5-17 / S5-18 profiles above are not changed; the per-video analysis and the
+# aggregation are the same functions. Fixed-epoch labels hold validation + train_sanity; a provisional best
+# outside the fixed epochs holds validation only; a best at a fixed epoch is an alias and is refused (use the
+# fixed label). A video visited with no window (M = 0) has no NPZ and is recorded, never diagnosed.
+# ----------------------------------------------------------------------------
+
+S5_19_SCHEMA = "stage5_s5_19_geometry_diagnosis_v1"
+S5_19_LIMITS = (
+    "S5-19 diagnosis of predictions kept during validation; no re-inference.",
+    "Groups follow the label: a provisional best outside the fixed epochs has no sanity3 table by contract.",
+)
+
+
+def _check_s519_record_roles(ctx: Context, record: dict[str, Any], collection: str) -> None:
+    roles_record = record.get("roles") or {}
+    if (roles_record.get("validation") or {}).get("identity_sha256") != \
+            ctx.contract.manifest.lists["validation"]["identity_sha256"]:
+        raise SplitContractError("the evaluation's validation role differs from the manifest's validation")
+    if record.get("split_manifest_sha256") != ctx.contract.manifest.sha256:
+        raise SplitContractError("the evaluation was produced under a different split manifest")
+    sanity = roles_record.get("train_sanity")
+    if collection == "validation+train_sanity":
+        if not sanity or sanity.get("identity_set_fingerprint") != prov.identity_set_fingerprint(ctx.sanity_ids):
+            raise SplitContractError("the evaluation's sanity set differs from the Step 0 sanity3")
+    elif sanity is not None:
+        raise InputContractError("a validation-only evaluation carries a sanity3 role")
+
+
+def load_evaluation_run_s519(ctx: Context, directory: Path, label: str, epoch: int, sha256: str,
+                             record: dict[str, Any], splits: Sequence[str]) -> tuple[EvaluationRun, dict[str, set]]:
+    """Producer-record loader for an S5-19 directory. Returns the run and, per split, the empty (M = 0) videos."""
+    files = [directory / "summary.json", directory / "h5_metrics.csv"]
+    guard(ctx, files, PURPOSE_RUN_ARTIFACT)          # generation-time coverage, seal, allow-list -- before parsing
+    summary = read_summary_json(files[0])
+    rows = read_h5_metrics_rows(files[1])
+    expected = {"train_sanity": set(ctx.sanity_ids), "validation": ctx.allow[PURPOSE_PRED]}
+    expected = {split: expected[split] for split in splits}
+    listed_key = {"train_sanity": "selected_train_files", "validation": "validation_files"}
+    for split in ("train_sanity", "validation"):
+        listed = [single_identity(Path(p).name, what=f"{label} summary {split} #{i}")
+                  for i, p in enumerate(summary[listed_key[split]])]
+        if split in expected:
+            if len(set(listed)) != len(listed) or set(listed) != expected[split]:
+                raise SplitContractError(f"{label}: summary.json {split} list is not exactly the expected videos")
+        elif listed:
+            raise InputContractError(f"{label}: summary.json lists {split} videos outside the label's collection")
+    by_key: dict[tuple[str, str], dict[str, str]] = {}
+    empty: dict[str, set] = {split: set() for split in splits}
+    for index, row in enumerate(rows):
+        split = row["split"]
+        identity = single_identity(Path(row["h5_path"]).name, what=f"{label} h5_metrics row #{index}")
+        if split not in expected or identity not in expected[split]:
+            raise SplitContractError(f"{label}: h5_metrics row #{index} is outside the expected videos")
+        if extract_video_identities(row["video_name"]) != (identity,) or (split, identity) in by_key \
+                or identity in empty[split]:
+            raise SplitContractError(f"{label}: h5_metrics row #{index} is inconsistent or duplicated")
+        status = row.get("video_status")
+        if status == "empty_no_window":
+            empty[split].add(identity)
+        elif status == "predicted":
+            by_key[(split, identity)] = row
+        else:
+            raise InputContractError(f"{label}: h5_metrics row #{index} has no valid video_status")
+    for split, ids in expected.items():
+        if {i for s, i in by_key if s == split} | empty[split] != ids:
+            raise SplitContractError(f"{label}: h5_metrics does not cover exactly the expected {split} videos")
+        if len(empty[split]) != (record.get("videos") or {}).get(split, {}).get("empty"):
+            raise InputContractError(f"{label}: empty-video count differs from the evaluation record")
+    if int(summary["checkpoint_epoch"]) != int(epoch):
+        raise InputContractError(f"{label}: summary.json names a different epoch")
+    if Path(summary["checkpoint"]).name != record["checkpoint"]["file_name"]:
+        raise InputContractError(f"{label}: summary.json names a different checkpoint file than the provenance")
+    window = (int(summary["window_size_frames"]), int(summary["window_stride_frames"]),
+              bool(summary["include_tail_window"]))
+    if window != EXPECTED_WINDOW:
+        raise InputContractError(f"{label}: evaluation window {window} differs from {EXPECTED_WINDOW}")
+    hash_state = {"checkpoint": _hash_state(Path(summary["checkpoint"]), sha256),
+                  "evaluation_revision": "recorded" if (record.get("git") or {}).get("head") else "unknown"}
+    return EvaluationRun(label, directory, summary, by_key, hash_state), empty
+
+
+def cmd_diagnose_s519(args: argparse.Namespace) -> int:
+    from stage5.s519 import evaluation_records as s519_records
+
+    if args.coordinate_mode != "pixel":
+        raise GeometryContractError("mm mode stops: the mm/pixel contract is not fixed")
+    try:
+        label = s519_records.parse_label(args.checkpoint_label)
+    except s519_records.S519RecordError as error:
+        raise InputContractError(str(error)) from error
+    if label["epoch"] != int(args.expected_epoch):
+        raise InputContractError("--checkpoint_label names a different epoch than --expected_epoch")
+    out_dir = private_dir(Path(args.private_out_dir))
+    ctx = load_context(args, coverage_path=None)
+    guard(ctx, ctx.validation, PURPOSE_PRED)
+    directory = Path(args.evaluation_dir)
+    try:
+        record = s519_records.verify_evaluation_directory(
+            directory, label=args.checkpoint_label, expected_epoch=args.expected_epoch,
+            expected_checkpoint_sha256=args.expected_checkpoint_sha256)
+    except s519_records.S519RecordError as error:
+        raise InputContractError(str(error)) from error
+    collection = label["collection"]
+    _check_s519_record_roles(ctx, record, collection)
+    coverage = ArtifactCoverage.from_json(directory / prov.EVALUATION_COVERAGE_NAME)
+    ctx = dataclasses.replace(ctx, contract=dataclasses.replace(ctx.contract, coverage=coverage))
+    groups = [("validation", [ctx.identity_of[str(p)] for p in ctx.validation], "validation", PURPOSE_PRED)]
+    if collection == "validation+train_sanity":
+        groups.append(("sanity_in_sample", ctx.sanity_ids, "train_sanity", PURPOSE_IN_SAMPLE))
+    run, empty = load_evaluation_run_s519(ctx, directory, args.checkpoint_label, args.expected_epoch,
+                                          args.expected_checkpoint_sha256, record, [g[2] for g in groups])
+    constants = s5_17_constants()
+    reps = list(S5_18_REPRESENTATIONS)
+
+    tables: dict[str, Any] = {}
+    private_rows: dict[str, Any] = {}
+    inventories: dict[str, Any] = {}
+    analysed: list[str] = []
+    for group, ids, split, purpose in groups:
+        inputs: dict[str, VideoInput] = {}
+        records: dict[str, Any] = {}
+        gt_side: dict[str, Any] = {}
+        for identity in ids:
+            analysed.append(identity)
+            if identity in empty[split]:
+                continue  # M = 0: visited, no point and no NPZ; counted below, never diagnosed
+            video = load_video(ctx, identity, purpose, args)
+            inputs[video.alias] = video
+            if video.input_failure is not None:
+                continue
+            frames = _gt_frames(video, video.teacher.gt_positive)
+            pred = load_prediction(ctx, run, video, split, purpose)
+            records[video.alias] = analyze_prediction_video(video, pred, frames, _estimates(frames, "gt"), reps,
+                                                            constants)
+            gt_side[video.alias] = _gt_side_record(video, frames)
+        minimum = args.min_validation_evaluable if group == "validation" else len(ids) - len(empty[split])
+        aggregate = aggregate_predictions(records, inputs, reps)
+        for name in pp.POSTPROCESSES:
+            aggregate[name]["matched_pairs"] = _pair_summary(records, name)
+        suspension = _input_suspension(inputs, minimum, len(ids) - len(empty[split]))
+        tables[group] = {"videos": {"listed": len(ids), "empty_no_window": len(empty[split]),
+                                    "input_failure": sum(1 for v in inputs.values() if v.input_failure),
+                                    "analysed": len(records)},
+                         "input": suspension,
+                         "postprocess": aggregate, "gt_side": _gt_side_aggregate(gt_side)}
+        private_rows[group] = records
+        # Report 37.1-R2: the fixed evaluation set and what happened to each video, for the comparison's check.
+        inventories[group] = {
+            "listed": [ctx.alias_of[i] for i in ids],
+            "empty_no_window": sorted(ctx.alias_of[i] for i in empty[split]),
+            "input_failure": {alias: str(v.input_failure) for alias, v in inputs.items() if v.input_failure},
+            "analysed": sorted(records),
+            "suspension": suspension,
+        }
+
+    shared = {
+        "schema": S5_19_SCHEMA,
+        "label": {"name": args.checkpoint_label, "preset": label["preset"], "run_seed": label["run_seed"],
+                  "epoch": label["epoch"], "best": label["best"], "collection": collection,
+                  "generation": record["generation"]},
+        "coordinate_mode": "pixel",
+        "coordinate_space": RAW.value,
+        "mm_available": False,
+        "contract": {"manifest": args.split_manifest,
+                     "train_core_identity16": ctx.contract.manifest.lists["train_core"]["identity_sha256"][:16],
+                     "validation_identity16": ctx.contract.manifest.lists["validation"]["identity_sha256"][:16]},
+        "provenance": {"checkpoint_sha256_16": record["checkpoint"]["sha256"][:16],
+                       "checkpoint_epoch": record["checkpoint"]["epoch"],
+                       "split_manifest_sha256_16": record["split_manifest_sha256"][:16],
+                       "active_sha256_16": record["run"]["active_sha256"][:16],
+                       "training_contract_sha256_16": record["run"]["training_contract_sha256"][:16],
+                       "checkpoint_file_hash_state": run.hash_state["checkpoint"],
+                       "evaluation_revision": run.hash_state["evaluation_revision"]},
+        "constants": {"p2_distance_raw_px": constants.p2_distance_raw_px, "p3_top_k": constants.p3_top_k,
+                      "source": "S5-17 shared run.json constants_from_train_core (stored values are authoritative)",
+                      "s5_17_run_json_sha256": S5_17_RUN_JSON_SHA256},
+        "representations": reps,
+        "primary_representation": fl.REP_AXIS,
+        "non_deterioration_postprocess": "P0",
+        "input_minimums": {"validation": args.min_validation_evaluable,
+                           "synthetic_override": args.min_validation_evaluable != INPUT_MIN_VALIDATION},
+        "tables": tables,
+        "notes": {"p3": P3_NOTE, "metrics": METRIC_NOTE},
+        "limits": list(LIMITS) + list(S5_19_LIMITS),
+        "git": {"dirty": git_state()["dirty"]},
+    }
+    spec = shared_schema.s5_19_geometry_spec([g[0] for g in groups])
+    shared_schema.assert_conforms(json.loads(json.dumps(shared, default=_json_default)), spec)
+    record_name = f"geometry_diagnosis_{args.checkpoint_label}_DO_NOT_SHARE.json"
+    coverage_path = out_dir / geometry_coverage_name(args.checkpoint_label)
+    if (out_dir / record_name).exists() or coverage_path.exists():
+        raise InputContractError(f"{args.checkpoint_label}: a diagnosis record already exists; it is not overwritten")
+    write_private_json(out_dir, record_name, {
+        "alias_map": {ctx.alias_of[i]: {"identity": i, "path": str(ctx.path_of[i])} for i in analysed},
+        "prediction_records": private_rows,
+        "inventory": inventories,
+        "empty_videos": {split: sorted(ctx.alias_of[i] for i in ids) for split, ids in empty.items()},
+        "evaluation_provenance": record,
+        "label": shared["label"],
+        "git": git_state(),
+    })
+    prov.write_generation_coverage(coverage_path, [out_dir / record_name], analysed,
+                                   producer="evaluate_stage5_geometry.py diagnose-s519", git=git_state())
+    write_shared_json(Path(args.shared_json), shared)
+    print(f"diagnose-s519 complete: {args.checkpoint_label}; aggregates in the shared JSON, per-video records private")
+    return 0
+
+
 def _common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--split_manifest", default=DEFAULT_MANIFEST, help="approved pin name (not a path)")
     parser.add_argument("--split_contract_pins", default=None)
@@ -1493,6 +1703,20 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     diag.add_argument("--shared_json", required=True)
     diag.add_argument("--min_validation_evaluable", type=int, default=INPUT_MIN_VALIDATION, help=argparse.SUPPRESS)
     diag.set_defaults(func=cmd_diagnose)
+
+    s519 = sub.add_parser("diagnose-s519", help="S5-19: one evaluation label of one run (trainer-kept predictions)")
+    _common(s519)
+    s519.add_argument("--intermediate_root", required=True)
+    s519.add_argument("--intermediate_suffix", default="_pseudo3d.h5")
+    s519.add_argument("--evaluation_dir", required=True, help="the run's epochs/epoch_XXXX/evaluation directory")
+    s519.add_argument("--checkpoint_label", required=True, help="C1-3_s042_e05, C2-4_s100_e07_best, ...")
+    s519.add_argument("--expected_epoch", type=int, required=True)
+    s519.add_argument("--expected_checkpoint_sha256", required=True, help="from the run's epoch manifest")
+    s519.add_argument("--coordinate_mode", choices=("pixel", "mm"), required=True)
+    s519.add_argument("--private_out_dir", required=True)
+    s519.add_argument("--shared_json", required=True)
+    s519.add_argument("--min_validation_evaluable", type=int, default=INPUT_MIN_VALIDATION, help=argparse.SUPPRESS)
+    s519.set_defaults(func=cmd_diagnose_s519)
     return parser.parse_args(argv)
 
 

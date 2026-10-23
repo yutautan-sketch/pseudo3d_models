@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-10-23 JST |
-| 版 | 19（S19-4c受入・S19-4d着手条件の同期） |
+| 版 | 25（S19-4d受入・S19-4e着手条件の同期） |
 | 管理責任 | S5-16〜S5-20総括管理チャット |
 | 実装担当 | S5-19実装チャット |
-| 状態 | **S19-0〜S19-3・S19-4a〜4c受入済み（実装・静的監査の範囲）。報告書§35に従い、今回の変更のコミット成功と作業ツリーcleanを実装チャットが確認した後、S19-4d実装へ着手可。** CPU/GPU検証、実artifact・private読取り、正式学習は未承認 |
+| 状態 | **S19-0〜S19-3・S19-4a〜4d受入済み（実装・静的監査の範囲、報告書§41）。今回の変更のコミット成功・作業ツリーcleanを実装チャットが確認した後、S19-4eの実装へ着手可。Q4d-1は確定（遠隔FP＝P0の`gt_frame_far`＋`gt_absent_frame`の点数、Policy §6.4）。** CPU/GPU検証、実artifact・private読取り、正式学習は未承認 |
 
 ## 1. 文書の役割と運用
 
@@ -18,8 +18,8 @@
 | 本書 | 現在何を実装・検証しているか、どこまで実行してよいか |
 | [報告書](stage5_s5_19_report_to_policy_chat.md) | 計画の提案、判断依頼、管理回答、実装・検証・実機実行の証跡と履歴 |
 | [Policy](stage5_s5_19_policy.md) | S5-19の確定仕様の正本。本書・報告書と食い違う場合はPolicyを優先する |
-| [実装引継ぎv4](stage5_s5_19_implementation_handoff.md) §10〜11 | 採用済みのS19-0〜11と、他文書との対応 |
-| [検証仕様版7](stage5_s5_19_0_s6_4_verification_matrix.md)、[資源計画版5](stage5_s5_19_0_s6_5_resource_plan.md)、[実施計画版6](stage5_s5_19_0_s6_6_execution_plan.md)、[実行予定CSV](stage5_s5_19_execution_schedule.csv) | 確定済みの詳細仕様と固定予定 |
+| [実装引継ぎv5](stage5_s5_19_implementation_handoff.md) §10〜11 | 採用済みのS19-0〜11と、他文書との対応 |
+| [検証仕様版8](stage5_s5_19_0_s6_4_verification_matrix.md)、[資源計画版6](stage5_s5_19_0_s6_5_resource_plan.md)、[実施計画版7](stage5_s5_19_0_s6_6_execution_plan.md)、[実行予定CSV](stage5_s5_19_execution_schedule.csv) | 確定済みの詳細仕様と固定予定 |
 | [全体管理記録](../stage5_revision_management_record.md) | Stage 5全体の判断（D-043：base lossはCE、D-044：S5-19-0クローズ） |
 
 完了済みのS5-19-0の[調査管理書v1.74](stage5_s5_19_0_research_management.md)と[総括報告](stage5_s5_19_0_report_to_policy_chat.md)は設計根拠であり、本書・報告書とは分ける。旧archive、旧依頼書、返却時点の候補値で現行Policyを上書きしない。
@@ -47,7 +47,7 @@
 | --- | --- |
 | Q1 | 毎epoch、validation集約中に点単位指標（pooled・動画別AP、Recall@FPR1/5/10、hard Dice/P/R、TP0）、window不一致、M=1／M≥2層別を計算・保存する。frame存在・instance検出・FP空間分類・P0幾何は固定epoch5/10/20と補助bestの保持予測から事後に計算する（再推論なし、必須評価は省略しない）。固定epochの領域診断がそろうまで正式比較完了としない。sanity3は固定epochの別表で、採否集計に混ぜない。固定epochと一致する補助bestは、その固定epochの成果物（validation＋sanity3）・診断を参照する別名とし、再推論・再診断しない。固定epoch以外の補助bestはvalidation専用で、sanity3を追加推論しない（Q1-a・R2-1） |
 | Q2 | 比較・採否ロジック（入力schema、判定関数、最小CLI、合成fixture）はS19-4で実装、S19-5で静的監査、S19-6で43IDとは別の追加検証（A-CMP-1〜12、seed方向の期待caseを含む。R2-3）として合格を確認する。合格は正式初期9epochの開始条件。S19-11で実結果へ適用する |
-| R2-2 | Step 0のsplit manifestとepoch完了manifestを区別する。hash参照は一方向：評価成果物→checkpoint→coverage→評価来歴→epoch完了manifest。評価来歴はepoch完了manifestのhashを持たず、epoch完了manifestがそのepochの全ファイルのhashを持つ（実施計画版6 §5） |
+| R2-2 | Step 0のsplit manifestとepoch完了manifestを区別する。hash参照は一方向：評価成果物→checkpoint→coverage→評価来歴→epoch完了manifest。評価来歴はepoch完了manifestのhashを持たず、epoch完了manifestがそのepochの全ファイルのhashを持つ（実施計画版7 §5） |
 | Q3 | 専用サブパッケージ`stage5/s519/`と専用CLI（`train_stage5_s5_19.py`／`.sh`、`infer_stage5_s5_19.py`）。旧経路はS5-19 checkpointを拒否する（メタ情報とcontext keyの両方で識別）。幾何CLIへのS5-19用profile追加は可、既存profileの挙動は保持し回帰確認する |
 | Q4 | V-INF-3はV1とV2の両方で必須。段階別ID数はV1 30、V2 19、V3 2（V1・V2共通7、V1・V3共通1）、ユニーク43 |
 | Q5 | sampler順列は`s519-sampler-v1`（派生seedで初期化した専用CPU `torch.Generator`＋`torch.randperm`、全動画index順を基準）。global RNGは新規開始時にrun seedで初期化して保存し、resumeでは最後に復元する |
@@ -77,7 +77,7 @@
 
 ## 5. ステップと完了条件・状態
 
-ステップの定義は実装引継ぎv4 §10.1を正本とする。A〜D、V0〜V3、検証IDは既存文書の識別子をそのまま使う。
+ステップの定義は実装引継ぎv5 §10.1を正本とする。A〜D、V0〜V3、検証IDは既存文書の識別子をそのまま使う。
 
 | ステップ | 内容（要約） | 完了条件 | 状態 |
 | --- | --- | --- | --- |
@@ -85,7 +85,7 @@
 | S19-1〈A〉 | 動画入力、共有backbone、adapter、C0 | point paddingなし、全非空window保持、空動画の訪問、小windowの事前停止、既存state key、SA3取得とdecoder listの所有を静的確認 | **受入済み**（報告書§17、コード実装・静的監査の範囲。コミット`bab0e55`）。実行検証は未実施 |
 | S19-2〈B〉 | 共通tokenizer・fusion、C1四位置 | source/target対応、GT非依存のmask、M=1、zero-init、特徴リストの保持と再利用を静的確認 | **受入済み**（報告書§19、コード実装・静的監査の範囲）。実行検証は未実施 |
 | S19-3〈C〉 | C2、Config、初期化、state契約 | parameter数、保存key、共通初期tensor、構造・学習契約hash、不一致の拒否を仕様と対応付ける | **受入済み**（報告書§23、コード実装・静的監査の範囲）。実行検証は未実施 |
-| S19-4〈D〉 | 学習・推論・評価・記録の統合、比較・採否ロジックと合成fixture、検証harness・fixture | 学習・評価・保存・再開の経路がそろい、43検証項目と比較・採否の追加検証を実行できる状態。実行結果はまだ合格としない | **実装中**：4a〜4c受入済み（§25・§29・§35）。コミット成功・作業ツリーclean確認後に4d実装へ着手可。4d・4eは未着手。実行検証は未実施 |
+| S19-4〈D〉 | 学習・推論・評価・記録の統合、比較・採否ロジックと合成fixture、検証harness・fixture | 学習・評価・保存・再開の経路がそろい、43検証項目と比較・採否の追加検証を実行できる状態。実行結果はまだ合格としない | **実装中**：4a〜4d受入済み（§25・§29・§35・§41）。コミット成功・作業ツリーclean確認後に4e実装へ着手可。4eは未着手。実行検証は未実施 |
 | S19-5〈V0〉 | 全体静的監査 | 実行を妨げる指摘を解消し、対象コード・fixture・期待ID・出力形式を固定 | 未着手 |
 | S19-6〈V1〉 | CPU合成検証、比較・採否ロジックの追加検証 | V1必須項目が全てpass。CPUでの保存・再開後の継続が完全一致。追加検証もpass（正式初期9epochの開始条件） | 未着手 |
 | S19-7〈V2〉 | GPU合成検証 | V2必須項目がpass。M-1・最大規模L・K=2で全9条件がOOMなし、有効メモリ余裕10%以上 | 未着手 |
@@ -153,3 +153,10 @@ Q4c-1（報告書§31.3、条件付き採用）：teacher v7の入力preflight�
 - runの成果物確定は`run_complete`で判定し、後続の`attempt_end`の欠落・失敗と区別する。4eでは両記録の間の失敗も検証する。
 - `file_bytes`の非負整数（bool除外）検査と、現存fileの実sizeとの照合を補強推奨とする。整理済みfileの公開時sizeは維持する。
 - 全payloadのweights-only読戻しとstrict load、確定処理の各失敗境界・再試行、整理後のdisk見積りは報告書§34.4に従い4eで検証する。
+
+
+### S19-4dの受入条件と遠隔FP（報告書§37）
+
+S19-4dはR1・R2、R3a（幾何判定のseed順依存解消）、R4a（必須指標のseed集計・評価集合と除外理由）、順位表示の対応を確認し、実装・静的監査の範囲で受入済み（報告書§41）。4eではseedへの失敗・未定義の割当て交換による判定不変性、比較集計と集合の照合、共有からの動画対応情報除去を検証する。評価・順位の成立と最終選択の確定を区別し、最終判断は`final.status`で行う。`formal_comparison_complete`が真でも退化保留により`final.status=pending`となるcaseを含める。
+
+遠隔FPはP0の`n_gt_frame_far`＋`n_gt_absent_frame`（FP点数）とする。GT近傍FPと分類不能FPは加算しない。4区分・総FP点数・分類不能率を比較結果に併記し、総FP=0の率は未定義とする。同一GT・座標系・既存距離規則・固定評価集合を維持する。非悪化は3seed平均でC0の1.05倍以下、C0=0なら候補も0とし、分類不能率の新たな拒否閾値は設けない。Policy・検証仕様への同期と4eのcase追加は実装チャットが行う。

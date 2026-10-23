@@ -240,3 +240,42 @@ S5_18_GEOMETRY_SPEC = Spec(
         Item("gt.multiple_instances", "tables.{GROUP}.gt_side.multiple_instances.multi_instance_frames", "count"),
     ),
 )
+
+
+# ---- S5-19 geometry diagnosis, one evaluation label of one run (S19-4d) ----------
+#
+# Same tables as the S5-18 diagnosis; the groups follow the label's collection: a fixed epoch holds validation and
+# sanity_in_sample, a provisional best outside the fixed epochs holds validation only (report 11.1). The S5-17 /
+# S5-18 specs above are unchanged.
+
+
+def s5_19_geometry_spec(groups: Sequence[str]) -> Spec:
+    groups = tuple(groups)
+    if groups not in (("validation",), PREDICTION_GROUPS):
+        raise SharedSchemaError(f"S5-19 geometry groups must be validation, optionally with sanity: {groups}")
+    return Spec(
+        name="stage5_s5_19_geometry_diagnosis_v1",
+        vocabulary={"GROUP": groups, "PP": POSTPROCESSES, "REP": REPRESENTATIONS},
+        items=(
+            Item("label", "label", "object"),
+            Item("provenance", "provenance", "object"),
+            Item("constants.p2", "constants.p2_distance_raw_px", "number"),
+            Item("constants.p3", "constants.p3_top_k", "count"),
+            Item("representations", "representations", "list"),
+            Item("videos", "tables.{GROUP}.videos", "object"),
+            Item("presence", "tables.{GROUP}.postprocess.{PP}.presence_pooled", "confusion4"),
+            Item("detection", "tables.{GROUP}.postprocess.{PP}.detection_pooled", "confusion3"),
+            Item("fp_classes", "tables.{GROUP}.postprocess.{PP}.fp_classes_pooled", "object"),
+            Item("representation.denominators", "tables.{GROUP}.postprocess.{PP}.representations.{REP}.denominators",
+                 "denominators"),
+            Item("representation.relative_error",
+                 "tables.{GROUP}.postprocess.{PP}.representations.{REP}.relative_error_of_successes", "summary"),
+            Item("representation.abs_relative_error",
+                 "tables.{GROUP}.postprocess.{PP}.representations.{REP}.abs_relative_error_of_successes", "summary"),
+            Item("matched_pairs", "tables.{GROUP}.postprocess.{PP}.matched_pairs", "pairs"),
+            Item("gt.e_pseudo3d_reference", "tables.{GROUP}.gt_side.e_pseudo3d_reference.value_pseudo3d_units",
+                 "summary"),
+            Item("gt.bbox_consistency", "tables.{GROUP}.gt_side.bbox_consistency.iou_video_median", "summary"),
+            Item("gt.multiple_instances", "tables.{GROUP}.gt_side.multiple_instances.multi_instance_frames", "count"),
+        ),
+    )

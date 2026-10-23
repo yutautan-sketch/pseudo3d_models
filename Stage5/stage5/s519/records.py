@@ -14,6 +14,9 @@ from stage5.evaluation import roles
 from stage5.utils.split_identity import file_sha256
 
 from .errors import S519Error
+from .evaluation_records import (  # noqa: F401  (re-exported for the writers' callers)
+    COLLECTION_VALIDATION, COLLECTION_WITH_SANITY, EVALUATION_SCHEMA, GENERATIONS, VIDEO_EMPTY, VIDEO_PREDICTED,
+)
 from .evaluation import SplitPrediction, VideoPrediction
 
 # ----------------------------------------------------------------------------
@@ -32,15 +35,7 @@ from .evaluation import SplitPrediction, VideoPrediction
 # Video identities and paths stay in these private files.
 # ----------------------------------------------------------------------------
 
-EVALUATION_SCHEMA = "stage5_s5_19_evaluation_provenance_v1"
-# Who wrote the directory and how (report 31.1-R6): predictions kept by the trainer during validation, or a
-# separately approved re-inference from a recorded checkpoint.
-GENERATIONS: dict[str, str] = {"training_retained": "train_stage5_s5_19",
-                               "approved_reinference": "infer_stage5_s5_19"}
-VIDEO_PREDICTED = "predicted"
-VIDEO_EMPTY = "empty_no_window"  # visited, M = 0: no point, so no NPZ (not a missing prediction)
-COLLECTION_VALIDATION = "validation"
-COLLECTION_WITH_SANITY = "validation+train_sanity"
+# Writer-only constants; the ones the readers share are imported from stage5.s519.evaluation_records above.
 NPZ_KEYS = ("point_indices", "prob_femur", "pred_label", "vote_count")
 H5_COLUMNS = ("checkpoint", "split", "video_name", "h5_path", "video_status", "num_windows", "total_point_count",
               "valid_point_count", "valid_positive_count", "true_positive_count", "false_positive_count",

@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-10-23 JST |
-| 版 | 29（§35：S19-4c第3回静的監査・受入とS19-4d着手条件） |
+| 版 | 35（§41：S19-4d第3回静的監査・受入とS19-4e着手条件） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-4cを実装・静的監査の範囲で受入（§35）。今回の変更のコミット成功と作業ツリーcleanを実装チャットが確認した後、S19-4dの実装へ着手可。** CPU/GPU検証、実artifact・private・checkpointの読取り、学習は未実施 |
+| 状態 | **S19-4dを実装・静的監査の範囲で受入（§41）。今回の変更のコミット成功と作業ツリーcleanを実装チャットが確認した後、S19-4eの実装へ着手可。** CPU/GPU検証、実artifact・private・checkpointの読取り、学習は未実施 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -336,6 +336,12 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 27 | 2026-10-23 | §33に4c第2回静的監査を追記。R1・R3・R6と補足を確認。OrderedDictの保存前拒否、最終確定処理の復旧、整理後のdisk見積りを残修正事項とし、input_checkの入力内容への結び付けを補足。21ファイル構文確認・bash構文確認・diff check成功。4c受入・4d着手は保留 |
 | 28 | 2026-10-23 | §33（S19-4c第2回監査）への対応を§34に記録。R4a：`OrderedDict`（state dict）と`_metadata`を厳密に許可。R2a：確定処理の冪等化（pointerの確認・修復、既存auxの一致検査、`run_complete`記録、finalize-onlyの失敗記録）。R5a：manifestへ公開時のfile sizeを記録し、整理後も観測sizeを使う。§32.1のR6記述を訂正。Q4c-1にH5内容のfingerprintを追加。CPU/GPU実行・private読取り・学習なし |
 | 29 | 2026-10-23 | §35に第3回静的監査を追記。R4a・R2a・R5aの修正と文書同期を確認し、4cを実装・静的監査の範囲で受入。完了境界とfile size検査を非阻害の補足として記録。コミット完了確認後の4d実装着手を承認。実行検証なし |
+| 30 | 2026-10-23 | §35（S19-4c受入・4d着手承認）とコミット`a41b63b`・作業ツリーcleanを確認してS19-4dに着手。`diagnose-s519`・S5-19共有schema・評価記録reader・比較・採否ロジック・比較CLIを実装し、§35.2の完了境界と`file_bytes`検査を接続。§36に差分・仕様対応・判断依頼Q4d-1・A-CMP-2c/2dの具体値・残課題を記録。CPU/GPU実行・private読取り・学習なし |
+| 31 | 2026-10-23 | §37にS19-4d静的監査を追記。欠測runのQ計算、幾何入力失敗の伝達、必須未定義の判定、必須比較集計をR1〜R4として修正依頼。ユーザー採用に基づきQ4d-1の遠隔FP定義と併記条件を確定。26ファイル構文確認・bash構文確認・diff check成功。4d受入・4e着手は保留 |
+| 32 | 2026-10-23 | §37（S19-4d監査）への対応を§38に記録。R1：欠測時のQ未定義と途中順位の明示。R2：幾何の診断対象・入力失敗・停止状態の記録と比較入口での照合。R3：評価成立を先に確認、C2追加効果の3状態。R4：seed値・標本SD・範囲、動画別paired差の分布とseed別差。Q4d-1をPolicy §6.4・検証仕様版8へ同期し、参照版を引継ぎv5・資源計画版6・実施計画版7へ同期。CPU/GPU実行・private読取り・学習なし |
+| 33 | 2026-10-23 | §39に4d第2回静的監査を追記。R1・R2と遠隔FPの仕様同期を確認。幾何判定のseed順依存、必須比較集計・評価集合の残件をR3a・R4aとして修正依頼。順位の成立状態を補足。4d受入・4e着手は保留。実行検証なし |
+| 34 | 2026-10-23 | §39（S19-4d第2回監査）への対応を§40に記録。R3a：P0幾何の判定を全seedの状態収集後の総合判定へ変更（seed順に依存しない）。R4a：必須指標のseed別比較集計、point Precisionの報告、P0幾何・macro Diceの除外内訳。§39.3：Qの算出可否と正式比較の成立を別fieldへ。CPU/GPU実行・private読取り・学習なし |
+| 35 | 2026-10-23 | §41に4d第3回静的監査・受入を追記。R3a・R4aと順位表示の対応を確認。評価・順位成立と最終選択確定の区別を補足し、管理書を同期。コミット成功・作業ツリーclean確認後の4e実装着手を承認。実行検証なし |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -1615,3 +1621,252 @@ M=0動画を含む集合の書出しと欠落の区別、epoch1完了前の失�
 管理書を本回答に同期した。**今回の変更のコミット成功と作業ツリーがcleanであることを実装チャットが確認した後、S19-4dへ着手してよい。** 範囲は、既定の分割計画に基づく幾何の事後診断と比較・採否処理の実装・構文確認・静的確認とする。4cの評価出力、manifest・aux best・生成元来歴と、§35.2の完了境界を引き継ぐ。
 
 S19-4全体の受入、CPU/GPU検証、実artifact・private読取り、正式学習の追加承認は行わない。internal_testの封印と既定の検証gateを維持する。今回の管理側編集は本報告書と管理書のみであり、実装コードは変更していない。
+
+## 36. S19-4dの実装結果（2026-10-23 JST）
+
+§35を確認し、コミット`a41b63b`と作業ツリーがcleanであることを確かめてから着手した。§35.2の2件（完了境界の読取り側への引継ぎ、`file_bytes`の値の検査）もこの差分で接続した。
+
+### 36.1 変更ファイル
+
+| ファイル | 区分 | 内容 |
+| --- | --- | --- |
+| `Stage5/stage5/s519/evaluation_records.py` | 新規 | S5-19評価ディレクトリのstdlib専用reader（`parse_label`、`verify_evaluation_directory`）。torchをimportしないため、幾何CLIから使える。共有定数（schema名、生成元、空動画の状態、収録集合）をここへ移し、`records.py`はここからimportする |
+| `Stage5/stage5/s519/comparison.py` | 新規 | Policy §6.3〜6.6の判定関数（stdlibのみ） |
+| `Stage5/compare_stage5_s5_19_runs.py` | 新規 | 最小の比較CLI |
+| `Stage5/evaluate_stage5_geometry.py` | 変更（既存） | subcommand `diagnose-s519`と、その補助関数（`_check_s519_record_roles`、`load_evaluation_run_s519`、`cmd_diagnose_s519`）を追加。既存のsubcommand・関数は変更していない |
+| `Stage5/stage5/evaluation/shared_schema.py` | 変更（既存） | `s5_19_geometry_spec(groups)`を追加。既存のspecは変更していない |
+| `Stage5/stage5/s519/run_state.py` | 変更（4c受入済み） | `run_is_complete`（学習CLIから移動）、`verify_run`で`file_bytes`の値（boolを除く非負int）と現存fileの実sizeを照合 |
+| `Stage5/stage5/s519/records.py` | 変更 | 共有定数を`evaluation_records`からimport（内容は不変） |
+| `Stage5/train_stage5_s5_19.py` | 変更 | 完了判定を`run_state.run_is_complete`に置換（内容は不変） |
+| `docs/stage5/FILES.md` | 追記 | S19-4dの記載 |
+
+### 36.2 `diagnose-s519`（Q1、§11.1、R2-1）
+
+| 項目 | 実装 |
+| --- | --- |
+| ラベル | `<preset>_s<seed>_eNN`（固定epoch5/10/20、収録集合`validation+train_sanity`）または`<preset>_s<seed>_eNN_best`（固定epoch以外、`validation`だけ）。固定epochの`_best`は別名なので拒否し、固定ラベルの使用を案内する |
+| 入力の照合（読む前） | 評価来歴のschema・ラベル・収録集合・生成元（既定は学習時保持だけを受け付ける）・preset/seed・checkpointのepochとSHA-256（引数で与える期待値＝epoch完了manifestの値）・window、coverageと全成果物・全予測NPZのhash、予測fileの集合が記録と一致、split別の件数の記録。manifest上のvalidation role、split manifestのhash、sanity3の集合（固定epochのみ。validationだけの記録にsanity roleがあれば停止） |
+| 読込み | `summary.json`の各listが収録集合と完全一致（収録外のsplitにvideoがあれば停止）。`h5_metrics.csv`の`video_status`で予測済みと空動画（M=0）を分け、両方合わせて期待集合と一致し、空動画数が評価来歴と一致することを確認。checkpoint fileのhashを再照合 |
+| 解析 | 既存の`analyze_prediction_video`・`aggregate_predictions`・GT側の記述を変更せずに使う。空動画は解析せず、表に`videos`（list・空・解析数）として残す |
+| 出力 | 共有JSON（schema `stage5_s5_19_geometry_diagnosis_v1`、ラベル・preset・seed・epoch・収録集合・生成元、来歴は16桁に短縮したhash）を`s5_19_geometry_spec`（収録集合に応じたgroup）で検査してから書く。private記録（per-videoの結果、空動画、評価来歴）と生成時coverageは既存と同じ方式で、上書きしない |
+
+### 36.3 比較・採否ロジック（Policy §6.3〜6.6）
+
+| Policy | 関数 | 実装の要点 |
+| --- | --- | --- |
+| §6.4 改善した固定epoch | `improvement` | (1) pooled APの3seed平均差≥+0.005、(2) Recall@FPR1/5/10の3seed平均差≥+0.01が2水準以上、(3) 動画別APの3seed平均paired差の中央値>0かつ過半数（同値は勝ちに数えない、`n//2+1`以上）、(4) AP差が正のseedが2以上（0は正に数えない）。全て丸め前の値で比較。条件の判定に未定義値が関わる場合は判定不能 |
+| §6.4 改善の総合 | `judge_against` | 改善epochが固定3epoch中2以上、残りのepochの3seed平均AP差≥−0.005、各seedの3固定epoch平均AP差≥−0.005 |
+| §6.4 非悪化 | `non_deterioration`、`geometry_median` | 固定5/10/20の全てで：pooled Dice差≥−0.01、動画macro Dice（6runすべてで定義される共通集合、件数を記録）差≥−0.01、point Recall差≥−0.01、TP0（3seed平均で増加なし、各seedの増加≤1）、frame存在Recall・Precision差≥−0.02、遠隔FPの3seed平均≤C0の1.05倍（C0の平均が0なら候補も0）、P0幾何（各seedで両側定義の動画の絶対相対誤差中央値の差、その3seed平均≤0.05。C0で定義され候補で未定義の動画があれば非悪化不通過、共通集合が空なら判定不能）。Point Precisionは記録のみ |
+| §6.5 退化 | `degradation_onset`、`degradation_hold` | 各seedで、それまでの最高APより0.005以上低いepochが3連続したら持続的退化とし、開始はその最初のepoch。§6.6の表どおり、両方観測で候補が3epoch以上早い、またはC0は未観測で候補のみ観測なら保留 |
+| §6.3 Q・順位 | `q_score`、`compare_all` | Q＝9点（3seed×固定3epoch）のpooled AP平均。全9条件のQ順位、全8 context対C0、同位置C2-k対C1-kの4組（記述） |
+| §6.6 判定順序 | `judge_candidate` | 評価成立（全run完了・20epochの有限AP・固定epochの幾何）→非悪化→改善→退化→採用可能。状態は採用候補／不採用／保留／判定不能 |
+| §6.5〜6.6 構成選択 | `representative`、`c2_extra_effect`、`final_selection` | 方式ごとに`Q_max−Q<0.0025`の同程度集合（Q_maxとの差だけで判定し、連鎖させない）から、追加parameter最少、次に条件番号（位置k）の小さい順。C1・C2の代表がそろえば、C2の追加効果（ΔQ≥0.0025、平均AP差>0の固定epochが2以上、期間平均AP差>0のseedが2以上、C1に対する§6.4の非悪化）を満たすときだけC2、それ以外はC1。採用可能なC1がなければC2の代表、C1だけならその代表、どちらもなければC0を保持。判定不能の候補があれば最終選択は判定不能、保留の候補があれば保留解消まで確定しない |
+| §6.3 補助best | 比較CLI | 各runの`aux_best.json`をprivate記録に入れる（主判定は上書きしない） |
+
+比較CLIは、各runを`verify_run`で照合し、完了は`run_is_complete`（`run_complete`記録）で判定する（§35.2-1：`attempt_end`の欠落や後続の`technical_failure`記録だけで未完了とはしない）。epochごとの値はmanifestに載った`metrics.json`から、固定epochの幾何は`diagnose-s519`のprivate記録から読み、coverageでguardし、評価来歴のラベル・checkpoint hash（manifestの値）・生成元（学習時保持）と結び付ける。runや記録が欠ければ不完全として扱い、0で補わない。出力はprivate JSON（全値）と、集計だけの共有JSON（既存のprivacy検査を通す）。表示の整形は最小限。
+
+### 36.4 判断依頼
+
+**Q4d-1：「遠隔FP」の定義**
+
+- 背景：Policy §6.4は非悪化条件に「遠隔FP数（同じ固定評価対象で3seed平均がC0の1.05倍以下）」を置き、§6.2で「既存S5-17 P0由来の…FP空間分類」を使うとしているが、S5-17のFP空間分類の4区分（`gt_near`：同frameのGT断面の近傍、`gt_frame_far`：同frameだがGTから遠い、`gt_absent_frame`：GT陽性がないframe、`gt_scale_undefined`：GTの尺度が定義できず分類不能）のどれを「遠隔」とするかは、文書で固定されていない。
+- 推奨案：遠隔FP＝P0の`gt_frame_far`＋`gt_absent_frame`（GT断面の近傍でないFPのすべて）。`gt_near`はROI余白として扱い遠隔に含めない（Policy §6.4の「ROI余白と有害な過剰領域を区別」に対応）。`gt_scale_undefined`は分類できないので遠隔に含めず、件数をprivate記録で確認できる（非悪化の判定には使わない）。
+- 代替：(a) `gt_frame_far`だけ（GT陽性のないframeのFPを除く）。(b) 推奨案に`gt_scale_undefined`も加える（分類不能を保守的に遠隔へ）。
+- 実装：`comparison.REMOTE_FP_CLASSES`の1か所で定める。回答に合わせて固定し、実結果を見る前に確定する。
+
+### 36.5 A-CMP-2の具体値（§12.2-1）
+
+§11.3のcase 2c・2dを次の値に改める（他の改善条件は満たすfixtureを作り、失敗理由がseed方向だけであることを確認する）。
+
+| case | seed別AP差（42、100、200） | 3seed平均 | 正のseed | 期待結果 |
+| --- | --- | --- | --- | --- |
+| 2c | +0.016、0.0、−0.0001 | 約+0.0053（≥0.005） | 1（0は正に数えない） | seed方向の条件だけが不成立で、改善epochと判定しない |
+| 2d | +0.020、+1e-9、−0.004 | 約+0.0053（≥0.005） | 2（丸め前の+1e-9を正に数える） | seed方向を満たす（表示上の丸めで0に見えても正） |
+
+### 36.6 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全20ファイル、学習・推論・比較の各CLI、`evaluate_stage5_geometry.py`、`stage5/evaluation/shared_schema.py`、`stage5/models/model_factory.py`に実行し成功、`bash -n train_stage5_s5_19.sh`も成功した。`git diff --check`と新規fileの行末空白も問題なし。torch・numpyを使う処理、CLIは実行していない。
+
+### 36.7 後続への接続と残課題
+
+| 項目 | 内容 | 担当 |
+| --- | --- | --- |
+| A-CMP-1〜12 | §9.3・§11.3・§36.5の期待caseを合成fixtureで実装し、`comparison.py`をCPUで検証する（正式初期9epochの開始条件） | 4e（実行はS19-6） |
+| `diagnose-s519` | 合成の評価ディレクトリで、固定epoch・暫定bestの両方、別名ラベルの拒否、空動画、収録外splitの拒否、hash改変・生成元の拒否、共有JSONのspec検査を確認 | 4e |
+| 既存の回帰 | `evaluate_stage5_geometry.py`・`shared_schema.py`を変更したため、`check_dummy_geometry_core`、`check_dummy_geometry_cli_guard`、`check_dummy_geometry_supplement`、`check_dummy_s5_18_geometry_producer`、`check_dummy_s5_18_shared_schema`、`check_dummy_s5_18_compare`、`check_dummy_s5_18_val_agreement`を実機で再実行する | 4e・S19-6 |
+| 完了境界（§35.2-1） | `run_complete`記録後に`attempt_end`が欠けたrunを完了と読み、`technical_failure`記録だけで未完了としないこと（比較CLI・学習CLIの両方） | 4e |
+| Q4d-1 | 回答に合わせて`REMOTE_FP_CLASSES`を固定 | 回答後 |
+
+### 36.8 依頼
+
+S19-4dの差分の静的監査と、Q4d-1の判断をお願いしたい。監査結果を受けて4eへ進む。
+
+
+## 37. 第15回管理回答：S19-4d静的監査・Q4d-1正式回答（2026-10-23 JST）
+
+§36と更新11ファイル、関連する評価出力・既存幾何処理・Policy §6.2〜6.6を照合した。基本構成と数値条件は概ね妥当だが、欠測・入力失敗・必須未定義の扱いと必須報告に不足がある。**S19-4d受入とS19-4e着手は、R1〜R4の修正確認まで保留する。** Q4d-1はユーザーが推奨案を採用したため、§37.3を正式回答とする。
+
+### 37.1 修正依頼
+
+| ID | 根拠・影響 | 対応依頼 |
+| --- | --- | --- |
+| S19-4d-R1 | 比較CLIの`load_run`はrun欠測時に`epochs={}`を返す。一方、`comparison.q_score`は固定epochを直接参照するため、`judge_candidate`が判定不能を返しても、`compare_all`の順位計算で`KeyError`となる。途中runでも固定epochがなければ同様 | 欠測時のQは未定義とし、欠測理由を保持して比較結果を出す。全27runが揃う前の順位は途中の記述と明示し、欠けた候補を除外して正式順位・最終選択を確定しない。runなし、epoch途中、固定epoch欠測のcaseを追加する |
+| S19-4d-R2 | `cmd_diagnose_s519`は`input_failure`の動画をskipする。入力停止判定は共有JSONにはあるが、比較器が読むprivate診断記録に渡らない。比較CLIの`_geometry`は残った`prediction_records.validation`だけで集計するため、失敗動画が両側で落ちれば幾何の共通集合からも消え、frame指標・遠隔FPを縮小した集合で比較し得る | private記録にも期待集合・解析集合・入力失敗と理由・停止状態を保存し、比較入口で固定評価対象と一致することを検査する。入力失敗、正当なM=0、幾何手法の未定義を区別する。失敗による必須評価の欠落を、正常な動画除外や0として扱わず判定不能へ伝える |
+| S19-4d-R3 | `non_deterioration`は別項目に失敗があれば必須未定義より`deteriorated`を優先し、候補を不採用にする。`evaluation_complete`も幾何keyの存在だけでは必須値の成立を保証しない。また`c2_extra_effect`はC1に対する非悪化が未定義でも単なるFalseにし、最終選択をC1に確定し得る | Policy §6.6の評価成立を先に確認し、必須未定義と有効評価での基準未達を区別する。C2追加効果にも成立・不成立・判定不能を持たせ、必要な比較が未定義のまま最終選択を確定しない。ただし§6.4で明示された「C0で定義された必須幾何が候補で未定義なら非悪化不通過」の扱いは維持する。閾値条件が既知の値だけで確定できる場合と、判定に必要な値の未定義を区別し、機械的に全nullを同一扱いにしない |
+| S19-4d-R4 | Policy §6.3で要求する標本SD・範囲、動画別paired差の分布・seed別差が比較出力にない。共通集合も件数中心で、対象集合を追跡できない。生値を保存するだけでは必須の比較集計を提示したことにならない | privateに比較対象の共通集合・除外理由・動画別paired差とseed別差を保存し、共有側には平均・標本SD・範囲・分布要約・件数を追加する。動画identityや対応を復元できる動画別行は共有へ出さない。表示整形は最小限でよいが、必須情報は省略しない |
+
+R1〜R3は、欠測・未定義・失敗を「効果なし」や確定した勝者に変換しないための修正である。4eには上記の欠測case、両側／片側の入力失敗、必須未定義と別項目失敗の併存、C2対C1の必須非悪化未定義、比較集合・集計値の照合を追加する。今回の修正依頼によって検証実行を前倒ししない。
+
+### 37.2 対応確認できた事項
+
+- 固定epoch／補助bestラベルと収録集合の分離、固定epochの`_best`別名拒否。
+- Q、改善の数値条件、退化開始、Q_maxを基準にした同程度集合、追加parameter数による代表選択の基本ロジック。
+- `run_complete`による完了判定の共通化。`attempt_end`欠落だけで未完了としない契約の引継ぎ。
+- `file_bytes`の非負整数（bool除外）検査と現存fileの実size照合。
+- §36.5のA-CMP-2c・2dの修正値と、丸め前のseed方向判定。
+
+### 37.3 Q4d-1：遠隔FPの定義（ユーザー採用・確定）
+
+**遠隔FP＝P0の`gt_frame_far`＋`gt_absent_frame`とする。** 実装keyは`n_gt_frame_far`＋`n_gt_absent_frame`で、数える単位は教師有効background点に対するFPの**点数**である。frame数・instance数ではない。現行の`comparison.REMOTE_FP_CLASSES`の組合せを正式定義として固定する。
+
+同frame内でGTから離れたFPと、GT陽性がないframeのFPの両方を評価する。`gt_frame_far`だけでは後者を見落とし、`gt_scale_undefined`まで加える案は分類不能を遠隔と断定するため採用しない。
+
+付記条件は次のとおり。
+
+1. `gt_near`は遠隔FPへ加算せず、「GT近傍のFP」と記述する。有用なROI余白であることや後段処理への無害性を保証する表現にしない。
+2. `gt_scale_undefined`は遠隔FPへ加算しない。4区分の点数・総FP点数・分類不能率（`n_gt_scale_undefined / n_fp`）を比較結果にも併記する。総FP=0なら分類不能率は未定義として扱い、0へ置換しない。privateに詳細を保持し、共有にも集計値を出す。
+3. 同じGT・座標系・既存距離規則・固定評価集合で比較する。分類不能は近傍とも安全ともみなさず、その除外の影響を明示する。入力失敗による除外はR2で別途扱う。
+4. 非悪化の閾値はPolicyどおり、同じ固定評価対象の3seed平均がC0の1.05倍以下、C0平均が0なら候補も0とする。結果を見て分類・距離閾値・評価集合を選び直さない。分類不能率について新しい自動拒否閾値は追加しない。
+
+実装チャットはPolicy §6.4および関連する検証仕様へこの定義を同期し、4区分の総和が総FPと一致すること、遠隔FPの和、C0=0の分岐、分類不能の併記を4eのcaseへ反映すること。
+
+### 37.4 確認範囲と次の依頼
+
+管理側で`stage5/s519/`全20ファイル、学習・推論・比較CLI、幾何CLI、`shared_schema.py`、`model_factory.py`の計26ファイルのPython構文確認、launcherの`bash -n`、`git diff --check`が成功した。torch・numpy処理、CPU/GPU合成検証、CLI実行、実artifact・private・checkpoint読取り、学習は行っていない。
+
+実装チャットはR1〜R4の対応、Q4d-1の仕様同期と報告への接続を行い、管理書を更新して再監査を依頼すること。internal_testの封印と既定の検証gateを維持する。今回の管理側編集は本報告書と管理書のみであり、実装コードは変更していない。
+
+## 38. S19-4d監査（§37）への対応（2026-10-23 JST）
+
+§37の修正依頼R1〜R4に対応し、Q4d-1の正式定義を仕様文書へ同期した。S19-4eには着手していない。
+
+### 38.1 対応箇所
+
+| ID | 対応 | 箇所 |
+| --- | --- | --- |
+| S19-4d-R1 | `q_score`は欠けたepoch・APを`KeyError`にせず、9点のいずれかが欠ければQを未定義（`None`）にする。`evaluation_complete`も欠けたepochを安全に扱い、runなし・epoch途中・固定epoch欠測を欠測理由（runの注記を含む）として列挙する。`compare_all`は、27runのどれかが不完全なら順位を`provisional_descriptive`（途中の記述）とし、順位番号を付けない（全runが完全なときだけ`formal`で順位を付ける）。不完全なrunを`incomplete_runs`として出力する。最終選択は、判定不能の候補がある間は従来どおり`undetermined`で、欠けた候補を除いて勝者を決めない | `comparison.q_score`、`evaluation_complete`、`compare_all` |
+| S19-4d-R2 | `diagnose-s519`のprivate記録に、groupごとの`inventory`（固定評価対象のlist、M=0の動画、入力失敗の動画とその理由、解析した動画、入力停止判定）を保存する。共有表にも入力失敗数を加えた。比較CLIは、`inventory.listed`がmanifestのvalidation（固定評価対象）と一致し、解析・M=0・入力失敗が重複なくその全体を分けること、private結果のkeyが解析集合と一致すること、FPの4区分の和が総FP数と一致することを検査し、違えば停止する。入力失敗が1件でもある、または表が停止状態なら、その幾何記録の状態を`input_failure`／`suspended`とし、`evaluation_complete`がその候補（とC0）の評価を不成立にする（判定不能へ伝わる）。正当なM=0は除外として記録し、幾何手法の未定義（表現の`failure`）は従来どおり動画別の`None`で、§6.4の規則（C0で定義・候補で未定義なら非悪化不通過、両側未定義は除外）で扱う。S5-18の共有記録ではvalidation18の全動画が評価可能だった | `evaluate_stage5_geometry.cmd_diagnose_s519`、`compare_stage5_s5_19_runs._geometry`、`comparison.evaluation_complete` |
+| S19-4d-R3 | 候補の判定では、run単位の評価成立に加えて、必要な値の成立を先に確認する（`established`）。非悪化のいずれかの値、または改善条件の判定に必要な値が未定義なら、別の項目が既に基準未達でも状態は`undetermined`（判定不能。基準未達の項目も記録する）。値がそろってから非悪化→改善→退化の順に判定する。C0で定義され候補で未定義のP0幾何は、Policy §6.4どおり未定義ではなく非悪化の不通過として扱う。非悪化の各項目は、既知の値で閾値の成否が決まるもの（True／False）と、必要な値の未定義（None）を分けて持つ。C2追加効果は`satisfied`／`not_satisfied`／`undetermined`の3状態とし、既知の値（ΔQ・epoch・seedの条件、またはC1に対する非悪化の不通過）で決まる場合はそれに従い、C1に対する非悪化が未定義なら`undetermined`として最終選択を確定しない | `comparison.non_deterioration`、`established`、`judge_candidate`、`c2_extra_effect`、`final_selection` |
+| S19-4d-R4 | 各固定epochで、AP差の3seed値・平均・標本SD・範囲（`ap_seed_stats`）、Recall@FPR各水準の同じ集計、動画別paired差の分布（最小・四分位・中央値・最大、正負0の件数）とseed別の分布（`per_seed`）、macro Diceのseed別差と集計を出力する。共通集合・除外した動画とその理由（どのrunで未定義か）・動画別のpaired差とseed別差は`private`として結果に保持し、比較CLIはprivate JSONに残して、共有JSONからは`private`を全て除く（動画identityや対応を復元できる行を共有へ出さない）。C2追加効果にも期間平均AP差のseed集計を加えた | `comparison.seed_stats`、`distribution`、`paired_video_ap`、`improvement`、`_macro_on_common`、`c2_extra_effect`、`compare_stage5_s5_19_runs._strip_private`、`_shared_view` |
+
+### 38.2 Q4d-1の仕様同期（§37.3）
+
+- Policy §6.4の「遠隔FP数」の行に、定義（P0の`gt_frame_far`＋`gt_absent_frame`の**点数**、frame・instance数ではない）、`gt_near`の記述上の扱い、`gt_scale_undefined`を加えず4区分・総FP・分類不能率（総FP=0なら未定義）を併記すること、同じGT・座標系・距離規則・固定評価集合での比較と事後の選び直し禁止、分類不能率に自動拒否閾値を置かないことを追記した。
+- 検証仕様を版8とし、V-INF-4に、遠隔FPの定義と、4区分の和＝総FP、遠隔FPの和、C0平均0の分岐、分類不能の併記を手計算例で照合することを追加した。ID数43と基準は変えていない。
+- 実装：`comparison.REMOTE_FP_CLASSES`を正式定義としてコメントを更新した。比較CLIは4区分の点数・総FP・分類不能率（総FP=0なら`None`）を各幾何記録に持ち、非悪化の値（`fp_classes`）として候補・C0の両側をseed別に出力する。
+- 検証仕様の版を上げたため、参照する文書を同期した：実装引継ぎv5、資源計画版6、実施計画版7、Policy（§7.3〜7.5の参照、最終更新日）、管理書、受領記録。内容の変更は遠隔FPの定義だけである。
+
+### 38.3 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全20ファイル、学習・推論・比較CLI、`evaluate_stage5_geometry.py`、`shared_schema.py`、`model_factory.py`に実行し成功した。`git diff --check`と新規fileの行末空白も問題なし。CLI・torch・numpyの処理は実行していない。
+
+### 38.4 4eの検証caseへの追加（§37.1）
+
+runなし・epoch途中・固定epoch欠測での比較出力（Qの未定義、途中順位、最終選択なし）、片側・両側の入力失敗と停止状態（判定不能へ伝わること、M=0の正当な除外との区別）、inventoryの不一致での停止、必須未定義と別項目の基準未達の併存（判定不能）、C2対C1の必須非悪化が未定義の場合（最終選択なし）、比較集合・除外理由・seed集計・分布の照合と、共有JSONに`private`が残らないこと。遠隔FPは4区分の和、C0平均0の分岐、分類不能率の未定義（総FP=0）を含める。
+
+### 38.5 依頼
+
+§38の再監査をお願いしたい。S19-4dの受入と4eの着手判断を受けてから4eへ進む。
+
+
+## 39. 第16回管理回答：S19-4d第2回静的監査・残修正事項（2026-10-23 JST）
+
+§38、修正コードおよび関連仕様を再監査した。R1・R2とQ4d-1の対応は確認できたが、R3・R4に残件がある。**S19-4d受入とS19-4e着手は、以下の修正確認まで保留する。** 指摘は静的読解によるもので、実行による再現結果ではない。
+
+### 39.1 対応確認
+
+| 項目 | 確認結果 |
+| --- | --- |
+| R1：欠測run | `q_score`が欠けた固定epoch・APを安全に未定義とし、欠測理由、途中順位、最終選択を区別する修正を確認。§39.3の状態表示補足は残る |
+| R2：幾何入力失敗 | 診断private記録のinventory、固定集合と解析・空動画・入力失敗の分割照合、停止状態と入力失敗の判定不能への伝達を確認 |
+| R3：必須未定義 | `established`による評価成立の先行確認、C2追加効果の3状態化を確認。ただし幾何関数内部の早期returnにR3aが残る |
+| R4：比較報告 | AP・Recall@FPR・macro Diceのseed集計、動画別AP差の分布とprivateな対応表、共有からの`private`除去を確認。残る出力不足はR4a |
+| Q4d-1 | 遠隔FP＝P0の`gt_frame_far`＋`gt_absent_frame`の点数、4区分・総FP・分類不能率（総FP=0なら未定義）の出力、Policy・検証仕様と参照版の同期を確認。定義・閾値は変更しない |
+
+### 39.2 残修正事項
+
+| ID | 根拠・具体例 | 修正条件 |
+| --- | --- | --- |
+| S19-4d-R3a | `comparison.geometry_median`は、最初に見つかった片側未定義（`lost`）または共通集合なしで即座にreturnする。例えばseed42が「C0で定義・候補で未定義」、seed100が「共通評価可能動画なし」なら、後者を調べず非悪化不通過になる。両状況のseedを交換すると判定不能になる。したがって3seed全体の成立状態が確認されず、seedの確認順で判定が変わる | 全3seedの状態・失敗・未定義を収集してから、評価成立を先に確認する既定の優先順で総合判定する。必要値の未定義が残る場合は判定不能とし、既に確認できた非悪化不通過も別途記録する。「C0で定義・候補で未定義」は引き続き既知の非悪化不通過として扱う。早期returnで他seedの状態を隠さない |
+| S19-4d-R4a | pooled Dice、point Recall／Precision、frame指標等のseed別比較・標本SD・範囲はまだ揃っていない。Point Precisionはprivateの生値にあるが共有比較結果にない。またP0幾何のseed別共通集合・除外内訳がなく、macro Diceも除外した動画のlistだけで、どの側・seedの未定義による除外かが記録されない | Policy §6.3の必須指標について同seed差・3seed平均・標本SD・範囲・全値の比較集計を揃える。point Precisionは報告項目として追加し、単独の拒否条件にはしない。P0幾何のseed別共通集合・片側／両側未定義の内訳、macro Diceの除外理由をprivateへ保存し、共有には件数・集計値だけを出す。入力失敗と正当な未定義を混同せず、未定義を0に置換しない |
+
+4eの検証caseには、片側幾何未定義と別seedの共通集合なしを併存させ、seedへの割当てを交換しても総合判定が変わらないことを追加する。全seedの状態が記録されること、全て成立した場合の中央値差・3seed平均が従来の式と一致することも確認する。R4aは各指標の全値・平均・標本SD・範囲と評価集合を手計算例で照合し、共有へ動画対応情報が残らないことを確認する。
+
+### 39.3 順位の成立状態への補足
+
+`compare_all`の`q_ranking_status`は`evaluation_complete`によるrun単位の完備性だけで`formal`になる。全runと幾何記録が存在しても、必須値が未定義で採否が判定不能の場合がある。Q自体を算出できることと、正式比較全体が成立したことを区別し、状態表示を補足すること。例えばQ算出可否と必須評価成立を別fieldにし、未定義が残る場合には正式比較完了ではない旨と理由を明示する。欠けた候補を除いて最終選択を確定しない契約は維持する。
+
+### 39.4 確認範囲と次の依頼
+
+管理側でPython計26ファイル、launcherの`bash -n`、`git diff --check`が成功した。対象は`stage5/s519/`全20ファイル、学習・推論・比較CLI、幾何CLI、`shared_schema.py`、`model_factory.py`。torch・numpy処理、CPU/GPU合成検証、CLI実行、実artifact・private・checkpoint読取り、学習は行っていない。
+
+実装チャットはR3a・R4aと順位表示の補足に対応し、管理書・検証caseを同期して再監査を依頼すること。internal_testの封印と既定の検証gateを維持する。今回の管理側編集は本報告書と管理書のみで、実装コードは変更していない。
+
+## 40. S19-4d第2回監査（§39）への対応（2026-10-23 JST）
+
+§39の残件R3a・R4aと§39.3の補足に対応した。変更は`Stage5/stage5/s519/comparison.py`と`Stage5/compare_stage5_s5_19_runs.py`だけである。S19-4eには着手していない。
+
+### 40.1 対応箇所
+
+| ID | 対応 | 箇所 |
+| --- | --- | --- |
+| S19-4d-R3a | `geometry_median`は早期returnをやめ、全3seedについて、共通集合（両側定義）、候補だけ未定義（C0で定義・候補で未定義＝既知の不通過）、C0だけ未定義、両側未定義、および共通集合がある場合の中央値差を先に集める。そのうえで既定の優先順で総合判定する：いずれかのseedに共通集合がなければ`undetermined`（判定不能。既知の不通過があるseedも`seeds_with_lost`に記録する）、そうでなく片側未定義（候補だけ未定義）のseedがあれば`deteriorated`、どちらもなければ3seed平均の中央値差≤0.05で判定する。判定はseedの並び順に依存しない。全seedで成立した場合の中央値差と3seed平均は従来と同じ式 | `comparison.geometry_median` |
+| S19-4d-R4a | 新しい`seed_comparison`で、各指標について候補・C0のseed別の値、同seed差、その平均・標本SD・範囲・全値、未定義だった側とseedを出す。これをpooled Dice、point Recall、point Precision（報告項目。単独の拒否条件にはしない）、frame存在のRecall・Precisionに使う。TP0と遠隔FPにも候補・C0のseed値と差の集計（遠隔FPは両側の3seed平均も）を加えた。AP・Recall@FPR・macro Diceの集計（§38）は維持。P0幾何はseedごとに共通集合・片側／両側未定義の動画を`private`に、件数（共通・候補だけ未定義・C0だけ未定義・両側未定義）と中央値差、3seedの集計を通常の出力に持つ。macro Diceの除外動画は、どの側・seedで未定義だったかを`private`に保存する。共有JSONは`private`を全て除くので、件数と集計値だけが出る。入力失敗は§38のとおり評価不成立として別に扱い、ここでの未定義（幾何手法の未定義、Diceの両側空）と混同しない。未定義を0にしない | `comparison.seed_comparison`、`non_deterioration`、`_macro_on_common`、`geometry_median` |
+| §39.3 | `compare_all`に`status`（`q_computable`：全9条件のQが算出できる、`all_runs_complete`、`all_required_values_established`：判定不能の候補がない、`formal_comparison_complete`：その両方、`not_complete_because`：理由）を追加した。順位は`formal_comparison_complete`のときだけ`formal`で順位番号を付け、それ以外は`provisional_descriptive`とする（全runと幾何記録がそろっても、必須値が未定義なら正式比較完了としない）。欠けた候補・判定不能の候補を除いて最終選択を確定しない契約は維持する。比較CLIの共有JSONにも`status`を出す | `comparison.compare_all`、`compare_stage5_s5_19_runs._shared_view` |
+
+使わなくなった`_seed_mean_diff`は削除した。
+
+### 40.2 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全20ファイル、学習・推論・比較CLI、`evaluate_stage5_geometry.py`、`shared_schema.py`、`model_factory.py`に実行し成功した。`git diff --check`と変更fileの行末空白も問題なし。CLIの実行やtorch・numpyの処理はしていない。
+
+### 40.3 4eの検証caseへの追加（§39.2）
+
+- seed42に「C0で定義・候補で未定義」、seed100に「共通評価可能動画なし」を置いたcaseと、そのseedの割当てを入れ替えたcaseで、総合判定がどちらも`undetermined`で、既知の不通過がどちらも記録されること。全seedの状態（件数）が出力されること。全seedで成立した場合の中央値差・3seed平均が手計算と一致すること。
+- pooled Dice、point Recall・Precision、frame存在Recall・Precision、TP0、遠隔FPの各指標で、seed値・差・平均・標本SD・範囲を手計算例と照合する。未定義のseedがある場合に差が未定義となり、0にならないこと。P0幾何・macro Diceの除外内訳がprivateに残り、共有JSONに動画対応が残らないこと。
+- 全runがそろい必須値に未定義が残る場合に、`q_computable`は真でも`formal_comparison_complete`は偽で、順位が途中の記述になり、理由が出力されること。
+
+### 40.4 依頼
+
+§40の再監査をお願いしたい。S19-4dの受入と4eの着手判断を受けてから4eへ進む。
+
+
+## 41. 第17回管理回答：S19-4d第3回静的監査・受入（2026-10-23 JST）
+
+§40、修正コード・管理書を再監査した。**R3a・R4aの対応を確認し、S19-4dを実装・静的監査の範囲で受け入れる。** 実行検証の合格やS19-4全体の完了を意味しない。
+
+### 41.1 再監査結果
+
+| 項目 | 確認結果・判断 |
+| --- | --- |
+| R3a：seed順依存 | `geometry_median`が全3seedの状態を収集してから総合判定し、必要値の未定義と既知の不通過を両方記録する修正を確認。対応受入 |
+| R4a：必須比較集計 | pooled Dice・point Recall／Precision・frame存在Recall／Precision・TP0・遠隔FPのseed値と差の集計、P0幾何・macro Diceの比較集合と除外理由を確認。point Precisionを単独の拒否条件にしていない。対応受入 |
+| 共有情報 | 動画対応情報を`private`に保持し、共有出力から再帰的に除去する接続を確認。件数と集計値は共有に残す |
+| §39.3：順位表示 | Q算出可否、run完備性、必須値の成立を分け、候補の必須未定義が残る場合に途中順位とする修正を確認 |
+| 既受入の修正・Q4d-1 | §39.1のR1・R2と遠隔FPの確定定義・仕様同期を引き継ぐ。今回、定義や閾値を変更しない |
+
+### 41.2 後続への非阻害補足
+
+`formal_comparison_complete`は退化による保留候補があっても真になる。後続の表示・読取りでは、**評価・順位の成立と最終選択の確定を分け、最終判断には`final.status`を使う**こと。順位がformalという理由だけで採用確定・次段階への引渡しを行わない。4eでは評価成立・Q算出可能でも退化により`final.status=pending`となるcaseを確認する。これは今回の受入を妨げない補足である。
+
+§40.3のseed割当て交換による判定不変性、各指標の手計算との照合、評価集合と除外内訳、未定義の保持、共有JSONからの動画対応情報除去、Q算出可否と必須値成立の区別を4eへ引き継ぐ。
+
+### 41.3 確認範囲
+
+管理側で`stage5/s519/`全20ファイル、学習・推論・比較CLI、幾何CLI、`shared_schema.py`、`model_factory.py`の計26ファイルのPython構文確認、launcherの`bash -n`、`git diff --check`が成功した。torch・numpy処理、CPU/GPU合成検証、CLI実行、実artifact・private・checkpoint読取り、学習は行っていない。
+
+### 41.4 次の着手範囲
+
+管理書を本回答に同期した。**今回の4d実装・修正・文書更新のコミット成功と作業ツリーがcleanであることを実装チャットが確認した後、S19-4eへ着手してよい。** 範囲は、既定の分割計画に基づく検証harness・合成fixture・専用input_checkと正式入口への接続の実装、構文確認・静的確認とする。比較・採否のA-CMP、4cの保存／復旧、4dの幾何・比較・共有出力、既存経路の回帰caseを対応付ける。
+
+検証実行は既定のV0〜V3のgateと承認範囲に従う。S19-4全体の受入、CPU/GPU検証、実artifact・private読取り、正式学習の追加承認は行わない。internal_testの封印を継続する。今回の管理側編集は本報告書と管理書のみで、実装コードは変更していない。

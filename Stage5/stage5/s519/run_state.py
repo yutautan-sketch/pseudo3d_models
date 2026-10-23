@@ -288,8 +288,17 @@ def verify_run(run: RunDirectory, identity: Mapping[str, Any]) -> list[int]:
         if expected_update:
             running = ap
         listed = {**manifest["files"]["permanent"], **manifest["files"]["prunable"]}
-        if set(manifest.get("file_bytes") or {}) != set(listed):
+        sizes = manifest.get("file_bytes") or {}
+        if set(sizes) != set(listed):
             raise S519Error("run_record_broken", f"epoch {epoch}: file sizes do not match the file list")
+        for relative, size in sizes.items():
+            # Report 35.2-2: a non-negative int (bool excluded); a file still present must have that size. A pruned
+            # file keeps its recorded size (never replaced by 0).
+            if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+                raise S519Error("run_record_broken", f"epoch {epoch}: recorded size of {relative} is invalid")
+            path = run.root / relative
+            if path.is_file() and path.stat().st_size != size:
+                raise S519Error("run_record_broken", f"epoch {epoch}: {relative} differs from its recorded size")
         for relative, digest in manifest["files"]["permanent"].items():
             path = run.root / relative
             if not path.is_file() or file_sha256(path) != digest:
@@ -309,6 +318,18 @@ def verify_run(run: RunDirectory, identity: Mapping[str, Any]) -> list[int]:
             elif epoch not in pruned:
                 raise S519Error("run_record_broken", f"epoch {epoch}: {relative} missing without a pruning record")
     return epochs
+
+
+def run_is_complete(run: RunDirectory) -> bool:
+    """Complete = aux_best.json exists AND a run_complete ledger event names its current SHA-256 (report 33.2-R2a,
+    35.2-1). The boundary is the run_complete record: a missing attempt_end after it, or a later technical_failure
+    entry, does not make the run incomplete; aux_best.json alone does not make it complete."""
+    aux = run.root / "aux_best.json"
+    if not aux.is_file():
+        return False
+    digest = file_sha256(aux)
+    return any(entry.get("event") == "run_complete" and entry.get("aux_best_sha256") == digest
+               for entry in _read_jsonl(run.ledger))
 
 
 def run_size_bytes(run: RunDirectory) -> int:

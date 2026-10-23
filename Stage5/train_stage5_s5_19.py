@@ -26,7 +26,7 @@ from stage5.s519.records import RunIdentity, SplitInput, write_evaluation_direct
 from stage5.s519.run_state import (  # noqa: E402
     FIXED_EPOCHS, RUN_SCHEMA, TOTAL_EPOCHS, RunDirectory, _hash_tree, _replace_json, _write_json_new,
     checkpoint_payload, estimate_remaining_bytes, logical_run_id, prune_provisional_best, read_completed_run,
-    load_manifest, resume_run, s519_epoch_record, save_checkpoint, select_aux_best, update_best, verify_run,
+    load_manifest, resume_run, run_is_complete, s519_epoch_record, save_checkpoint, select_aux_best, update_best, verify_run,
     write_epoch_manifest,
 )
 from stage5.s519.runtime import check_resources, code_record, resource_snapshot, runtime_record  # noqa: E402
@@ -171,17 +171,6 @@ def _expected_pointers(run: RunDirectory) -> dict[str, dict[str, Any]]:
     return pointers
 
 
-def _run_complete(run: RunDirectory) -> bool:
-    """Complete = aux_best.json exists AND a run_complete event names its current SHA-256 (not the file alone)."""
-    aux = run.root / "aux_best.json"
-    if not aux.is_file() or not run.ledger.is_file():
-        return False
-    digest = file_sha256(aux)
-    return any(entry.get("event") == "run_complete" and entry.get("aux_best_sha256") == digest
-               for entry in (json.loads(line) for line in run.ledger.read_text(encoding="utf-8").splitlines()
-                             if line.strip()))
-
-
 def _finalize(run: RunDirectory, identity: dict[str, Any], preset: str, run_seed: int, attempt: str) -> None:
     """After epoch 20, idempotent (report 33.2-R2a): from the verified manifests and the epoch-20 checkpoint,
     confirm or repair the latest / best pointers, write aux_best.json or check that an existing one equals the
@@ -296,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
             resumed_from, mode = 0, "restart_before_first_epoch"
         elif completed[-1] == TOTAL_EPOCHS:
             # Report 31.1-R2 / 33.2-R2a: every epoch is complete; only the finalisation is (re)done.
-            if _run_complete(run):
+            if run_is_complete(run):
                 raise S519Error("config_invalid", f"{run_id} is already complete")
             if args.stop_after_epoch != TOTAL_EPOCHS:
                 raise S519Error("config_invalid", "finalisation runs with --stop_after_epoch 20")
