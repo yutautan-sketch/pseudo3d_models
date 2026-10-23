@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-10-23 JST |
-| 版 | 21（§27：S19-4b静的監査・修正依頼） |
+| 版 | 23（§29：S19-4b再監査・受入と4c着手承認） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-0〜S19-3・S19-4a受入済み。S19-4bは§27の評価出力R1〜R3の修正対応待ち。S19-4b受入・4c着手は修正確認まで保留。** CPU/GPU検証、実artifact・private・checkpointの読取り、学習は未実施 |
+| 状態 | **S19-0〜S19-3・S19-4a・4b受入済み（4bはコード実装・静的監査の範囲、§29）。今回の修正コミット完了確認後、4cの実装・構文確認・静的確認へ着手可。4cは未着手。** CPU/GPU検証、実artifact・private・checkpoint読取り、学習は未実施 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -328,6 +328,8 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 19 | 2026-10-23 | §25にS19-4aの監査・受入を記録。5段階の分割を確認しS19-4b着手を承認。ゼロ損失生成・labels shape・正式学習入口の契約接続を非阻害の補足として引継ぎ。14ファイル構文確認・diff check成功。実行検証なし |
 | 20 | 2026-10-23 | §25（S19-4a受入・4b着手承認）を管理書へ同期し、§25.2のloss補強2件を反映。S19-4b（`evaluation.py`・`inference.py`）を実装し、§26に差分・仕様対応・残課題を記録して静的監査を依頼。S19-4aは未コミットのため、4a・4bのファイル区分を明記。CPU/GPU実行・private読取り・学習なし |
 | 21 | 2026-10-23 | §27にS19-4b監査結果を追記。動画別Recall@FPR、window不一致の動画別内訳、点単位指標のM層別を修正依頼として記録。推論CLIの4c移管と4aのloss補強を確認。15ファイル構文確認・diff check成功。4b受入・4c着手は修正確認まで保留 |
+| 22 | 2026-10-23 | §27（S19-4b監査）への対応を§28に記録。R1：動画別Recall@FPRとmacro。R2：動画別のwindow不一致内訳。R3：M=1／M≥2層別の点単位指標。非阻害補足：Datasetのwindow設定の型検査。4c着手は再監査後とする。CPU/GPU実行・private読取り・学習なし |
+| 23 | 2026-10-23 | §29に4b再監査結果を追記。R1〜R3とwindow設定型検査の対応を受入。15ファイル構文確認・diff check成功。管理書を同期し、修正コミット完了確認後の4c実装着手を承認。overall・空の層の出力形式を後続へ引継ぎ |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -1284,3 +1286,65 @@ S19-4bの差分の静的監査をお願いしたい。4aの差分のコミット
 4aと4bの変更は分割してコミットしてよい。4aは受入済みの学習中核・旧経路guard・持越し検査・loss補強、4bは評価・推論libraryと対応するエラー定義を対象とする。現行の文書更新は4b側にまとめ、4a受入と4b修正待ちの区別を本書に保持する。**4bのコミットは作業記録であり、受入・4c着手の承認ではない。**
 
 実装チャットはR1〜R3の対応を追記して再監査を依頼し、管理書を修正対応待ちへ同期すること。internal_testの封印を継続する。今回の管理側編集は本報告書のみで、実装コードは変更していない。
+
+## 28. S19-4b監査（§27）への対応（2026-10-23 JST）
+
+4a・4bの分割コミット（`e4e2864`、`af10165`）を確認した。§27では**S19-4b受入とS19-4c着手がR1〜R3の修正確認まで保留**とされているため、今回はR1〜R3と非阻害の補足に対応し、4cには着手していない。変更は`Stage5/stage5/s519/evaluation.py`（指標部分の再構成）と`inference.py`だけで、集約・推論の経路は変えていない。
+
+### 28.1 対応箇所
+
+| ID | 対応 | 箇所 |
+| --- | --- | --- |
+| S19-4b-R1 | 各動画にRecall@FPR 1/5/10%を追加した。各水準の値・実FPR・threshold・動作点（観測thresholdか全陰性か）、または理由付きの未定義（陽性なし・陰性なし・教師有効点なし）を記録する。動画間集計として、各水準のmacro（平均・中央値・定義件数・未定義件数・未定義理由の内訳）を追加した。未定義の動画は0埋めせず件数に数える | `_recall_at_fpr`、`_video_metrics`、`point_metrics`の`macro.recall_at_fpr`、`_macro`（理由の内訳を追加） |
+| S19-4b-R2 | 各動画の結果に`window_disagreement`を追加し、全点・GT陽性・GT陰性ごとに対象点数、spreadの平均・中央値、陽陰性混在率を返す。2window以上の点がなければ値を`None`とし、理由`no_point_with_two_or_more_votes`を付ける。split全体の集計（全点の平均・中央値・混在率、層別）は`window_disagreement`として別に残し、動画別内訳と区別した。全体集計で従来`video_spread_median`としていた量は「動画別spread平均の中央値」であることが分かるよう`video_spread_mean_median`へ改名し（平均も`video_spread_mean_mean`）、各動画の中央値は動画別内訳に置く | `video_disagreement`、`_disagreement_values`、`_disagreement`、`window_disagreement`、`_video_metrics` |
+| S19-4b-R3 | `split_metrics`の出力を`overall`（全動画）と`strata`（`M1`・`M2plus`）に分けた。各層はoverallと同じ点単位指標（pooledのAP・AUROC・Recall@FPR・Dice/P/R、macroのAP・Recall@FPR・Dice・P・R、TP0、動画数）を持つ。動画のない層は`empty_stratum`、教師有効点のない層は`no_supervised_point`の理由付き未定義とし、split全体の失敗（停止）とは区別する | `point_metrics`、`split_metrics` |
+| 非阻害補足（§27.2） | `check_dataset_window`は、window幅・strideがbool以外のint、tailがboolであることを、値の比較の前に確認する。`16.9`や`True`を整数として扱わない | `inference.check_dataset_window` |
+
+### 28.2 `split_metrics`の出力（現行）
+
+| key | 内容 |
+| --- | --- |
+| `overall` | 全予測動画の`pooled`（points、positive、AP、AUROC、Recall@FPR、TP・FP・FN・TN、Dice・P・R）、`macro`（AP、Recall@FPRの各水準、Dice、P、R）、`tp0`、`videos` |
+| `strata.M1`／`strata.M2plus` | 同じ構成。空・教師なしの層は`videos`と`undefined_reason` |
+| `window_disagreement` | split全体と層別の集計（全点・GT陽性・GT陰性） |
+| `per_video` | 各動画のAP、Recall@FPR、TP・FP・FN・TN、Dice・P・R、TP0、M・層、window不一致内訳 |
+| `videos`・`empty_videos`・`windows`・`loss`・`seconds` | 件数、validation loss（ΣS/ΣZ）、所要時間 |
+
+### 28.3 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全15ファイルに実行し、成功した（`__pycache__`は削除）。`git diff --check`も問題なし。torchを使う処理は実行していない。
+
+### 28.4 4eでの検証caseへの接続
+
+§27.1の指定どおり、次の手計算例をV-INF-4のfixtureに含める：動画別とpooledでAP・Recall@FPRが異なる例、動画別spread平均の中央値と各動画のspread中央値が異なる例、2window以上の点が0の動画、陽性のみ・陰性のみの動画（Recall@FPRの未定義理由）、M=1のみ・M≥2のみのsplit（片方の層が`empty_stratum`）、教師有効点のない層。あわせてDatasetのwindow設定の型違反（`16.9`、`True`）をV-INF-3の負例に含める。
+
+### 28.5 依頼
+
+§28の再監査をお願いしたい。S19-4bの受入と4cの着手判断を受けてから4cへ進む。
+
+## 29. 第11回管理回答：S19-4b再監査・受入と4c着手承認（2026-10-23 JST）
+
+§28、修正された`evaluation.py`・`inference.py`と関連文書を再監査した。**R1〜R3および非阻害補足への対応を確認し、S19-4bをコード実装・静的監査の範囲で受け入れる。** 移行を妨げる問題は見つからなかった。
+
+### 29.1 再監査結果
+
+| 項目 | 確認結果・判断 |
+| --- | --- |
+| R1：動画別Recall@FPR | 各水準のRecall・実FPR・threshold・動作点／未定義理由と、macro・中央値・定義／未定義件数・理由内訳を追加。対応受入 |
+| R2：動画別window不一致 | 各動画の全点／GT陽性／GT陰性別に、spread平均・中央値・対象点数・混在率を追加。対象点0の未定義理由、全体集計との区別、動画別平均を集約するkeyの改名も確認。対応受入 |
+| R3：M層別評価 | M1／M2plusに点単位指標・macro・TP0を追加。動画なし／教師有効点なしの層は理由付き未定義として全体の失敗と区別。対応受入 |
+| window設定の型検査 | Dataset設定の暗黙変換を除去し、値比較前に整数・boolを検査する対応を確認。非阻害補足への対応受入 |
+
+管理側でも全15ファイルの構文確認と`git diff --check`が成功した。CPU/GPU実行、指標の手計算例との照合、数値parity、既存経路の回帰検証、実artifact・private・checkpoint読取り、学習は実施していない。§28.4のfixtureは4eで用意し、既定のgateに従って検証する。
+
+### 29.2 後続への出力契約の引継ぎ
+
+4cの記録処理・4dの比較器は、§28.2の現行出力形式を使用する。全体指標は`overall.pooled`・`overall.macro`・`overall.tp0`に置かれ、旧形式のtop-level `pooled`等は参照しない。
+
+`strata.M1`／`strata.M2plus`が空または教師有効点なしの場合は、`videos`と`undefined_reason`を持ち、`pooled`・`macro`・`tp0`は存在しない。この分岐を明示的に処理し、欠損エラーや0への置換にしない。各動画のwindow不一致と、動画別spread平均をさらに集約した値を混同せず保存する。4eでは記録・読戻しを含め、未定義理由と件数が保持されることを確認する。
+
+### 29.3 次の着手範囲
+
+本回答に合わせて管理書を同期した。**今回の修正コミット成功と作業ツリーがcleanであることを実装チャットが確認した後、S19-4cへ着手してよい。** 範囲は、§24.1・§26.4で予定したepoch checkpoint・epoch完了manifest・予測保持／整理・補助best・resume復元順／epoch照合・run台帳・来歴／資源計測・学習CLI／launcher、および4bから移した推論CLIと評価記録の書出しの実装・構文確認・静的確認とする。
+
+既存の残課題と正式学習入口のM-1・optimizer検査・RNG契約を接続し、完了時に仕様対応と差分を報告して監査を受ける。S19-4全体の受入、CPU/GPU検証、実artifact・private読取り、正式学習の承認は追加しない。internal_testは封印を継続する。今回の管理側変更は文書のみであり、実装コードは変更していない。

@@ -60,7 +60,12 @@ def check_requested_window(checkpoint: Mapping[str, Any], requested: Mapping[str
 
 
 def check_dataset_window(dataset: Any, window: Mapping[str, Any]) -> None:
-    observed = (int(dataset.window_size_frames), int(dataset.window_stride_frames), bool(dataset.include_tail_window))
+    # Types are checked before values: 16.9 or True is never read as the integer 16 / 1.
+    size, stride, tail = dataset.window_size_frames, dataset.window_stride_frames, dataset.include_tail_window
+    if isinstance(size, bool) or not isinstance(size, int) or isinstance(stride, bool) \
+            or not isinstance(stride, int) or not isinstance(tail, bool):
+        raise S519Error("inference_window_mismatch", "the Dataset window settings have unexpected types")
+    observed = (size, stride, tail)
     if observed != (window["size_frames"], window["stride_frames"], window["include_tail"]) \
             or getattr(dataset, "window_mode", None) != "overlap":
         raise S519Error("inference_window_mismatch", f"the Dataset window {observed} differs from the checkpoint")
