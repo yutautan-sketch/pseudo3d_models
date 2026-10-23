@@ -3,11 +3,11 @@
 | 項目 | 内容 |
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
-| 最終更新日 | 2026-10-22 JST |
-| 版 | 17（§23：S19-3再監査・受入とS19-4着手承認） |
+| 最終更新日 | 2026-10-23 JST |
+| 版 | 21（§27：S19-4b静的監査・修正依頼） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-0〜S19-3受入済み（S19-3はコード実装・静的監査の範囲、§23）。文書同期済み。今回のコミット完了確認後にS19-4の実装・構文確認・静的確認へ着手可。** S19-4は未着手。CPU/GPU検証、実artifact・private・checkpoint読取り、学習は未実施 |
+| 状態 | **S19-0〜S19-3・S19-4a受入済み。S19-4bは§27の評価出力R1〜R3の修正対応待ち。S19-4b受入・4c着手は修正確認まで保留。** CPU/GPU検証、実artifact・private・checkpointの読取り、学習は未実施 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -324,6 +324,10 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 15 | 2026-10-22 | §21にS19-3静的監査を追記。固定契約の共有参照、有効context構造の照合、保存spec・seedの検査、optimizer設定の検査を修正依頼として記録。checkpoint tensor検査を補強推奨。全11ファイル構文確認成功。S19-3受入・S19-4着手は修正確認まで保留 |
 | 16 | 2026-10-22 | §21（S19-3監査）への対応を§22に記録。R1：固定契約の深いコピー。R2：構築済みcontextの実属性を有効構造に記録しspecと照合。R3：保存specへの共通validator、初回入口でのexperimental拒否とpreset・seed・上書き記録の再検査。R4：AdamWの全group optionを固定・照合。補強：学習済みcheckpointのtensor事前検査。§20.3のファイル数を11へ訂正、`presets.py`・`init.py`の末尾空行を修正。`py_compile`成功。CPU/GPU実行・private読取り・学習なし |
 | 17 | 2026-10-22 | §23に再監査結果を追記。R1〜R4とcheckpoint tensor検査の対応を受入。全11ファイル構文確認・diff check成功。S19-3を実装・静的監査の範囲で受入、管理書を同期しコミット完了確認後のS19-4実装着手を承認。要求記録のseed型検査は非阻害の補足として引継ぎ |
+| 18 | 2026-10-23 | §23（S19-3受入・S19-4着手承認）を確認し、コミット`42c168f`・作業ツリーcleanを確認してS19-4に着手。§24にS19-4の分割計画（4a〜4e）とS19-4aの差分・仕様対応・残課題を記録し、静的監査を依頼。CPU/GPU実行・private読取り・学習なし |
+| 19 | 2026-10-23 | §25にS19-4aの監査・受入を記録。5段階の分割を確認しS19-4b着手を承認。ゼロ損失生成・labels shape・正式学習入口の契約接続を非阻害の補足として引継ぎ。14ファイル構文確認・diff check成功。実行検証なし |
+| 20 | 2026-10-23 | §25（S19-4a受入・4b着手承認）を管理書へ同期し、§25.2のloss補強2件を反映。S19-4b（`evaluation.py`・`inference.py`）を実装し、§26に差分・仕様対応・残課題を記録して静的監査を依頼。S19-4aは未コミットのため、4a・4bのファイル区分を明記。CPU/GPU実行・private読取り・学習なし |
+| 21 | 2026-10-23 | §27にS19-4b監査結果を追記。動画別Recall@FPR、window不一致の動画別内訳、点単位指標のM層別を修正依頼として記録。推論CLIの4c移管と4aのloss補強を確認。15ファイル構文確認・diff check成功。4b受入・4c着手は修正確認まで保留 |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -1104,3 +1108,179 @@ S19-4では既存の残課題を引き継ぐ。adapterのposition／tuple長検�
 S19-4完了時は、仕様対応、残課題、43検証IDおよび比較・採否の追加検証への接続を報告して監査を受ける。CPU/GPU検証、実artifact・private・checkpoint読取り、正式学習は別のgate・承認に従い、今回の承認で開始しない。internal_testの封印は継続する。
 
 本回答に合わせて管理書の状態・承認範囲・残課題を同期した。管理側で実装コードは変更していない。
+
+## 24. S19-4の分割計画とS19-4aの実装結果（2026-10-23 JST）
+
+§23を確認し、S19-3のコミット`42c168f`と作業ツリーがcleanであることを確かめてから着手した。
+
+### 24.1 S19-4の分割
+
+S19-4は対象が広いため、差分を監査しやすい大きさにするため、次の順に小段階で実装し、段階ごとに`py_compile`・静的確認を行って報告する。順序は依存関係による。承認範囲（§23.3：実装・構文確認・静的確認まで）は変えない。全段階の完了時にS19-4全体として43検証IDと追加検証への接続を報告し、S19-5（V0）の対象を固定する。
+
+| 段階 | 内容 | 主なファイル |
+| --- | --- | --- |
+| 4a | 動画loss、学習epochの中核（訪問group・Z_G除算・clip・step・Policy §3.4の境界・counter）、global RNGの初期化、旧経路guard、§19.2・§23.2の持越し検査 | `s519/loss.py`、`s519/trainer.py`、`models/model_factory.py`、`s519/adapter.py`、`s519/state.py` |
+| 4b | validationの動画単位推論と確率mean集約、毎epochの点単位指標（pooled・動画別AP、Recall@FPR、Dice/P/R、TP0）とwindow不一致・M層別、保存checkpointからの推論 | `s519/evaluation.py`、`s519/inference.py`、`infer_stage5_s5_19.py` |
+| 4c | epoch checkpointの保存（R2-2の一方向hash・epoch完了manifest）、予測の保持と整理（§12.2-2）、補助best、resumeの復元順とepoch照合（§17.2）、run台帳、来歴・資源計測、学習CLI・launcher | `s519/run_state.py`（仮）、`train_stage5_s5_19.py`／`.sh` |
+| 4d | 比較・採否ロジック（Policy §6.3〜6.6）と最小CLI、`diagnose-s519`と共有schema | `s519/comparison.py`、`compare_stage5_s5_19_runs.py`、`evaluate_stage5_geometry.py`、`evaluation/shared_schema.py` |
+| 4e | 検証harness：結果管理（invocation・result・summary、期待case展開）、比較器と自己検査、CPU stub backbone、V1・V2・V3の各script、A-CMP-1〜12の合成fixture | `checks/dummy/s5_19_*.py`、`checks/real_h5/check_stage5_s5_19_v3.*` |
+
+### 24.2 S19-4aの変更ファイル
+
+| ファイル | 区分 | 内容 |
+| --- | --- | --- |
+| `Stage5/stage5/s519/loss.py` | 新規 | `window_loss_terms`、`video_loss`、`VideoLoss` |
+| `Stage5/stage5/s519/trainer.py` | 新規 | `train_epoch`、`seed_global_rng`、`TrainEpochResult`、`GroupRecord`、`move_window_batch` |
+| `Stage5/stage5/models/model_factory.py` | 変更（既存） | `_extract_state_dict`の冒頭にS5-19 checkpointの拒否を追加（`S519CheckpointRefused`、`_is_s519_checkpoint`） |
+| `Stage5/stage5/s519/adapter.py` | 変更 | `check_position`、`REGION_A_LENGTH`、`RESUME_STATE_LENGTH`。`region_a`はencoder実行前にpositionを検査、`split_region_a`・`resume`はtuple長を検査 |
+| `Stage5/stage5/s519/state.py` | 変更 | `spec_from_record`で`requested.run_seed`もbool以外のintに限定 |
+| `Stage5/stage5/s519/errors.py` | 変更 | `position_invalid`、`region_state_invalid`、`non_finite_logits`、`non_finite_loss`、`non_finite_gradient`、`group_state_invalid`、`epoch_zero_supervision` |
+| `docs/stage5/FILES.md` | 追記 | S19-4aの記載 |
+
+### 24.3 仕様との対応（静的確認）
+
+| 仕様 | 実装 | 確認結果 |
+| --- | --- | --- |
+| 動画loss（§3.1、§3.2） | `window_loss_terms`、`video_loss` | 教師有効点（labels≠−1かつ`valid_mask`）に対し、`S_w`＝class weight付きCEの和（`reduction="sum"`、smoothing0）、`Z_w`＝class weightの和。`S_v`・`Z_v`は動画の全非空windowの和で、overlapの各出現を別に数える（dedupなし）。教師点のないwindowも値0のままgraphに残り、contextを通じて他windowの勾配を受け得る。class weightは固定値`[0.06023312732577324, 1.9397668838500977]` |
+| 動画別backward（I-6） | `train_epoch` | 動画ごとに`forward_video`（`use_checkpoint=True`でM-1）→`video_loss`→`Z_v>0`なら`S_v.backward()`でその動画のgraphを解放。windowごとにbackwardを分けない |
+| 正規化A・更新（§3.2、§3.4項目7） | `train_epoch` | group末に`Z_G>0`なら全勾配を`Z_G`で1回だけ除し、global norm 10でclipを1回、AdamW stepを1回 |
+| 更新境界10項目（§3.4） | `train_epoch` | 1：`Z_G=0`は除算・clip・stepなしでskip数を記録し、更新数を進めない（勾配が残っていれば`group_state_invalid`）。2：教師あり／なしが混在するgroupはそのまま。3：K=2の訪問で区切り、`Z_v=0`の訪問も数える。4：Batchは1動画なので端数Batchは生じない。5：最後のgroupが2動画未満でも実際の`S_G/Z_G`で処理し、端数groupとして記録。6：全groupの処理後にepochを返す（validationは呼出し側が後で行う）。7：上記。8：schedulerなし・実更新数を記録。9：logits・loss・勾配normの非有限値は停止（入力はadapterで停止済み）。10：epochの`Z`合計0は`epoch_zero_supervision`で停止 |
+| M=0（§6.1） | `train_epoch` | 訪問数・空動画数に数え、forwardを行わない |
+| 記録（§3.4末尾） | `TrainEpochResult`、`GroupRecord` | 訪問数、空動画数、教師あり動画数、window数、group数、実更新数、分母0のskip数、端数group数、各groupのΣZ・ΣS・動画・clip前norm、epochの順列hash、training loss（ΣS/ΣZ）、所要時間 |
+| global RNG（§20.4、Q5） | `seed_global_rng` | 新規開始時、model構築と初期artifact読込みの**後**に、Python・NumPy・torch CPU/CUDAをrun seedで初期化する（OpenPointsの構築によるglobal RNG消費の影響を受けない）。resumeでは呼ばず、保存状態を最後に復元する（4c）。samplerと新規module初期化は専用generatorを使う |
+| 旧経路guard（Q3、§9.4） | `model_factory._extract_state_dict` | top-levelの`schema`が`s519-state-`で始まる、top-levelに`s519`、`config`に`s519`、state dictに`s519_context.`のkeyのいずれかがあれば、keyを読む前に`S519CheckpointRefused`（`ValueError`の派生）で停止する。S5-19以外の入力の挙動は変わらない |
+| adapter入口（§19.2-1・2） | `check_position`、`split_region_a`、`resume` | positionは`bool`・`float`・文字列を拒否する厳密なint 1〜4とし、`region_a`ではencoderの実行前に検査する。区間Aの出力は位置1〜4で1／9／7／8個、再開stateは0／8／6／6個のtensorであることを検査し、違反は`region_state_invalid` |
+| 要求記録のseed（§23.2） | `state.spec_from_record` | `requested.run_seed`もbool以外のintで、保存run seedと一致することを要求する（`42.0`は不一致） |
+
+### 24.4 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全13ファイルと`Stage5/stage5/models/model_factory.py`に実行し、成功した（`__pycache__`は削除）。`git diff --check`も問題なし。torchを使う処理は実行していない。
+
+### 24.5 後続検証への接続と残課題
+
+| 対象 | 期待case（V1で実行、今回は未実行） | ID |
+| --- | --- | --- |
+| loss・更新 | 動画別backward＋Z_G事後除算とΣS/ΣZの勾配がfloat64で一致。Policy §3.4の10項目（Z_G=0、混在、K境界、端数group、epoch境界、clip1回、schedulerなし、非有限停止、epoch全体0停止）。overlap出現の重複寄与。group途中でstepしないこと | V-LOSS-1〜4、V-GRAD-5 |
+| 旧経路guard | 4種の識別子それぞれを持つcheckpointが`evaluate_stage5`・`infer_stage5`・`load_stage5_checkpoint`で停止。S5-19以外のcheckpointは従来どおり読める（既存のdummy testの回帰：`check_dummy_training`、`check_dummy_inference`、`check_dummy_pointnext_s_training`、`check_dummy_pointnext_s_groupnorm`、`check_dummy_s5_18_evaluator_provenance`、`check_dummy_s5_18_trainer`） | V-STOP-1、既存回帰 |
+| adapter入口 | position `True`・`1.0`・`"1"`・0・5、区間A出力・再開stateの長さ違い・非tensor → `position_invalid`／`region_state_invalid`。正常な位置1〜4は通過 | V-STOP-1、V-ADP-2 |
+| 要求seed | `requested.run_seed`が`42.0`・`True`・`"42"` → `checkpoint_spec_invalid` | V-SR-3 |
+
+残課題：validationと評価（4b）、保存・resume・台帳・CLI（4c）、比較・幾何（4d）、harness（4e）。optimizer復元後の`check_optimizer`呼出し、epoch照合（§17.2）、予測整理とmanifest照合（§12.2-2）、A-CMP-2c・2dの数値（§12.2-1）は該当段階で接続する。
+
+### 24.6 依頼
+
+S19-4aの差分の静的監査をお願いしたい。監査の後、4bへ進む（S19-4全体の承認範囲内であり、各段階の監査結果を待ってから次へ進む）。
+
+## 25. 第9回管理回答：S19-4a受入・S19-4b着手承認（2026-10-23 JST）
+
+報告書§24、新規`loss.py`・`trainer.py`、変更された`model_factory.py`・`adapter.py`・`state.py`・`errors.py`、関連文書と接続先を監査した。**S19-4aをコード実装・静的監査の範囲で受け入れ、S19-4bの実装・構文確認・静的確認への着手を承認する。** 通常の学習経路を妨げる問題は見つからなかった。
+
+### 25.1 分割計画と監査結果
+
+§24.1の4a（学習中核）→4b（評価・推論）→4c（保存・復元・CLI）→4d（比較・幾何）→4e（検証harness）の分割は、依存関係と既存の承認範囲に整合する。各段階で差分を監査し、全段階完了時にS19-4全体の43検証ID・追加検証への接続とS19-5（V0）の対象を確認する。
+
+| 対象 | 確認結果 |
+| --- | --- |
+| loss・更新 | overlapの各出現を数えるweighted CEの和と重み分母、動画別backward、group末のΣZ除算・clip・step各1回を確認。正規化AとI-6に整合 |
+| 更新境界 | 無教師動画もK=2の訪問枠に含め、分母0のgroupは更新せず、端数groupは実分母で処理。M=0の訪問・記録、epoch全体無教師の停止も整合 |
+| 旧経路guard | schema・top-level s519・config.s519・context state keyの4種類による拒否と、既存evaluate／infer／checkpoint loaderからの接続を確認 |
+| 持越し検査 | adapterのposition・tuple長・tensor検査、`requested.run_seed`のboolを除く整数検査を確認。§19.2・§23.2の対応として受入 |
+| global RNG | 新規開始時にmodel構築・初期artifact読込み後にseedを設定し、resumeでは保存状態を最後に復元する方針と関数を確認。実呼出しの接続は4c |
+
+### 25.2 非阻害の補足と担当
+
+以下はS19-4a受入・4b着手を妨げない補足として引き継ぐ。
+
+| 項目 | 対応内容 | 担当・確認時点 |
+| --- | --- | --- |
+| 教師なしwindowのゼロ損失 | `loss.window_loss_terms`の`flat.sum() * 0.0`は、各logitが有限でも総和がoverflowするとNaNになる。`(flat * 0.0).sum()`等、graphを保持しつつ総和のoverflowを避ける生成方法を推奨する | loss部品の補強としてS19-4全体監査までに反映し、4eで有限な大きいlogits・教師なしwindowのcaseを用意する |
+| labelsのshape | flatten後の総要素数だけでなく、flatten前に`labels.shape == logits.shape[:2]`を確認することを推奨する。現状は誤った`[N,1]`等も要素数が同じなら通過する。既存collateの正常出力には影響しない | loss部品の補強としてS19-4全体監査までに反映し、4eでshape違反の負例を用意する |
+| 正式学習入口への契約接続 | `train_epoch(use_checkpoint=False)`は比較検証用に残せるが、正式学習CLIではM-1を固定する。optimizer構築後／復元後の契約検査、新規開始時のmodel構築・初期artifact読込み後のRNG初期化を必ず接続する | 4cのCLI・保存／復元統合で接続し、4eの検証対象に含める |
+
+### 25.3 確認範囲と次の作業
+
+管理側でも`Stage5/stage5/s519/`全13ファイルと`model_factory.py`の**計14ファイルの構文確認**、`git diff --check`が成功した。CPU/GPU実行、勾配一致、旧経路の回帰検証、実artifact・private・checkpoint読取り、学習は実施していない。
+
+実装チャットは本回答を管理書へ同期し、4b（validationの動画単位推論・確率mean集約、毎epochの点単位指標・window不一致・M層別、保存checkpointからの推論）の実装へ進んでよい。完了時は差分・仕様対応・残課題を報告して次段階の監査を受ける。今回の承認は実装・構文確認・静的確認までであり、S19-4全体の完了や実行検証の合格を意味しない。実行は既定のgate・承認に従い、internal_testの封印を継続する。
+
+今回の管理側編集は本報告書のメタ情報・履歴・§25追記のみ。実装コードは変更していない。
+
+## 26. S19-4bの実装結果（2026-10-23 JST）
+
+§25の承認を受けて4bを実装した。**S19-4aの差分はまだコミットされていない（HEAD `42c168f`）。** 4aと4bを分けてコミットできるよう、下表に区分を示す。§25.2のloss補強2件は4aのファイル（`loss.py`）への変更である。
+
+### 26.1 変更ファイル
+
+| ファイル | 区分 | 段階 | 内容 |
+| --- | --- | --- | --- |
+| `Stage5/stage5/s519/loss.py` | 変更 | 4a（§25.2補強） | labels・`valid_mask`のshapeをflatten前に`logits.shape[:2]`と照合。教師なしwindowのゼロ損失を`(flat * 0.0).sum()`で作り、大きな有限logitsの総和overflowを避ける |
+| `Stage5/stage5/s519/evaluation.py` | 新規 | 4b | `VideoPrediction`、`SplitPrediction`、`predict_video`、`predict_split`、`split_metrics`、`hard_metrics`、`window_disagreement` |
+| `Stage5/stage5/s519/inference.py` | 新規 | 4b | `load_s519_checkpoint`、`saved_window`、`check_requested_window`、`check_dataset_window`、`model_for_inference`、`infer_split` |
+| `Stage5/stage5/s519/errors.py` | 変更 | 4b | `aggregation_invalid`、`inference_window_mismatch`、`checkpoint_hash_mismatch` |
+| `docs/stage5/FILES.md` | 追記 | 4b | S19-4bと§25.2補強の記載 |
+
+4aの他のファイル（`trainer.py`、`model_factory.py`、`adapter.py`、`state.py`、`errors.py`の4a分）は§24のとおりで、今回は変更していない。`errors.py`は4aと4bの両方の追記を含む。
+
+**計画からの変更**：§24.1で4bに置いた推論CLI`infer_stage5_s5_19.py`は、予測・評価記録の書出し形式（評価ディレクトリ、生成時来歴、§11.1〜11.2）と一体で作るため、4cへ移した。4bは推論のlibraryまでとする。
+
+### 26.2 仕様との対応（静的確認）
+
+| 仕様 | 実装 | 確認結果 |
+| --- | --- | --- |
+| 動画単位の推論（§6.1、I-5） | `predict_split`、`predict_video` | Datasetの全動画index順（固定、shuffleなし）に、eval mode・`no_grad`で`forward_video(use_checkpoint=False)`。C1/C2は動画の全windowのcontextを使う。M=0の動画は予測点がなく、空動画数に数える。終了時にmodelの学習状態を元へ戻す |
+| 確率mean集約（§2、§6.2） | `_VideoAccumulator` | windowごとのsoftmax（float32）を元point（`point_indices`）へfloat64で加算し、票数で割ってfloat32に保存。labelは2列argmaxで同値はbackground（`np.argmax`の最初の最大）。単列の`p_femur>0.5`は使わない。票0の点、window内の重複index、範囲外index、window間でlabel・valid flagが違う点は`aggregation_invalid`で停止（`evaluate_stage5.predict_h5`・`ValidationAggregator`と同じ規則） |
+| window不一致（§6.5、Q1条件2） | `_VideoAccumulator.add`、`window_disagreement` | 平均確率からは復元できないため、集約中に点ごとのwindow `p_femur`の最小・最大、window argmaxの陽性・陰性の有無を記録する。2window以上から予測された点だけを対象とし、単独予測点を0埋めしない。全点・GT陽性・GT陰性（教師有効点）別に、骨確率max−minの平均・中央値、陽性／陰性が混在する点の割合、動画別平均の平均・中央値、対象点数・動画数を、全体・M=1・M≥2の層別に出す |
+| 点単位指標（§6.2） | `split_metrics`、`_video_metrics`、`hard_metrics` | supportは教師有効な元pointを1回ずつ、class weightなし、ignoreをbackgroundへ置換しない。pooled：非補間AP（同点scoreをまとめる）、AUROC、Recall@FPR 1/5/10%（全陰性の動作点を含む）、hard Dice・Precision・Recall。動画別：AP・Dice・P・R・TP・FP・FN、M・層。macro：動画別値の平均・中央値・定義件数・未定義件数（macro DiceをmacroP/Rから再計算しない）。TP0：GT陽性動画のうちTP=0の数と分母 |
+| 未定義と失敗（§6.2） | `hard_metrics`、`threshold_free` | APはGT陽性なしで未定義、Precisionは予測陽性0、RecallはGT陽性0、Diceは両方空で未定義。未定義は`None`と理由、失敗（非有限・集約異常）は停止で、0で埋めない |
+| validation loss | `predict_video`、`SplitPrediction.loss` | 学習と同じ`video_loss`の`ΣS/ΣZ`（曲線の記録用。backwardなし） |
+| 保存checkpointからの推論（§7.2.4、V-INF-3） | `inference.py` | 記録されたhashがあれば先に照合し、`torch.load(weights_only=True)`。`build_model_from_checkpoint`で保存presetから再構築し全体をstrict load（experimental specは拒否）。window設定は保存された学習契約から取り、固定の16/8/tailであることを確認する。要求された設定・Datasetのwindowが違えば`inference_window_mismatch`で停止 |
+| 領域診断（Q1） | 対象外 | frame存在・FP空間分類・P0幾何は、保持予測から4dの`diagnose-s519`で事後計算する |
+
+### 26.3 構文確認
+
+`python3 -m py_compile`を`Stage5/stage5/s519/`の全15ファイルに実行し、成功した（`__pycache__`は削除）。`git diff --check`も問題なし。torchを使う処理は実行していない。
+
+### 26.4 後続への接続と残課題
+
+| 項目 | 内容 | 担当 |
+| --- | --- | --- |
+| 検証 | 新しいC0の動画単位推論と既存`predict_frame_windows`・`predict_h5`の比較（window構成・点対応・票数の完全一致、確率・labelのL-a／L-b／L-c）。C1/C2 checkpointの推論とwindow不一致の停止。指標の手計算例（同点score、ignore、未定義、FPR動作点、2列argmaxの`[0.5,0.5]`等）と既存`ValidationAggregator`・評価器との一致。§25.2のloss補強の負例（大きな有限logitsの教師なしwindow、`[N,1]`のlabels） | V-INF-1・3・4・5（V1/V2）、V-INF-2（V3）。4eで用意 |
+| checkpointの保存形式 | 推論は`weights_only=True`で読むため、4cのcheckpointにはtensor・数値・文字列・list・dictだけを入れる（Python・NumPyのRNG状態もlist等へ変換して保存する） | 4c |
+| 推論CLI・評価記録の書出し | 評価ディレクトリ（`summary.json`、`h5_metrics.csv`、`window_metrics.csv`、NPZ、生成時来歴、coverage）、固定epochのsanity3推論、予測の保持と整理 | 4c |
+| 正式学習入口（§25.2） | M-1の固定、optimizer構築後・復元後の契約検査、RNG初期化の接続 | 4c |
+
+### 26.5 依頼
+
+S19-4bの差分の静的監査をお願いしたい。4aの差分のコミット後、または4a・4bを区分してコミットした後に、監査結果を受けて4cへ進む。
+
+## 27. 第10回管理回答：S19-4b静的監査・修正依頼（2026-10-23 JST）
+
+§26、`evaluation.py`・`inference.py`、4aへのloss補強、関連する既存Dataset・評価器・Policyを確認した。**確率mean集約とcheckpoint読込みの基本経路は整合するが、毎epochの評価出力に不足がある。S19-4b受入とS19-4c着手は、以下のR1〜R3の修正確認まで保留する。**
+
+### 27.1 修正依頼
+
+| ID | 対象・確認結果 | 対応依頼 |
+| --- | --- | --- |
+| S19-4b-R1 | `evaluation._video_metrics`／`split_metrics`：Recall@FPR1/5/10はpooledのみで、動画別値とmacro・中央値・定義／未定義件数がない。Policy §6.2の集計契約に不足 | 動画別にもRecall・実FPR・threshold・未定義理由を記録し、各FPR水準の動画間集計を追加する。単一class・教師有効点0の動画を0埋めせず、理由付き未定義として数える |
+| S19-4b-R2 | `evaluation.window_disagreement`／`_disagreement`：全体集計はあるが各動画の内訳がない。`video_spread_median`は「動画別平均の中央値」であり、Policy §6.5の各動画の平均・中央値・対象点数を代替しない | 動画IDごとに全点／GT陽性／GT陰性の対象点数、spread平均・中央値、陽陰性混在率を返す。対象点0では理由付き未定義を保持する。全体集計と動画別内訳を区別し、毎epochの記録へ渡せるようにする |
+| S19-4b-R3 | `evaluation.split_metrics`：点単位指標の`strata`はM1／M2plusの動画数のみであり、層別の評価値はwindow不一致にしかない | 採用済みの毎epoch評価計画に沿い、M=1／M≥2それぞれの点単位指標、評価対象数、定義／未定義件数を追加する。空の層は理由付き未定義とし、全体の失敗と区別する |
+
+4eでは、動画別とpooledが異なる手計算例、動画別平均の中央値と各動画の中央値を区別できる例、対象点0、M=1のみ／M≥2のみの例を用意する。指標の出力仕様・報告書・管理書を実装と揃える。今回の依頼は実行検証を前倒しする許可ではない。
+
+### 27.2 確認済み事項と非阻害の補足
+
+- float32 softmax→float64加算・平均→float32保存、2列argmaxによる二値化を確認した。
+- 重複index・範囲外index・票0・window間の教師不一致の停止、eval／no_grad、終了時の学習状態復元を確認した。
+- 保存presetからの再構築・strict load、保存window設定との照合を確認した。
+- §25.2のゼロ損失生成とlabels／valid_maskのflatten前shape検査は反映済みであり、対応を受け入れる。実行による負例確認は4e以降。
+- 推論CLIを保存・来歴と一体化するため4cへ移す計画変更は妥当。4bの完了範囲は推論libraryまでとし、CLIは4cの残務として保持する。
+
+非阻害の補足：`inference.check_dataset_window`は比較前に`int()`・`bool()`へ変換するため、例えば16.9を16として扱う。通常のDatasetでは型が確定しているが、契約検査としては変換前の型・値を確認することを推奨する。
+
+### 27.3 検証範囲・コミットと次の対応
+
+管理側でも`Stage5/stage5/s519/`全15ファイルの構文確認と`git diff --check`が成功した。CPU/GPU実行、数値parity、既存経路の回帰検証、実artifact・private・checkpoint読取り、学習は実施していない。
+
+4aと4bの変更は分割してコミットしてよい。4aは受入済みの学習中核・旧経路guard・持越し検査・loss補強、4bは評価・推論libraryと対応するエラー定義を対象とする。現行の文書更新は4b側にまとめ、4a受入と4b修正待ちの区別を本書に保持する。**4bのコミットは作業記録であり、受入・4c着手の承認ではない。**
+
+実装チャットはR1〜R3の対応を追記して再監査を依頼し、管理書を修正対応待ちへ同期すること。internal_testの封印を継続する。今回の管理側編集は本報告書のみで、実装コードは変更していない。

@@ -66,6 +66,10 @@ ERROR_CODES: frozenset[str] = frozenset(
         "non_finite_gradient",
         "group_state_invalid",
         "epoch_zero_supervision",
+        # evaluation / inference (Policy 6.2, 7.2.4)
+        "aggregation_invalid",
+        "inference_window_mismatch",
+        "checkpoint_hash_mismatch",
     }
 )
 
