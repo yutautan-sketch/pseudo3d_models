@@ -3,11 +3,11 @@
 | 項目 | 内容 |
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
-| 最終更新日 | 2026-10-23 JST |
-| 版 | 35（§41：S19-4d第3回静的監査・受入とS19-4e着手条件） |
+| 最終更新日 | 2026-10-25 JST |
+| 版 | 43（§49：S19-4e-2再監査・受入） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-4dを実装・静的監査の範囲で受入（§41）。今回の変更のコミット成功と作業ツリーcleanを実装チャットが確認した後、S19-4eの実装へ着手可。** CPU/GPU検証、実artifact・private・checkpointの読取り、学習は未実施 |
+| 状態 | **S19-0〜S19-3・S19-4a〜4d・4e-1・4e-2受入済み（4e-2は§49）。** 修正後のCPU合成検証は自己検査50件成功、V1全229件pass、回帰10件成功。管理書への文書同期後、4e-3の実装・構文確認・静的確認へ着手可。GPU実行・実artifact/private読取り・正式学習の追加承認は行わない |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -342,6 +342,14 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 33 | 2026-10-23 | §39に4d第2回静的監査を追記。R1・R2と遠隔FPの仕様同期を確認。幾何判定のseed順依存、必須比較集計・評価集合の残件をR3a・R4aとして修正依頼。順位の成立状態を補足。4d受入・4e着手は保留。実行検証なし |
 | 34 | 2026-10-23 | §39（S19-4d第2回監査）への対応を§40に記録。R3a：P0幾何の判定を全seedの状態収集後の総合判定へ変更（seed順に依存しない）。R4a：必須指標のseed別比較集計、point Precisionの報告、P0幾何・macro Diceの除外内訳。§39.3：Qの算出可否と正式比較の成立を別fieldへ。CPU/GPU実行・private読取り・学習なし |
 | 35 | 2026-10-23 | §41に4d第3回静的監査・受入を追記。R3a・R4aと順位表示の対応を確認。評価・順位成立と最終選択確定の区別を補足し、管理書を同期。コミット成功・作業ツリーclean確認後の4e実装着手を承認。実行検証なし |
+| 36 | 2026-10-23 | §41（S19-4d受入・4e着手承認）とコミット`466492d`・作業ツリーcleanを確認してS19-4eに着手。4eの分割計画と4e-1（期待case一覧、結果管理、比較器、自己検査）を§42に記録し静的監査を依頼。CPU/GPU実行・private読取り・学習なし |
+| 37 | 2026-10-24 | §43に4e-1の静的監査を追記。loss等価性のshape検査、結果管理の不正行・schema検査、失敗結果のJSON保存、勾配比較の閾値入力検査をR1〜R4として修正依頼。4e-1受入・4e-2着手は保留。自己検査は未実行 |
+| 38 | 2026-10-24 | §43（S19-4e-1監査）への対応を§44に記録。R1：loss等価性のshape検査を演算前に。R2：不正行でもsummaryを生成、必須field・型・fixture hashの適用外の明示、invocation範囲の検査。R3：有限値の不一致の比率を`null`にし、recordは標準JSONに限定。R4：noise・閾値の入力検査。自己検査を33→50 caseに。構文確認のみ、自己検査は未実行。4e-2は未着手 |
+| 39 | 2026-10-24 | §45に4e-1再監査・受入を追記。R1〜R4と追加自己検査を確認し、管理書を同期。4e-2の実装着手を承認。自己検査50 caseは未実行で、正式検証の合格ではない |
+| 40 | 2026-10-24 | §45（4e-1受入・4e-2着手承認）を確認し、S19-4e-2を実装して§46に記録。FX-STUB（CUDA専用custom opをCPUで再現せず、OpenPointsの2つのmethodを検証processだけで置換）、合成H5・合成初期artifact・合成CLI run、V1の30ID・229 case全件の実装（1 process 1 ID）、自己検査gate付きlauncher、既存dummy testの回帰一覧。構文確認と静的照合のみで、V1・自己検査・回帰はいずれも未実行 |
+| 41 | 2026-10-25 | §47に4e-2監査・管理回答を追記。ユーザー提示ログと保存JSON・source hashを照合。自己検査50件成功、V1は228 pass／1 fail、回帰10件成功。window期待値、L-1の測定・異常伝播、fixture再現性・hash、文書同期をR1〜R4として修正依頼。Q4e2-1/2の方式は採用可、4e-2受入・4e-3移行は保留。管理側での実行テストなし |
+| 42 | 2026-10-25 | §47（4e-2監査）への対応を§48に記録。初回実行（run `20261025T102501Z`）の結果と唯一のfailの原因を追記。R1：24 frameは2 windowsとし、範囲・点数・重複点数を独立に検査。R2：G判定3箇所でcheckpointなし3回・3組からL-1のnoise・Tを求め、比較器の異常・欠落を0へ変換せず伝播。R3：検証用global seedの固定と、生成レシピhashとは別のfixture内容hash（構築modelの初期state、H5の値・shape・dtype、合成artifact）の記録。R4：文書同期。構文確認のみで、修正後のV1は未実行 |
+| 43 | 2026-10-25 | §49に4e-2再監査・受入を追記。修正後V1（`20261025T104759Z`）全229件pass、自己検査50件成功、回帰（`20261025T104902Z`）10件成功を確認。R1〜R3のコード修正と結果・source hashの整合を確認し、4e-2を受入。管理書の最新結果・状態の同期後、4e-3の実装・構文確認・静的確認へ着手可。GPU実行等は別承認。管理側での実行テストなし |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -1870,3 +1878,408 @@ runなし・epoch途中・固定epoch欠測での比較出力（Qの未定義、
 管理書を本回答に同期した。**今回の4d実装・修正・文書更新のコミット成功と作業ツリーがcleanであることを実装チャットが確認した後、S19-4eへ着手してよい。** 範囲は、既定の分割計画に基づく検証harness・合成fixture・専用input_checkと正式入口への接続の実装、構文確認・静的確認とする。比較・採否のA-CMP、4cの保存／復旧、4dの幾何・比較・共有出力、既存経路の回帰caseを対応付ける。
 
 検証実行は既定のV0〜V3のgateと承認範囲に従う。S19-4全体の受入、CPU/GPU検証、実artifact・private読取り、正式学習の追加承認は行わない。internal_testの封印を継続する。今回の管理側編集は本報告書と管理書のみで、実装コードは変更していない。
+
+## 42. S19-4eの分割計画と4e-1の実装結果（2026-10-23 JST）
+
+§41を確認し、4dのコミット`466492d`と作業ツリーがcleanであることを確かめてから着手した。§41.2（評価・順位の成立と最終選択の確定を分け、最終判断には`final.status`を使う）は、A-CMP-7の期待case（`final_pending_with_formal_ranking`）として一覧に入れた。
+
+### 42.1 S19-4eの分割
+
+4eは、検証harnessの全体（V1・V2・V3とA-CMP）と専用input_checkを含み、量が多いため、次の小段階で実装し、段階ごとに構文確認・静的確認を行って報告する。順序は依存関係による（すべての検証scriptが4e-1の結果管理と比較器を使う）。承認範囲（§41.4：実装・構文確認・静的確認まで）は変えない。全段階の完了時に、S19-4全体として43IDとA-CMPの対応、S19-5（V0）の対象を固定する。
+
+| 段階 | 内容 |
+| --- | --- |
+| 4e-1 | 期待case一覧（43IDの条件・fixture・段階への展開、A-CMPは別管理）、結果管理（results／invocations／summary、収集完了と全必須pass の分離）、比較器（F・G・Z・L・C・loss等価性）と自己検査 |
+| 4e-2 | CPU stub backbone、合成H5・合成artifactのfixture、V1の各script（Config・key・初期化・動画・loss・sampler・保存／resume・推論の停止・評価指標・来歴・停止）と4c・4dの記録関係のcase、既存dummy testの回帰一覧 |
+| 4e-3 | V2の各script（実PointNeXt・合成点群：位置・zero-init・勾配・負例・動画分離・resume・推論・容量） |
+| 4e-4 | V3（実初期artifact照合、R-4）と専用`input_check`（Q4c-1、§31.3・§33.3）、学習CLIの`--input_check_record`による正式入口への接続 |
+| 4e-5 | A-CMP-1〜12の合成fixtureと検証script |
+
+### 42.2 4e-1の変更ファイル
+
+| ファイル | 区分 | 内容 |
+| --- | --- | --- |
+| `Stage5/checks/dummy/s5_19_verify_common.py` | 新規 | 期待case一覧、結果管理、比較器、自己検査case一覧 |
+| `Stage5/checks/dummy/check_dummy_s5_19_selftest.py`／`.sh` | 新規 | 比較器と結果管理の自己検査（CPU、合成tensorのみ）。V1の前提条件 |
+| `docs/stage5/FILES.md` | 追記 | 上記の記載 |
+
+### 42.3 期待case一覧（`expected_cases`）
+
+- 43IDを、報告書§4.2の対応表（Q4によりV-INF-3はV1・V2の両方）に従って、条件（preset・seed・位置・境界値・負例）へ展開した。件数はV1 229、V2 122、V3 4。A-CMP-1〜12は43IDと別の一覧（67 case）で管理する。43IDがすべて一覧に現れることは自己検査（`R:catalog_covers_43_ids`）で確認する。
+- 監査・管理回答で4eへ引き継いだcaseを、該当IDの条件として明示した。例：4cの保存・復旧（確定処理の各失敗地点、完了境界、`run_complete`後の`attempt_end`欠落、manifest連鎖・整理記録・現在bestの保護・`best_update`改変・`file_bytes`、checkpoint全payloadの`weights_only`読戻しと型検査）はV-SR-1・V-SR-3、4bの指標（動画別・層別・window不一致・空の層）と4dの幾何・遠隔FP（4区分の和・分類不能率・`diagnose-s519`のラベルとinventory）はV-INF-4、旧経路guardはV-INF-3、各error codeはV-STOP-1。A-CMPには§36.5の2c・2d、§37〜§41の欠測・入力失敗・必須未定義・seed順不変・`final.status=pending`を含めた。
+- 一覧はcodeで固定し、そのSHA-256を全結果行に記録する。R-3の41ID・30起動は流用しない。
+
+### 42.4 結果管理
+
+- R-3と同じ形（S4-4）：1行1caseの`results.jsonl`、子processごとの`invocations.jsonl`（期待case・行範囲・終了code）、別fileの`summary.json`。各行はschema・harness版・一覧hash・run ID・段階・case・状態・理由・値・source hash・fixture hash・runtimeを持つ。非標準のJSON定数（NaN等）は読込みで拒否する。
+- summaryは、**収集完了**（全期待caseが1回ずつ、schemaが正しい、行範囲と終了codeが整合）と、**全必須pass**（記録のみのV-CAP-2を除く全caseがpass）を別の項目で示す。fail・error・inconclusive・needs_review・not_runはpassに数えない。欠損・重複・未知caseを列挙する。
+- 終了codeは、起動内の最も重い状態（error→fail→inconclusive→needs_review→not_run→passの順）で決める。
+
+### 42.5 比較器（検証仕様§2・§7.1）
+
+| 比較器 | 規則 |
+| --- | --- |
+| F | logits最大絶対差≤1e-5、loss相対差≤1e-6（参照0なら比較側も厳密に0）。非有限値は比較前にerror |
+| G | L-1：`T=min(2e-4, max(1e-5, 2×noise))`、noise>1e-4は判定不能。key・shape→`None`とtensorの区別（0 tensorは`None`と一致しない）→有限性→参照0→全体相対L2≤T、parameter別≤1e-3（参照norm<1e-12なら比較側norm<1e-10） |
+| Z | 指定したcontext経路の勾配がすべてtensorで厳密に0。`None`を0へ変換しない |
+| L | L-a（確率最大絶対差≤1e-5）、L-b（label完全一致）、L-c（不一致点がすべて両経路で`p_femur∈[0.5−1e-5, 0.5+1e-5]`）。L-a・L-b成立でpass、L-cだけならneeds_review（自動の例外合格なし）、それ以外はfail |
+| C | `margin_effective＝総メモリ−予備込み最大peak reserved−境界観測のallocator外使用≥総メモリの10%`。不正値はerror（0で補わない） |
+| loss等価性 | float64の勾配で全体相対L2≤1e-12、参照norm0なら比較側も厳密に0。key・`None`・dtype・有限性を先に検査 |
+
+自己検査（`SELFTEST_CASES`、33 case）は、R-3の自己検査に、片側`None`／他側0、label近傍・遠方、容量、loss等価性、結果管理（欠損・重複・未知・終了code不整合・not_run）、一覧の網羅を加えたもの。全caseがpassしなければV1へ進まない。
+
+### 42.6 構文確認
+
+`python3 -m py_compile`を新規2ファイルに、`bash -n`を`.sh`に実行し、成功した。torch・numpyを使う自己検査は実行していない。期待case一覧が43IDを網羅すること（件数を含む）は、stdlibだけで一覧を数えて参考として確かめた（S19-1の`derive_seed`のときと同じく、構文確認を少し超える参考の確認であり、合格の記録ではない。正式な確認は自己検査の`R:catalog_covers_43_ids`で行う）。`git diff --check`・行末空白も問題なし。
+
+### 42.7 依頼
+
+4e-1の静的監査をお願いしたい。監査の後、4e-2へ進む。
+
+
+## 43. 第18回管理回答：S19-4e-1静的監査・修正依頼（2026-10-24 JST）
+
+§42、新規3ファイルと関連仕様を監査した。4e-1〜4e-5の分割は依存関係に沿っており妥当である。一方、後続の全検証が使用する共通比較器・結果管理に以下の問題がある。**4e-1受入と4e-2着手はR1〜R4の修正確認まで保留する。** 以下は静的読解による指摘であり、自己検査や障害再現の実行結果ではない。
+
+### 43.1 修正依頼
+
+対象は主に`Stage5/checks/dummy/s5_19_verify_common.py`と自己検査`check_dummy_s5_19_selftest.py`である。
+
+| ID | 根拠・影響 | 修正条件 |
+| --- | --- | --- |
+| S19-4e-1-R1 | `loss_equivalence`はshape一致を検査せずに引き算するためbroadcastが起きる。例えば同じkeyのfloat64 tensor `[1]`と`[1,1]`はshapeが異なっても差0でpassになり得る。broadcastできない不一致は意図した判定でなく例外となる | 各parameterのshape一致を演算前に検査する。key・None・dtype・有限性の契約も維持する。broadcast可能／不可能のshape不一致を自己検査に加え、どちらも明示的な不一致として検出する |
+| S19-4e-1-R2 | `summarize`はstatus異常を`validate_record`で検出しても、その行のstatusで`by_status`を参照するため、未知statusやstatus欠落で集計自体が例外終了する。また`values`・`runtime`・fixture hash等の必須field・型を検査していない。invocationの範囲もbool・負値・逆転・範囲外を明示的に拒否しない | 不正行をproblemsへ記録してsummary生成を継続し、収集完了・全必須passを偽にする。必須fieldと型を検査する。fixture hash等の適用外は明示的に定義し、欠落と区別する。invocationは整数からboolを除き、`0 <= start <= end <= 結果行数`、連続性・期待ID・終了codeとの整合を確認する。未知／欠落status、必須field欠落・型異常、不正な行範囲を自己検査へ追加する |
+| S19-4e-1-R3 | `compare_forward`は参照loss=0・比較loss≠0のとき、`compare_gradients`は参照norm=0・比較norm≠0のときに`math.inf`を返す。一方、`write_record`は`allow_nan=False`なので、その失敗結果をvaluesに入れると保存できない。自己検査は戻り値を文字列化するためこの接続不良を検出しない | 有限値の不一致はfailを維持し、比率は`null`と理由等、標準JSONで表現できる形にする。入力自体のNaN/Infによるerrorと区別する。比較結果を文字列にせずrecord化→書出し→読戻し→summaryまで通す自己検査を追加する。JSONのNaN/Infinity許可で回避しない |
+| S19-4e-1-R4 | `gradient_threshold`は負のnoiseを受け付け、`compare_gradients`はNaNや規定範囲外の閾値を受け付ける。NaN閾値では全体相対誤差の`> threshold`が偽となり、parameter別基準には収まるが全体基準を超える差を見逃し得る | noiseが有限・非負、比較へ渡す閾値が有限かつ規定範囲内であることを検査し、不正値はerrorにする。L-1の式とnoise>1e-4の判定不能は維持する。負のnoise、NaN/Inf、範囲外閾値を自己検査に加える |
+
+### 43.2 確認できた構成と後続への引継ぎ
+
+43検証IDとA-CMPを別管理するcase一覧、収集完了と全必須passの分離、L-cを自動合格にせず`needs_review`とする処理、遠隔FP・保存／復旧境界・採否判定のcase引継ぎを確認した。ただし、**IDの網羅は各caseの実装・実行・合格を意味しない。** 4e-2以降でcaseと実際のfixture・検査処理を対応付け、全段階完了時に43IDとA-CMPの接続を確認する。
+
+R1〜R4の負例を追加する際は、`SELFTEST_CASES`、case件数、報告書・管理書の記載を同期する。自己検査の成功を正式検証全体の合格と混同しない。既定の実装範囲と検証実行gateは変えない。
+
+### 43.3 確認範囲と次の依頼
+
+直前の監査で管理側も、新規Python2ファイルの構文確認、`check_dummy_s5_19_selftest.sh`の`bash -n`、`git diff --check`の成功を確認した。torch・numpyを使う自己検査、CPU/GPU合成検証、CLI実行、実artifact・private・checkpoint読取り、学習は行っていない。
+
+実装チャットはR1〜R4の対応と自己検査caseの追加を報告し、管理書を同期して再監査を依頼すること。internal_testの封印と既定の検証gateを維持する。今回の管理側編集は本報告書と管理書のみで、実装コードは変更していない。
+
+
+## 44. S19-4e-1監査（§43）への対応（2026-10-24 JST）
+
+§43を確認し、R1〜R4を`s5_19_verify_common.py`と`check_dummy_s5_19_selftest.py`で修正した。4e-2には着手していない。
+
+### 44.1 修正内容
+
+| ID | 修正 | 追加した自己検査case |
+| --- | --- | --- |
+| S19-4e-1-R1 | `loss_equivalence`：key→`None`→**shape**→dtype→有限性の順に、引き算の前に各parameterのshape一致を検査し、不一致は`fail`（`grad_shape`）とする。key・`None`・dtype・有限性の契約は変えない | `E:shape_broadcastable_mismatch`（`[1]`と`[1,1]`）、`E:shape_non_broadcastable_mismatch`（`[3]`と`[4]`）。どちらも`fail`・`grad_shape`で、例外にならない |
+| S19-4e-1-R2 | `validate_record`：必須14 fieldの欠落・未知fieldを列挙する。`reasons`は文字列のlist、`values`・`runtime`はdict、`fixture_sha256`は64桁hexか明示の`"not_applicable"`（`FIXTURE_NOT_APPLICABLE`）で、欠落や`None`は不正とする。`make_record`は`fixture_sha256`と`runtime`を必須引数にした（適用外も明示的に渡す）。`summarize`：不正行は`problems`に記録して集計を続け、`by_status`に入れず`invalid_lines`に列挙する。その行があれば収集完了・全必須passはどちらも偽。invocationは`line_start`・`line_end`・`exit_code`を整数（boolは除く）とし、`0 <= start <= end <= 結果行数`、未知の終了code、連続性、期待ID、終了codeとの整合を検査する | `R:summary_unknown_status`、`R:summary_missing_status`、`R:summary_missing_field`（`runtime`欠落）、`R:summary_field_type`（`reasons`が文字列／非文字列要素、`values`がlist、`runtime`が`None`）、`R:summary_line_range_bool`（`line_start`・`exit_code`がbool、`line_end`がfloat）、`R:summary_line_range_negative`、`R:summary_line_range_reversed`、`R:summary_line_range_beyond`、`R:fixture_not_applicable_vs_missing`（`None`・空・63桁・非hexを`make_record`が拒否、行のfield欠落と`None`を区別して検出、`"not_applicable"`の正常行は全必須pass）。各caseは、summaryが例外にならないこと、両方の判定が偽になること、期待したproblemが出ることを確認する |
+| S19-4e-1-R3 | `compare_forward`：参照loss=0で比較loss≠0なら`fail`（`loss_zero_reference_mismatch`）、`loss_rel`は`null`。`compare_gradients`：参照norm=0で比較norm≠0なら`fail`（`grad_total_zero_reference`）、`grad_total_rel`は`null`。入力のNaN/Infは比較前の`error`のままで、有限値の不一致（fail）と区別する。`make_record`は`allow_nan=False`かつ`default=str`なしでdumpを試し、非有限値や非JSON値を含むrecordを作らない（`write_record`も`default=str`を外した）。JSONのNaN/Infinityは許可しない | `R:record_roundtrip_zero_reference`：2つの比較結果（上の2つのfail）を文字列化せずに`values`へ入れ、record化→書出し→読戻し→summaryまで通す。読み戻した比率が`null`で、収集完了は真、全必須passは偽、fail件数は2であることを確認する。`values`に`inf`を入れた`make_record`が拒否されることも確認する。既存の`F:loss_zero_reference_exact`は、新しい理由名と`loss_rel=null`で判定するようにした |
+| S19-4e-1-R4 | `gradient_threshold`：noiseが数値（boolは除く）・有限・非負でなければ`error`（`noise_non_finite`／`noise_negative`）。`compare_gradients`：閾値が数値・有限・`[T_MIN, T_MAX]`内でなければ、比較前に`error`（`threshold_invalid`）。L-1の式とnoise>1e-4の判定不能は変えない | `G:negative_noise_error`、`G:non_finite_noise_error`（NaN・±Inf・`None`・bool）、`G:threshold_nan_error`（NaN・Inf・`None`・bool）、`G:threshold_out_of_range_error`（`T_MIN/2`・`2·T_MAX`・0・負値はerror、境界値`T_MIN`・`T_MAX`はpass） |
+| 補足 | `compare_forward`は、lossを片側だけ渡されたとき（`float(None)`で例外になっていた）を`error`（`loss_one_sided`）とした | `F:loss_one_sided_error` |
+
+### 44.2 自己検査の件数
+
+`SELFTEST_CASES`は33から50 caseになった（R1 2件、R2 9件、R3 1件、R4 4件、補足1件）。自己検査scriptが登録する名前と一覧が一致することは、stdlibで両方の文字列を抽出して確かめた（参考の確認で、合格の記録ではない）。一覧外・未実行のcaseは自己検査のsummaryで`unknown`・`missing`になりfailする。自己検査のpassは比較器と結果管理の前提条件であり、正式検証全体の合格ではない。§43.2のとおり、43IDの網羅は各caseの実装・実行・合格を意味しない。
+
+### 44.3 確認範囲
+
+`python3 -m py_compile`を2ファイルに、`bash -n`を`.sh`に実行し、成功した。`git diff --check`・行末空白も問題なし。torch・numpyを使う自己検査は実行していない。実機での確認コマンド：
+
+```bash
+bash checks/dummy/check_dummy_s5_19_selftest.sh; echo "exit=$?"
+```
+
+CPU/GPU合成検証、実artifact・private・checkpoint読取り、学習は行っていない。
+
+### 44.4 依頼
+
+R1〜R4の再監査をお願いしたい。受入後に4e-2へ進む。
+
+
+## 45. 第19回管理回答：S19-4e-1再監査・受入（2026-10-24 JST）
+
+§44、修正コード・追加自己検査・管理書を照合した。**R1〜R4の対応を確認し、S19-4e-1を実装・静的監査の範囲で受け入れる。** 今回の受入は自己検査の実行合格、正式検証の合格、S19-4e全体の完了を意味しない。
+
+### 45.1 再監査結果
+
+| 項目 | 確認結果・判断 |
+| --- | --- |
+| R1：loss等価性のshape検査 | 演算前のshape検査と、broadcast可能／不可能な不一致を`grad_shape`として検出する自己検査を確認。対応受入 |
+| R2：結果管理 | 不正行をproblemsへ記録して合格集計から除外する処理、必須field・型・fixture適用外の明示、invocationの整数型・範囲・連続性・期待ID・終了code検査を確認。対応受入 |
+| R3：失敗結果のJSON保存 | 参照0の有限な不一致をfailと比率nullで表現し、入力の非有限値errorと区別する修正を確認。比較結果を文字列化せずrecordへ入れ、書出し・読戻し・summaryまで通す自己検査を確認。対応受入 |
+| R4：noise・閾値検査 | 負のnoise、非有限値、不正型、規定範囲外閾値を比較前に拒否し、境界値を含む自己検査を追加したことを確認。対応受入 |
+| 補足 | forward lossが片側だけ指定された場合の`loss_one_sided`への対応と自己検査を確認 |
+
+自己検査を50 caseへ更新したことと管理書への同期を確認した。**50 caseは未実行であり、50件の合格を確認したという意味ではない。** 43検証IDの網羅と各caseの実装・実行・合格を区別する契約も維持する。
+
+### 45.2 確認範囲
+
+管理側でも新規Python2ファイル（`s5_19_verify_common.py`、`check_dummy_s5_19_selftest.py`）の構文確認、`check_dummy_s5_19_selftest.sh`の`bash -n`、`git diff --check`が成功した。torch・numpyを使う自己検査、CPU/GPU合成検証、CLI実行、実artifact・private・checkpoint読取り、学習は行っていない。
+
+### 45.3 次の着手範囲
+
+本回答に管理書を同期した。**S19-4e-2の実装へ着手してよい。** 範囲は§42.1のCPU stub backbone、合成H5・合成artifactのfixture、V1の各script、4c・4dの記録関係のcase、既存dummy testの回帰一覧の実装・構文確認・静的確認とする。4e-1のcase一覧・結果schema・比較器と接続し、実装したcaseと残るcaseを明示する。
+
+自己検査および後続検証の実行は既定のgateと承認範囲に従う。本回答はCPU/GPU検証、実artifact・private読取り、正式学習の追加承認ではない。internal_testの封印を継続する。今回の管理側編集は本報告書と管理書のみで、実装コードは変更していない。
+
+
+## 46. S19-4e-2の実装結果（2026-10-24 JST）
+
+§45を確認して着手した。4e-1の3ファイル（`s5_19_verify_common.py`、`check_dummy_s5_19_selftest.py`／`.sh`）は作業ツリー上で未コミットのままで、4e-2はその上に追加している。承認範囲（実装・構文確認・静的確認）は変えていない。V1・自己検査・回帰のいずれも実行していない。
+
+### 46.1 変更ファイル
+
+| ファイル | 区分 | 内容 |
+| --- | --- | --- |
+| `Stage5/checks/dummy/s5_19_v1_fixtures.py` | 新規 | FX-STUB、合成H5、合成初期artifact、合成CLI run（`SyntheticRun`）、run directoryの複製 |
+| `Stage5/checks/dummy/s5_19_v1_support.py` | 新規 | case結果・停止codeの判定・登録の共通部 |
+| `Stage5/checks/dummy/s5_19_v1_cases_model.py` | 新規 | V-CFG・V-KEY・V-INIT・V-ADP-2/4・V-GRAD-5・V-VID |
+| `Stage5/checks/dummy/s5_19_v1_cases_train.py` | 新規 | V-LOSS・V-SMP・V-SR-1・V-SR-3・V-PROV-1 |
+| `Stage5/checks/dummy/s5_19_v1_cases_eval.py` | 新規 | V-INF-3/4/5・V-STOP-1 |
+| `Stage5/checks/dummy/check_dummy_s5_19_v1.py`／`.sh` | 新規 | V1 runner（1 process 1 ID）とlauncher（自己検査gate、invocation記録、summary） |
+| `Stage5/checks/dummy/check_dummy_s5_19_regression.sh` | 新規 | 既存dummy testの回帰一覧（10件） |
+| `docs/stage5/FILES.md` | 追記 | 上記の記載 |
+
+本番コード（`stage5/`、学習・推論・評価CLI）は変更していない。
+
+### 46.2 FX-STUB（CPUのstub backbone）
+
+実施計画（「CUDA専用custom opを無理にCPUで再現しない」）に従い、FPS・ball query・three_nn等をCPUで書き直すことはしていない。代わりに、**検証processの中だけ**で、custom opに到達するOpenPointsの2つのmethodをclass単位で置き換える。
+
+| 置換 | stubの処理 |
+| --- | --- |
+| `PointNextEncoder.forward_seg_feat` | 既存と同じlist構成（p・fは長さ6、`p[1] is p[0]`、各SAで`N//4`点）。点は先頭`N//4`点を取る索引の間引き（FPSと同じ点数）、特徴は専用CPU generatorで作る固定射影（global RNGを使わない、登録しないのでstate keyは増えない）で32/64/128/256/512ch。stem出力をencoderの最初のparameterの有界な関数で拡縮し、区間Aが学習parameterに依存するようにした |
+| `FeaturePropogation.forward`（補間の枝） | three_nn／three_interpolateの代わりに索引による拡大を行い、そのmoduleの既存convsへ渡す |
+
+それ以外はすべて本番の実装で動く：`S519Segmentor`の構築（OpenPoints module、state key、S5-19 context）、adapter、区間A／B、fusion、decoderのconv、SegHead、loss、trainer、run記録、checkpoint、推論・評価。さらにcustom opの`Function.forward`を「到達したら例外」に置き換え、stubが覆っていない経路に入れば必ず止まるようにした。FX-STUBの数値はPointNeXtの結果として扱わない（実backboneはV2）。
+
+### 46.3 合成fixtureと合成CLI run
+
+- **合成H5**：teacherの配置（`point_cloud`／`annotation`）。identityは`20990101_<6桁>_1`の合成値で、実動画名は使わない。1 frame 100点で、8 frameは1 window（800点）、24 frameは3 window（1600/1600/800点、overlapあり）、0 frameはM=0の動画になる。labelは混在／全ignore／全背景／全陽性を選べ、NaN特徴の動画も作れる。
+- **合成初期artifact**：固定global seedで構築したC0の`pointnext.*`（seedは構築後に元へ戻す）。負例は保存済みartifactを読み、key・shape・dtype・値を変えて保存し直す。
+- **合成CLI run**（`SyntheticRun`）：`train_stage5_s5_19.main`をCPUでそのまま実行する。置き換えるのは`_inputs`（list・split契約・role許可一覧。合成値のhashを返す）と初期artifactの期待hashの2点だけで、どちらもV3／`input_check`（4e-4）で実データに対して確認する事項である。それ以外の記録・再開・確定処理は本番の経路になる。
+- run directoryの複製では、書き換えないcheckpointをhard link、追記・置換されるledger・retention・pointer等を通常の複製にしている。
+- fixture hash：h5pyはファイルに作成時metadataを書くので、H5のbyteではなく、全V1 fileのSHA-256と検証IDから決まる値を記録する。fixtureを使わないID（V-CFG-1/2、V-KEY-1、V-INIT-1a/1c/2/3、V-INF-5）は`not_applicable`を明示する。
+
+### 46.4 runnerとlauncher
+
+- **1 process 1検証ID**（検証仕様§4、R-3の形）。`ids`・`list-ids`・`run`・`not-run`・`summarize`・`coverage`の6 mode。
+- 結果行は元のstdoutの複製へ書き、case実行中はfd 1をstderrへ向ける。学習CLIの表示やlibraryの出力が`results.jsonl`へ混ざらない（V-SR-3では`--verbosity normal`のresumeも行うため）。
+- 各行は4e-1の`make_record`で作る（標準JSONのみ。非有限値が残っていればerrorへ変換し、隠さない）。case内の例外とsetupの失敗はerror、検査の不成立はfail、L-1のnoise>1e-4はinconclusiveのまま。
+- `source_sha256`は、harness・S5-19 package・casesが通る本番コード（学習・推論・評価CLI、model、Dataset、評価・幾何、OpenPointsのpointnext.py）のSHA-256。
+- launcherは新しい`../.tmp/s5_19_verify/v1_runs/<UTC>/`を作る（既存なら停止）。まず4e-1の比較器自己検査を実行し、失敗すればV1の全caseを`not_run`（`comparator_selftest_failed`）として書く。成功すれば30IDを順に子processで実行してinvocationを記録し、summaryを別fileに書いてから4 fileを読取り専用にする。作業fileは最後に消し、4 fileのSHA-256を表示する。終了codeは、0＝全件収集かつ全必須pass、4＝収集済みだが未合格あり、2＝収集不完全。
+
+### 46.5 caseの対応（V1：30ID、229 case）
+
+| ID（case数） | 実装した検査 |
+| --- | --- |
+| V-CFG-1（9） | spec・active spec・checkpoint方式・作成module・C2のblock順・初期化仕様版を、Policy §4.1・§5の値（テスト側に独立に記述）と照合 |
+| V-CFG-2（10） | 未知preset、同値／別値の上書き、seedの範囲外・bool・float、headの不整合、specの型（float・int・bool・初期値以外）の停止。radius／nsampleだけを変えた構築でweight shapeが同じままhashが変わること、active.backboneに継承構成が入りhashへ反映されること |
+| V-KEY-1（9） | S5-18と同じ継承値で独立に構築したmodelとの`pointnext.*`のkey・shape・dtype・順序の一致、新規keyが`s519_context.*`だけ（C0はなし）、parameter数がPolicy §5.5の式（テスト側で再記述）と一致、contextのbufferなし |
+| V-KEY-2（10） | 合成artifactの正常読込み（値の一致・contextが変わらない）、欠損file・hash不一致・key欠損・`s519_context.*`の余分なkey・shape・dtype・非有限値・形式不正の各停止。停止時にmodelが変わらない（部分読込み・randomへの代替なし）、metadataはkeyとして扱われない |
+| V-INIT-1a（3）／1b（3）／1c（1） | seed別：C1-kとC2-kのtokenizer・fusion、位置3と4、C2 blockの4位置の一致（Dsが違えば異なるという対照つき）／artifact読込み後の`pointnext.*`と固定部分（conv2・MHA bias＝0、LNのγ＝1・β＝0）が全preset・全seedで一致／乱数部分の集合hashが全8条件で3 seed互いに異なる |
+| V-INIT-2（3） | 構築順の逆転・他presetの構築後でも同じ初期値。context presetの構築でglobal RNGの消費がC0と同じ、context自体の構築はglobal RNGを消費しない（torch・NumPy・Python） |
+| V-INIT-3（8） | テスト側で独立に書いた規範の生成器（derive・生成順・分布）と実装の初期値の完全一致（tokenizer 32/256/512、fusion conv1 32/256/512は`[out,in]`のview、C2のpacked in_proj（Xavier）・out_proj・FFN）、Conv1dのweightの配置。値域の確認は補助扱い |
+| V-ADP-2（4） | 位置1〜4のsource／target shape、区間Aのtuple長、位置4ではsourceがFP1前のSA3でtargetがFP1と一致、段階再開と既存の段階経路のlogits一致（F） |
+| V-ADP-4（18） | 9 preset×N=255／767の停止codeの区別と、backbone（stub）が呼ばれる前に止まること |
+| V-GRAD-5（5） | 非有限の入力（backboneより前）・logits・loss（有限logitsからの和のoverflow）・勾配（trainerのclip）の各停止、比較器が非有限値を比較前にerrorにすること |
+| V-VID-1（9） | 動画Aを固定し、同じgroupで先に処理する動画Bの窓数・特徴を変えても、Aのlogitsが一致（F）、S_Aだけの勾配が一致（G。閾値はAの3回反復で測ったnoiseからL-1で算出）。Bを含むgroup Zは変わること、A自身を変えればlogitsが変わること（感度）も確認 |
+| V-VID-2（10） | 各preset：M=0の動画が索引・訪問・groupに残り、forwardもsoftmax（mix）も実行されず、loss寄与0・予測点0として記録される。全動画空：Datasetが拒否し、`VideoIndex`は`video_all_empty`で停止 |
+| V-VID-3（8） | M=1でmixが[1,d]で1回、fusionが1回呼ばれ、手で再現した経路とlogitsが一致（F）、fusionを飛ばした経路とは一致しない（非0 fusionで確認）、C1ではmeanがtokenと一致 |
+| V-VID-4（9） | 点入力を固定し`labels`・`valid_mask`だけを変えたときlogitsの差が厳密に0 |
+| V-VID-5（3） | 窓の順・`window_id`・ordinal・`point_indices`・frame範囲がDatasetの展開（frame_windowsで独立に計算）と一致、M=0の動画の訪問、索引の不整合3種（範囲外・window id重複・metadata不一致）の停止 |
+| V-LOSS-1（3） | C0・C1-1・C2-4（非0 fusion）をfloat64にし、trainerの動画別backward＋Z_G事後除算と、ΣS/ΣZの直接勾配を`loss_equivalence`（≤1e-12）で比較。clip係数は両側へ同じに適用し、float32の入力検査はfloat32の写しに対して行う（V-LOSS-1だけの検証用patch） |
+| V-LOSS-2（10） | Policy §3.4の10項目（Z_G=0のskip、混在、Kの境界、端数Batch、端数group、epoch境界、clip 1回→step、scheduler・counter、非有限は停止でありskipではない、epoch全体のZ=0の停止）。groupの構成はsampler順から教師なし動画の位置を決めて制御し、visit・forward・clip・stepの順序を記録して確認する。端数groupの勾配は、自身のS/Zの参照勾配とG（T_MIN）で照合する |
+| V-LOSS-3（4） | overlapの各出現がSとZに入ること（重複除去した値と区別）、教師なしwindowが0の項としてgraphに残りcontextにも入ること、大きなlogitsでも0のまま有限、labelsのshape（`[N,1]`・平坦）の拒否 |
+| V-LOSS-4（2） | group内でstepしないこと（event列の完全一致）、clipは除算後に1回（clip時の勾配とS_G/Z_Gの参照のG照合） |
+| V-SMP-1（3）／V-SMP-2（1） | 9 presetで2 epochの訪問順・groupが同一でsampler順と一致、seedが違えば順が異なる、module構築やglobal RNG消費の影響を受けない／20 epochが置換、各動画1回、windowを間引かない |
+| V-SR-1（7） | 4c・§33〜§35の引継ぎ。C0とC2-4：中断しない4 epochと「2 epochで停止→resume」の3・4 epoch目で、model・optimizer・counter・履歴・best・sampler・epoch record・RNG・データ順とgroup・validationが一致。epoch1完了前の失敗からの再開始（不完全epochの退避、中断しないrunとの一致）。epoch20の確定処理を、manifest後・pointer後・`aux_best.json`後で失敗させ、再実行で完了し再学習しないこと、中断しない完了runと`aux_best`・pointerが一致すること。`run_complete`後の`attempt_end`欠落でも完了扱いで、resumeは「完了済み」で停止 |
+| V-SR-3（31） | 構造hash、同shapeのradius／nsample（要求側と再構築側）、学習契約（class weight・K・lr・seed・split identity・num_workers）、optimizer（設定・maximize・未知option、正常な読戻しの対照）、epoch境界でない／manifestなし、他epochの正しいrecordへの差替えと順序が再現されないrecord、出力先・表示冗長さだけの変更は許可（関数と実CLI resume）、sampler stateの型、要求seedのfloat、specの未知field・experimental、checkpoint tensorのdtype・NaN、全payloadのweights_only読戻しと型の拒否（OrderedDictの`_metadata`は許可）、manifest連鎖・整理記録・現在bestの整理・`best_update`・`file_bytes`（負・bool・不一致）の改変検出、完了済みrunの拒否、`aux_best`不一致での停止、固定契約のdeep copy。setupで、変更しない要求のresume成功（正の対照）を確認する |
+| V-PROV-1（3） | 新規開始：run.jsonとcheckpointの要求Config・有効Config・学習契約とhash（再計算で一致）、初期state hash（方式・torch版）、初期化仕様版、初期artifact hash、code（git・source hash）、runtime、ledger。resume：run.jsonが変わらず、元のcode・runtimeを保持したまま`resumed_code`・`resumed_runtime`を記録。評価の来歴：epoch5の評価directoryのgeneration・producer・checkpoint hashの連鎖・run hash・split manifest・window・gitと`verify_evaluation_directory`の成功。S5-19はrun構成を`run.json`とcheckpointの`config`に持ち、`config.json`はない（値に注記） |
+| V-INF-3（11） | 8 context preset：保存checkpointから保存presetを再構築して推論し、元のmodelの推論と票数が一致、確率・labelがL基準でpass、記録hashとの不一致で停止。保存・要求のwindow不一致、Datasetのwindow設定の型（float・bool・int・mode）の停止、旧loaderの拒否 |
+| V-INF-4（19） | 4b・4dの引継ぎ。同点scoreのAP（7/12）、FPR動作点の全陰性点、Dice・P/Rの未定義、pooledとper-video macro（8/15と13/24）、未定義動画の件数（0で埋めない）、window不一致の動画別内訳と動画平均の平均・中央値、2票以上の点がない場合、空・教師なしの層、単一classの動画、既存の`evaluate_stage5.predict_h5`との一致（窓構成・票数はE、確率・labelはL）、M=0動画の評価記録、遠隔FP（4区分、遠隔＝far＋absent、総和＝総FP、分類不能率と総FP=0の未定義）、diagnose-s519のlabel規則・別名の拒否、合成worldでのdiagnose-s519実行によるinventory（固定validation集合の分割：解析・M=0・入力失敗） |
+| V-INF-5（3） | 2列argmax：`[0.5,0.5]`→background、`[0.4999999701976776,0.5]`→femur（単列`p>0.5`とは異なる結果になることも確認）、`[0.5,0.4999999701976776]`→background |
+| V-STOP-1（10） | 構築検査（dropout・BatchNorm・MHA dropout）、小window・shape・dtype、位置（bool・範囲外・float・文字列、encoder前）、区間Aの状態・再開段、Config、初期artifact、resume（構造・契約・保存された固定値・設定変更・境界・epoch不一致・RNG）、記録（既存・型・非連続・run identity）、資源（RAM・diskと、実CLIがepoch境界で保留して終了code 3）、旧loaderのmarker 4種 |
+
+**実装したcaseと残るcase**：V1の期待case一覧（30ID・229 case）は全件に実装がある（`coverage` modeで静的に確認できる）。V1内で未実装のまま残したcaseはない。V1以外は後続段階：V2の122 caseは4e-3、V3の4 caseと`input_check`・`--input_check_record`は4e-4、A-CMPの67 caseは4e-5。ただし、**実装は実行でも合格でもない**。V1は未実行で、全caseの結果は実機での実行による。
+
+### 46.6 検証用patchの一覧（明示）
+
+本番コードは変えず、次のpatchを検証processの中だけで使う。いずれもcaseの値に明記している。
+
+| 対象 | 使うcase | 理由 |
+| --- | --- | --- |
+| OpenPointsの2 method（FX-STUB）、custom opは到達時に例外 | forwardを行うcase | CPUでcustom opを再現しない |
+| `train_stage5_s5_19._inputs`、初期artifactの期待hash | CLIを使うcase | 合成入力（split契約・roleはV3／`input_check`の範囲） |
+| `check_window_input`へfloat32の写しを渡す | V-LOSS-1のみ | float64で集約の等価性を比べるため |
+| `BACKBONE_KWARGS`のradius／nsample | V-SR-3 radius_nsample | 同じshapeで構成の違う再構築を作るため |
+| 一度だけ失敗させる差込み（`predict_split`、`_finalize`、`_expected_aux`、`run_complete`の記録、`check_resources`） | V-SR-1、V-STOP-1 | 指定した失敗地点・資源不足を作るため |
+| 訪問・forward・clip・stepの記録 | V-LOSS-2/4、V-SMP | 順序・回数の確認 |
+| 非0 fusion（`set_nonzero_fusion`） | V-VID-1/3/4、V-LOSS-1/3、V-INF-3 | contextをlogitsへ届かせるため（検証仕様§7.2。学習開始時のzero-initは変えない） |
+
+### 46.7 既存dummy testの回帰一覧
+
+`check_dummy_s5_19_regression.sh`は、S5-19が`stage5/s519`の外で変更・拡張したコード（`evaluate_stage5_geometry.py`のdiagnose-s519、`shared_schema.py`の`s5_19_geometry_spec`、`model_factory.py`のS5-19 guard）と、全shell scriptの構文を対象に、次の10件をそのまま実行し、終了codeを記録する。shell syntax、geometry_core、geometry_cli_guard、geometry_supplement、s5_18_geometry_producer、s5_18_shared_schema、s5_18_compare、s5_18_val_agreement、s5_18_evaluator_provenance、s5_18_val_aggregation。この一覧の成功はV1の合格ではない。
+
+### 46.8 確認範囲
+
+- `python3 -m py_compile`を新規Python 6ファイルに、`bash -n`を新規`.sh` 2ファイルに実行し、成功した。
+- stdlibだけの静的照合（参考の確認で合格の記録ではない）：登録された検証IDがV1の30IDと過不足・重複なく一致し、229 caseの条件名がすべてcaseの分岐に現れる（単一条件の3IDは分岐なしで処理）。
+- `git diff --check`・行末空白も問題なし。
+- torch・numpyを使う実行（自己検査・V1・回帰）、CPU/GPU合成検証、実artifact・private・checkpointの読取り、学習は行っていない。
+
+実機での確認コマンド（実行は既定のgateと承認に従う）：
+
+```bash
+bash checks/dummy/check_dummy_s5_19_selftest.sh; echo "exit=$?"
+bash checks/dummy/check_dummy_s5_19_v1.sh; echo "exit=$?"
+bash checks/dummy/check_dummy_s5_19_regression.sh; echo "exit=$?"
+```
+
+### 46.9 確認をお願いしたい点
+
+- **Q4e2-1（FX-STUBの範囲）**：V1の「stubのbackbone」を、§46.2の形（OpenPointsのmoduleとparameterは本物、custom opに到達する2 methodだけを置換）としてよいか。backbone全体を独自stubへ置き換える案と比べ、S5-19のadapter・区間A／B・state keyを本番どおり通せる。
+- **Q4e2-2（合成CLI runの置換範囲）**：V1で学習CLIを通すcaseに限り、`_inputs`と初期artifactの期待hashを合成値へ置き換えてよいか（split契約・role・実artifactはV3と`input_check`の範囲）。
+
+### 46.10 依頼
+
+4e-2の静的監査をお願いしたい。受入後に4e-3（V2）へ進む。
+
+
+## 47. 第20回管理回答：S19-4e-2監査・判断依頼への回答（2026-10-25 JST）
+
+### 47.1 結論と確認範囲
+
+**S19-4e-2の受入は保留する。** FX-STUBと合成CLI runの方式は採用可だが、§47.3の修正と再検証を必要とする。4e-3（V2）への移行承認も保留する。
+
+§46、関連実装・検証仕様・管理書、およびユーザー提示の検証ログ[`.tmp/log_261025.log`](../../../.tmp/log_261025.log)と保存済みJSONを照合した。以下はユーザーによる実機実行の記録を管理側で監査した結果であり、管理側がテストを実行したものではない。§46の「未実行」は提出時点の履歴として保持する。
+
+### 47.2 検証結果と来歴の照合
+
+| 検証 | 確認結果 |
+| --- | --- |
+| 比較器自己検査 | 50件成功。V1 launcher内の自己検査gateも成功 |
+| V1：30 ID・229 case | 229件収集、228 pass・1 fail、終了code 4。`collection_complete=true`、`all_required_pass=false`。欠落・重複・未知case・不正行・収集上のproblemsなし |
+| 既存回帰検査 | 10件成功、終了code 0 |
+| source照合 | V1の全結果行が同じsource hashを保持し、記録対象50ファイルのSHA-256が現在のファイルとすべて一致 |
+
+V1記録は[`.tmp/s5_19_verify/v1_runs/20261025T102501Z/`](../../../.tmp/s5_19_verify/v1_runs/20261025T102501Z/)、回帰記録は[`.tmp/s5_19_verify/regression_runs/20261025T102603Z/regression.jsonl`](../../../.tmp/s5_19_verify/regression_runs/20261025T102603Z/regression.jsonl)。V1の`selftest.jsonl`・`results.jsonl`・`invocations.jsonl`・`summary.json`のSHA-256は提示ログと一致した。回帰記録もログの10件成功と整合している。
+
+唯一のfailは`V-LOSS-3:overlap_occurrences`の`overlap_present`である。記録値は`z_v=1927.5582885742188`、`z_manual=1927.5582665540278`、`z_deduplicated=1449.9578839950264`。`s_counts_every_occurrence`と`z_counts_every_occurrence`は成功している。現時点の失敗はテスト側のwindow数の期待値に起因し、本番lossの重複寄与計算の不具合を示すものではない。ただし、失敗をpassへ読み替えず、修正後の新runで確認する。
+
+### 47.3 修正依頼
+
+| ID | 指摘・根拠 | 対応内容 |
+| --- | --- | --- |
+| S19-4e-2-R1 | `s5_19_v1_cases_train.py`の`loss_3`が24 frameに対して`len(batches)==3`を要求している。現行`generate_frame_order_windows`は最終frame到達時に終了するため、サイズ16・stride8では`[0–15]`と`[8–23]`の2 windows（各1600点）となる。§46.3、fixtureのコメント・`SyntheticRun`の説明にも同じ誤認がある | テスト期待値と説明を2 windowsへ修正する。本番window生成規則は変更しない。window数・範囲・重複点数を独立に検査・記録し、S・Zの各出現の寄与と重複除去との差の検査を保持する |
+| S19-4e-2-R2 | `s5_19_v1_cases_model.py`の`vid_1`はcheckpointあり3回でnoiseを測定しており、検証仕様の「checkpointなし3回・3組」と一致しない。また比較器の結果から`grad_total_rel`を取得する際の`or 0.0`が、欠落・nullをnoise 0に変換し、構造不一致・非有限値等の異常を隠す余地がある。`s5_19_v1_cases_train.py`のV-LOSS-2 item5とV-LOSS-4もnoise測定なしで`T_MIN`を使用している | G基準を使う各条件で、同じstate・入力を固定したcheckpointなし3回・3組からL-1のnoise・Tを求める。比較器の異常と欠落・nullを0へ変換せず、error／不成立・inconclusiveを適切に伝播する。noiseが上限超過なら合格を出さない。比較用のcheckpoint経路とnoise測定経路を区別し、測定値・判定根拠を結果に残す |
+| S19-4e-2-R3 | `s5_19_v1_fixtures.py`の`fixture_identity`はソースと検証IDのhashだが、`fx.build`から構築するbackboneの初期値にはglobal RNGが使われる。runnerではそのseedを固定していないため、同じfixture hashでも初期stateが異なる可能性がある。固定seedで作る合成初期artifactとは別の問題である | 検証用seedを明示・固定し、fixtureの再現性を補強する。生成レシピのhashと、実際の初期state・入力内容を識別するhashを区別して記録することを推奨する。H5の作成時metadataを避ける場合はdatasetの値・shape・dtypeをhash対象とする。RNG消費を検証するcaseの意図を壊さず、本番初期化契約は変更しない |
+| S19-4e-2-R4 | §46と管理書の「未実行」は提出時点の状態で、今回提示された実行結果をまだ反映していない | 提出時点の履歴を保持し、今回のrun ID・結果・失敗原因・修正後の再検証状況を追記する。管理書は現行状態とメタ情報を同期する。収集完了・全必須合格・実装受入・正式検証gate通過を区別する |
+
+### 47.4 §46.9への回答
+
+| 判断依頼 | 管理判断 | 適用範囲・留保 |
+| --- | --- | --- |
+| Q4e2-1：FX-STUBの範囲 | **採用可** | 検証process内でOpenPointsの2 methodを置換し、実module・state key・adapter・context・decoder conv等を通す現在の方式を採用する。encoderの大部分の演算とparameter勾配は確認対象外であり、CPU stubの成功を実PointNeXtの数値・勾配・性能の成立と扱わない。実backboneの確認はV2に残す |
+| Q4e2-2：合成CLI runの置換範囲 | **採用可** | V1の合成CLI検査に限定し、`_inputs`と初期artifactの期待hashを合成値へ置き換える方式を採用する。合成runの成功はsplit契約・role・実artifactの検証通過を示さない。それらはV3／`input_check`で確認する |
+
+方式の採用と4e-2の受入は別判断である。Q4e2-1/2の採用によって§47.3の修正依頼を免除しない。
+
+### 47.5 再検証と次段階
+
+修正後は既存結果を上書きせず、新しいrunで自己検査gateを含むV1を再実行し、全229 caseの結果・invocation・summary・source hashを提示して再監査を依頼する。今回の回帰10件成功は記録として保持し、修正の影響範囲に応じて必要な回帰を実施する。成功したcaseについてもR2・R3に関わる証拠は修正後の結果で確認する。
+
+管理側の監査では新規Python 6ファイルの構文検査、shell 2ファイルの`bash -n`、`git diff --check`が成功した。実行テスト・GPU実行・private読取り・正式学習は管理側では行っていない。本回答はGPU検証・実artifact/private読取り・正式学習の追加承認ではなく、internal_testの封印も継続する。
+
+
+## 48. S19-4e-2監査（§47）への対応（2026-10-25 JST）
+
+§47と`.tmp/log_261025.log`を確認した。§46は提出時点の記録（その時点では未実行）として残し、ここに初回実行の結果と修正を追記する。4e-3には着手していない。
+
+### 48.1 初回実行（修正前）の記録
+
+ユーザーが実機で実行した結果（§47.2で管理側がlog・保存JSON・source hashと照合済み）。
+
+| 検証 | 結果 |
+| --- | --- |
+| 比較器自己検査 | 50件pass、終了code 0。V1 launcher内の自己検査gateもpass |
+| V1（run `20261025T102501Z`） | 229件収集、228 pass・1 fail、終了code 4。`collection_complete=true`、`all_required_pass=false` |
+| 回帰一覧（run `20261025T102603Z`） | 10件pass、終了code 0 |
+
+logの警告はOpenPoints由来の`torch.cuda.amp.custom_fwd`に関する`FutureWarning`だけで、caseの結果には影響していない。
+
+**唯一のfail**は`V-LOSS-3:overlap_occurrences`の`overlap_present`である。原因はテスト側の期待値で、現行の`generate_frame_order_windows`は最終frameを含むwindowで終了するため、24 frame（サイズ16・stride8）は`[0–15]`と`[8–23]`の**2 windows**（各1600点）になる。`len(batches)==3`を要求したのが誤りだった。同じ誤認は§46.3（「24 frameは3 window（1600/1600/800点）」）、fixtureのコメント、`SyntheticRun`の説明（M=3）にもある。§46.3の記述は提出時点の記録として残し、正しくは本節のとおりとする。本番のwindow生成規則とlossには問題がない（S・Zの出現ごとの検査はpass）。このfailをpassへ読み替えることはせず、修正後の新runで確認する。
+
+### 48.2 修正内容
+
+| ID | 修正 |
+| --- | --- |
+| S19-4e-2-R1 | `loss_3`（overlap_occurrences）の期待値を2 windowsへ直し、window数・範囲（`[(0,15),(8,23)]`）・点数（1600・1600）・重複点数（frame 8〜15の800点が2回ずつ）を、生成器を使わずテスト側に書いた値で検査し、値を記録する。S・Zの各出現の寄与の検査と、重複除去した値との差の検査は残した。fixtureのコメントと`SyntheticRun`の説明（M=2）も修正した。本番のwindow生成規則は変更していない |
+| S19-4e-2-R2 | 共通の`l1_threshold`／`g_compare`を`s5_19_v1_support.py`に追加した。G判定は、同じstate・入力で行った**checkpointなし3回の反復の3組**からnoise_totalを求め、L-1のTを算出してから比較する。比較器のerror、構造不一致（key・None・shape）、`grad_total_rel`の欠落・nullはerrorとし、0へは変換しない。反復どうしが比較器で不一致になるもの、およびnoise>1e-4はinconclusiveとして合格を出さない。比較側の経路（学習と同じM-1 checkpoint）とnoise測定の経路（checkpointなし）は分けて記録し、各組の値・方法・Tを結果に残す。適用先は3箇所：V-VID-1（`or 0.0`を削除し、noiseはcheckpointなしで測定）、V-LOSS-2 item5、V-LOSS-4 clip_once_after_division（どちらも`T_MIN`の固定使用をやめ、参照勾配の関数に`use_checkpoint`を明示引数として追加）。V-GRAD-5の比較器検査は、非有限値での比較前停止を確かめるものでG判定ではないので変えていない |
+| S19-4e-2-R3 | 検証用global seed（`VERIFICATION_SEED = 519`）をfixtureで明示し、runnerがsetupの前と各caseの前にPython・NumPy・torchを再seedする。これで`fx.build`がOpenPointsの構築時にglobal RNGから引く初期値は、同じレシピなら同じになる。RNG消費を調べるcase（V-INIT-2、V-SMP-1）は内部で自分のseed・消費を行うので、意図は変わらない。`fixture_sha256`（生成レシピ＝V1全fileのhashと検証ID）とは別に、各caseの値`fixture_content`へ、setupとcaseで実際に作ったもののhashを記録する：構築したmodelの初期state（`s519-state-hash-v1`）、H5（作成時metadataを含めず、各datasetの名前・dtype・shape・値と属性）、合成初期artifactのstate。runtimeには`verification_seed`を記録する。本番の初期化契約は変更していない。CLI内部で構築するmodelの初期stateは、`pointnext.*`が合成artifactで上書きされ、contextが専用generatorで決まるため、global RNGに依存しない（run.jsonの`initial_state_hashes`に記録される） |
+| S19-4e-2-R4 | §46を提出時点の記録として保持し、本節に初回のrun ID・結果・失敗原因・修正を追記した。管理書の版・状態を同期した。次のものはそれぞれ別の事項として扱う：収集完了（初回は真）、全必須合格（初回は偽、修正後の新runで確認）、4e-2の実装受入（再監査による）、正式検証gateの通過（V1は修正後の新runの全229件passが前提で、まだ通過していない） |
+
+### 48.3 確認範囲
+
+- `python3 -m py_compile`を変更した6ファイルに実行し成功、`git diff --check`も問題なし。
+- 修正後のV1・自己検査・回帰はまだ実行していない。初回結果は上書きせず、新しいrun directoryで実行する。
+
+```bash
+bash checks/dummy/check_dummy_s5_19_v1.sh; echo "exit=$?"
+```
+
+V1のlauncherは自己検査gateを含む。修正は`checks/dummy`のV1関係fileだけなので、既存の回帰10件の対象コードは変わっていない。ただし、念のため同じ回帰も再実行して記録をそろえることを勧める（`bash checks/dummy/check_dummy_s5_19_regression.sh`）。
+
+### 48.4 依頼
+
+新runのV1結果（selftest・results・invocations・summaryとSHA-256）がそろった時点で、R1〜R4の再監査をお願いしたい。受入後に4e-3（V2）へ進む。
+
+
+## 49. 第21回管理回答：S19-4e-2再監査・受入（2026-10-25 JST）
+
+### 49.1 結論と確認範囲
+
+**S19-4e-2を受け入れる。** §48の修正、関連コード、および[再検証ログ](../../../.tmp/log_261025.log)の725行目以降と保存済みJSONを確認した。前回のコード上の指摘は解消され、再検証も全件成功している。受入を妨げる新たな問題は見つからなかった。
+
+今回の実行結果はユーザーによる実機実行の記録を管理側で監査したものである。§48.3の「修正後は未実行」は提出時点の履歴として保持し、本節をその後の結果と判断とする。
+
+### 49.2 再検証結果と来歴
+
+| 対象 | 結果 |
+| --- | --- |
+| 比較器自己検査（V1 launcher内のgate） | 50件成功、終了code 0 |
+| V1：run `20261025T104759Z` | 30 ID・229 caseすべてpass、終了code 0。`collection_complete=true`、`all_required_pass=true` |
+| 収集整合性 | 30 invocationの期待ID・行範囲・終了codeを照合。229件に欠落・重複・未知case・不正行なし、summaryのproblemsなし |
+| 回帰：run `20261025T104902Z` | 10件成功、終了code 0 |
+| source hash | V1全結果行のsource hashが一致し、記録対象50ファイルのSHA-256が現在の内容と一致 |
+| 結果ファイルのhash | V1のselftest・results・invocations・summary、および回帰記録のSHA-256が提示ログと一致 |
+| fixture内容記録 | 各caseのsetup／caseについて、内容記録の件数と集約hashに不整合なし。全caseのruntimeに`verification_seed=519`を確認 |
+
+根拠ファイル：
+
+- [V1 summary](../../../.tmp/s5_19_verify/v1_runs/20261025T104759Z/summary.json)
+- [V1 results](../../../.tmp/s5_19_verify/v1_runs/20261025T104759Z/results.jsonl)
+- [V1 invocations](../../../.tmp/s5_19_verify/v1_runs/20261025T104759Z/invocations.jsonl)
+- [V1 selftest](../../../.tmp/s5_19_verify/v1_runs/20261025T104759Z/selftest.jsonl)
+- [回帰記録](../../../.tmp/s5_19_verify/regression_runs/20261025T104902Z/regression.jsonl)
+
+### 49.3 前回指摘への判定
+
+| ID | 判定 | 確認内容 |
+| --- | --- | --- |
+| S19-4e-2-R1 | **解消** | 2 windowsの範囲`[0–15]`・`[8–23]`、各1600点、重複800点・各2回を独立な期待値で検査し成功。S・Zへの重複寄与と重複除去との差も成功。本番window生成規則の変更なし |
+| S19-4e-2-R2 | **解消** | `l1_threshold`／`g_compare`により、checkpointなし3回・3組からのL-1測定を対象3箇所に適用。比較器の異常・構造不一致・欠落・nullをnoise 0へ変換せず、error／inconclusiveを伝播する。noise測定経路と比較経路を分離して記録 |
+| S19-4e-2-R3 | **解消** | setup・各case前のPython／NumPy／torchの検証seed固定（519）、生成レシピhashと生成内容hashの分離を確認。model初期state・H5内容・合成artifact stateの記録を追加。本番初期化契約は変更していない |
+| S19-4e-2-R4 | **最新結果の文書同期のみ残存** | §48で初回結果・修正内容を記録済み。本節で再検証成功と受入判断を記録した。管理書の「再実行待ち」「自己検査50 caseは未実行」等の旧状態を最新結果へ同期する。コード上の受入阻害事項ではない |
+
+R2の対象11 case（V-VID-1の9 preset、V-LOSS-2 item5、V-LOSS-4 clip_once_after_division）は、いずれも`noise_total=0`、`T=1e-5`で合格した。V-VID-1の勾配全体相対差は全9条件で0、V-LOSS-2 item5は約`4.47e-7`、V-LOSS-4は約`2.91e-7`だった。これらは今回のCPU stub・固定fixtureでの測定値であり、V2の閾値へ流用しない。
+
+### 49.4 文書同期と次段階の承認範囲
+
+**管理書への文書同期後、S19-4e-3の実装・構文確認・静的確認へ進めてよい。** 管理書は最新の再検証結果、4e-2受入、4e-3着手範囲とメタ情報を更新し、現行状態欄に残る旧未実行表記を整理する。更新経緯と実行ログは本報告書で保持する。
+
+今回の受入は4e-2の実装と提示されたCPU合成検証の範囲である。S19-4全体の完了、S19-5以降の正式検証手続き完了、実PointNeXt backboneの成立確認を意味しない。Q4e2-1/2の方式採用と留保（§47.4）は維持する。GPU実行の承認は別途とし、実artifact/private読取り・正式学習の追加承認は行わない。internal_testの封印も継続する。
+
+管理側では変更Python 6ファイルの構文検査と`git diff --check`が成功した。管理側での実行テストは行っていない。
