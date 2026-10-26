@@ -3,11 +3,11 @@
 | 項目 | 内容 |
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
-| 最終更新日 | 2026-10-25 JST |
-| 版 | 43（§49：S19-4e-2再監査・受入） |
+| 最終更新日 | 2026-10-27 JST |
+| 版 | 71（§77：D案計画の監査と条件付き実装承認） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-0〜S19-3・S19-4a〜4d・4e-1・4e-2受入済み（4e-2は§49）。** 修正後のCPU合成検証は自己検査50件成功、V1全229件pass、回帰10件成功。管理書への文書同期後、4e-3の実装・構文確認・静的確認へ着手可。GPU実行・実artifact/private読取り・正式学習の追加承認は行わない |
+| 状態 | **S19-0〜S19-3・S19-4a〜4d・4e-1・4e-2受入済み。4e-3は実装・静的監査の範囲で受入。初回V2は107 pass・15 inconclusiveで全体未合格（§53）。** 診断18対象の有効完了を確認。ユーザー採用によりB案の具体化＋C案の厳密検査維持を進め、識別力不足時はD案を検討する（§63）。§68の計画を監査し、§69の細部修正を反映する条件で設計用測定scriptの実装を承認。§74の再監査で残件解消を確認し、設計用GPU測定を承認・ユーザー実行済み。§75で9設定の有効完了を受け入れたが、4比較型すべてで採用可能な候補はない。§77の条件を反映したD案の参照演算・記録用検証scriptの実装を承認。具体的閾値・改訂仕様・次の追加GPU実行は未承認。V1全229件passは維持。V2全体合格・4e-4移行・実artifact/private読取り・正式学習の追加承認は行わない |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -350,6 +350,34 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 41 | 2026-10-25 | §47に4e-2監査・管理回答を追記。ユーザー提示ログと保存JSON・source hashを照合。自己検査50件成功、V1は228 pass／1 fail、回帰10件成功。window期待値、L-1の測定・異常伝播、fixture再現性・hash、文書同期をR1〜R4として修正依頼。Q4e2-1/2の方式は採用可、4e-2受入・4e-3移行は保留。管理側での実行テストなし |
 | 42 | 2026-10-25 | §47（4e-2監査）への対応を§48に記録。初回実行（run `20261025T102501Z`）の結果と唯一のfailの原因を追記。R1：24 frameは2 windowsとし、範囲・点数・重複点数を独立に検査。R2：G判定3箇所でcheckpointなし3回・3組からL-1のnoise・Tを求め、比較器の異常・欠落を0へ変換せず伝播。R3：検証用global seedの固定と、生成レシピhashとは別のfixture内容hash（構築modelの初期state、H5の値・shape・dtype、合成artifact）の記録。R4：文書同期。構文確認のみで、修正後のV1は未実行 |
 | 43 | 2026-10-25 | §49に4e-2再監査・受入を追記。修正後V1（`20261025T104759Z`）全229件pass、自己検査50件成功、回帰（`20261025T104902Z`）10件成功を確認。R1〜R3のコード修正と結果・source hashの整合を確認し、4e-2を受入。管理書の最新結果・状態の同期後、4e-3の実装・構文確認・静的確認へ着手可。GPU実行等は別承認。管理側での実行テストなし |
+| 44 | 2026-10-25 | 管理書の同期を含むコミット`2859ccd`を確認し、S19-4e-3を実装して§50に記録。V2の19ID・122 case全件の実装（実PointNeXt-S、FX-STUBは同居させない）、FX-GPU-S（R-3 §5.3の合成点群）・FX-GPU-L（R-3のL、K=2）、負例FX-NEG-LIST（V-ADP-3）・FX-NEG-SRC（V-ADP-5）、自己検査とV1合格のgate付きGPU launcher（`CONFIRM_S5_19_V2=1`必須）。構文確認と静的照合のみで、V2は未実行 |
+| 45 | 2026-10-25 | §51に4e-3静的監査を追記。負例の正常対照・有限性、resumeの状態完全一致、推論の点対応、V1 gateのsource照合、容量検査の非有限勾配停止をR1〜R5として修正依頼。比較時state hashの記録を補足。Q4e3-1/2は条件付き採用可、4e-3受入・GPU実行は再監査まで保留。構文検査・diff check成功、実行検証なし |
+| 46 | 2026-10-25 | §51（4e-3静的監査）への対応を§52に記録。R1：V-ADP-5で正常対照のF一致を先に確認し、shape・有限性を明示検査。R2：V-SR-2で保存境界の実RNG（Python・NumPy・torch CPU/CUDA）とsampler全状態を捕捉し、保存内容との一致とresume直後の一致を照合。R3：V-INF-1で各windowの元点index・集約先index・既存2経路のindexを独立の期待値と完全一致で照合。R4：V1 gateでresults・invocationsからsummaryを再計算し、記録ソースを現行fileと照合。R5：容量・時間検査のgroupで勾配normの有限性・更新・処理window数を確認。§51.3：artifact読込み後・G fixture後・比較開始時のstate hashを記録。構文確認のみで、V2は未実行 |
+| 47 | 2026-10-25 | §53に4e-3再監査での修正解消・実装受入・合成GPU実行承認と、ユーザーによる初回V2（`20261025T122124Z`）の結果確認を記録。全122件収集、107 pass・15 inconclusive、終了code 4。6結果ファイルと現行ソース58件のhash一致を確認。全9条件のL・K=2容量検査は成功。判定不能15件の反復勾配診断を次の方針とし、V2全体合格・4e-4移行は未承認。管理側でのGPU実行なし |
+| 48 | 2026-10-26 | §53を確認し、管理書を同期（版35）。V2判定不能15件の揺らぎの発生箇所を調べる診断計画を§54に記録（V2の合否判定とは別の診断専用script、L-1基準・上限は変えない、閾値緩和・合格までの再実行なし）。計画の確認を依頼。実装・実行はまだ行っていない |
+| 49 | 2026-10-26 | §55に診断計画の監査回答を追記。case別の勾配対象、初回runとの同一性照合、custom op診断の固定条件・上限・解釈、診断の有効性・欠測記録、forward一致の根拠範囲の5点を補足。反映後の診断script実装着手を承認。GPU実行は実装後の監査で判断。V2合格・4e-4移行は未承認 |
+| 50 | 2026-10-26 | §55（診断計画監査・条件付き実装承認）のD-R1〜D-R5を計画へ反映し、§54.2のforward一致の表現を補正。診断script（`check_dummy_s5_19_v2_noise_diag.py`／`.sh`）を実装して§56に記録（case別の反復経路、初回V2との同一性照合、D1〜D5、`valid`・状態・反復数の記録）。構文確認のみで、診断は未実行 |
+| 51 | 2026-10-26 | §57に診断script監査を追記。動画Bの計算グラフ保持期間、途中失敗時の測定結果保持、出力行・終了code・収集記録の整合、初回runとの来歴照合を修正依頼。D4の最初のwindowへの限定と未観測opの明示を補足。構文検査・diff check成功。診断GPU実行は修正後の再監査まで保留 |
+| 52 | 2026-10-26 | §57（診断script静的監査）への対応を§58に記録。DIAG-R1：V-VID-1の反復で動画Bの損失とgraphを保持してから解放。DIAG-R2：段階別の結果・完了回数・失敗理由の保存と、測定前の同一性確認。DIAG-R3：保存した行からの終了code、invocationとの照合、収集と有効完了の分離。DIAG-R4：共通コードの一致・参照ファイルhash・対象行の一意性の確認。§57.3：D4の対象window・呼出し数・捕捉数・未観測の明示。構文確認のみで、診断は未実行 |
+| 53 | 2026-10-26 | §59に診断script第2回監査を追記。B1 graph保持、段階別記録、保存行と終了code、invocation照合、共通コード・参照hash照合、D4範囲明示を確認。B2入力の保持期間、最終CUDA同期失敗時の結果保持、不正target型でのsummary例外を残修正事項として記録。構文検査・diff check成功。診断GPU実行は保留 |
+| 54 | 2026-10-26 | §59（診断script第2回監査）の残修正を§60に記録。DIAG-R1a：V-VID-1・D5で動画B2の入力を診断の終了まで保持。DIAG-R2a：結果を段階的に行へ書き込み、最終同期も段階として記録、段階外の例外でも取得済みの結果と反復数を保持。DIAG-R3a：summaryでtargetを文字列かつ期待一覧内として、`valid`を厳密なboolとして検査してから集約。構文確認のみで、診断は未実行 |
+| 55 | 2026-10-26 | §61に診断script第3回監査を追記。B2入力保持、最終同期・外側例外時の取得済み結果保持、不正target型・valid型の検査を確認し、DIAG-R1a〜R3aを解消と判断。構文検査・diff check成功、V2記録対象58ファイルの一致を確認。15対象＋D5の3条件の合成GPU診断を承認。V2全体合格・4e-4移行は未承認 |
+| 56 | 2026-10-26 | §61（診断script受入・診断GPU実行承認）に基づくユーザー実行の診断run `20261026T105435Z`の結果を§62に記録。18 targetすべて有効に完了し、初回V2との同一性も全件成立。custom op（grouping・three_interpolate）のbackwardは単体でも反復ごとに一致せず、勾配の完全一致はbackward順で最初のcustom opより前（head・FP4・位置1のcontext）に限られた。noise_totalは約8.9e-5〜2.6e-4で上限1e-4付近に分布。V2の方法の見直し候補を示し判断を依頼。V2の15件はinconclusiveのまま |
+| 57 | 2026-10-26 | §63にユーザー採用の管理方針を追記。診断結果を確認し、B案（noise・許容差設計の具体化）を主軸、C案（決定的部分の厳密検査）を併用、識別力不足時にD案を検討する。比較対象別規則・正常対照・負例・固定手順の計画作成を依頼。具体的数値の緩和や既存結果の合格への変更は承認せず、仕様固定後の新run検証を要求 |
+| 58 | 2026-10-26 | §63（B＋C方針の採用）を確認し、管理書を同期。V2のG比較49件（41 case）の一覧、揺らぎに対する相対検定を軸にしたB案の判定規則と数値の導き方、C案の決定的部分の扱い、正常対照・負例・識別力の確認手順、設計測定と確認実行の分離、来歴・集計を§64に提案。コード・判定値・GPU実行は変更・実施していない |
+| 59 | 2026-10-26 | §65に§64の管理監査を追記。反復差に基づく比較の統計的位置づけ、N_abs導出の仮定、決定的群・parameter別検査の保護、追加測定の固定条件について修正を依頼。相対比較の設計方針と更新後catalog全件再検証に賛成するが、数値・改訂仕様・追加GPU実行の承認は保留。文書更新のみ |
+| 60 | 2026-10-26 | §65（B＋C計画の監査）のBC-R1〜R4への対応と、修正した判定候補、対象・試行数・seed・摂動・停止条件・設計判断の基準を固定した設計用測定計画を§66に提出。合成fixtureの値を他の入力条件・実データへ一般化しない留保を明記。コード・判定値・GPU実行は変更・実施していない |
+| 61 | 2026-10-27 | §67に§66の再監査を追記。BC-R1〜R4の対応進展を確認し、比較経路、S7の適用外項目、局所摂動の必須検出条件、実行量・再現条件、摂動の実効量について残件を提示。候補値の組合せと優先順位の明確化も依頼。計画承認・追加GPU実行は保留。文書更新のみ |
+| 62 | 2026-10-27 | §67（設計用測定計画の再監査）のBC-R5〜R9と§67.3への対応を§68に記録。S1〜S9ごとのR・Q・T1・T2と元の検証目的、S7（SA3勾配）専用の局所摂動と適用外の扱い、局所摂動1e-3の必須検出への復帰とparameter別検査の置換判断の分離、処理回数と時間の見積もりの修正、実dtypeでの摂動量の確認と系統的摂動の作り方、αとN_absの独立な組合せと選択の優先順位を固定。コード・判定値・GPU実行は変更・実施していない |
+| 63 | 2026-10-27 | §69に§68の監査結果を追記。S67の主要指摘への対応とS8・S9の比較経路を受け入れ、局所対象の選択、摂動seed、N_absの正確な値、処理回数の説明の修正を条件に設計用測定scriptの実装を承認。追加GPU実行・正式な閾値採用・V2全体合格は未承認。文書更新のみ |
+| 64 | 2026-10-27 | §69（設計用測定計画の監査・条件付き実装承認）に基づき、BC-R10〜R13を反映した設計用測定script（`check_dummy_s5_19_v2_design_measure.py`／`.sh`）を実装し§70に記録。S1〜S9の経路、T0〜T4、候補6通りの事後判定、事前に固定した設計判断と選択順をsummaryに実装。構文確認のみで、GPU実行は未承認・未実施 |
+| 65 | 2026-10-27 | §71に設計用測定scriptの静的監査結果を追記。BC-R10〜R13の反映とPython・shell構文検査、diff check成功を確認。非有限値の停止、例外時の打切りと途中記録保持、T4の実注入確認、T3の判定根拠保存を修正依頼し、GPU実行は修正後の再監査まで保留。文書更新のみ |
+| 66 | 2026-10-27 | §71（設計用測定scriptの静的監査）への対応を§72に記録。DESIGN-R1：各反復の勾配の有限性を検査し非有限はerrorで設定を打ち切る。DESIGN-R2：最初に失敗した段階で設定を打ち切り、完了した試行・進行中の試行の反復数・完了したε条件を逐次保持。DESIGN-R3：T4でwindowごとの呼出し・注入・実効量を記録し、注入が計画どおりでなければ無効。DESIGN-R4：T3でも差（w・q・c）と、parameter型では対象parameterの実測差を保存。構文確認のみで、GPU実行は未承認・未実施 |
+| 67 | 2026-10-27 | §73に§72の再監査結果を追記。非有限値検出・段階失敗後の停止、T4注入検証、T3の差保存の改善を確認。DESIGN-R2の残件としてT4の進行中ε条件・Q注入ログ、T3の完了済み摂動の例外時保持を修正依頼。Python・shell構文検査とdiff check成功。GPU実行は引き続き保留 |
+| 68 | 2026-10-27 | §73（設計用測定scriptの再監査）の残修正DESIGN-R2a〜R2cへの対応を§74に記録。T4のε条件の記録を開始時に登録して直接更新、各Qの注入ログを実行前に接続、T3の保存先を先に登録して摂動ごとに更新。例外時もε条件の状態・反復数・ログと完了済み摂動を保持。構文確認のみで、GPU実行は未承認・未実施 |
+| 69 | 2026-10-27 | §75に§74の再監査受入・設計用GPU実行承認と、ユーザー実行run `20261026T234210Z` の結果確認を記録。9設定の有効完了、3ファイルのhash一致、記録source31件の現行一致、候補判定1,050件の保存差からの再計算一致を確認。4比較型すべて候補なし。正常対照の判定不能・局所誤差の見逃しを分け、D案の具体化を依頼。V2全体合格・4e-4移行は未承認 |
+| 70 | 2026-10-27 | §75（設計用測定の受入、6候補は未成立、D案の具体化依頼）を確認し、管理書を同期。D案の切り分け計画を§76に提案（対象演算と適用範囲、参照演算の正しさの確認、本番CUDA経路との対応、決定性の確認、局所・parameter誤差の検出、事前に固定する受入条件、時間・メモリ見積もり、停止条件）。実装・GPU実行は行っていない |
+| 71 | 2026-10-27 | §77にD案計画の監査を追記。現行CUDAのfloat32契約に対するU1分離、参照加算の独立検証、U2/U3とW2の数値解釈、経路別測定と局所感度、実行範囲・資源計画を補正する条件で参照演算・記録用scriptの実装を承認。GPU実行・正式閾値・V2への適用は未承認。管理書を同期 |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -2283,3 +2311,1300 @@ R2の対象11 case（V-VID-1の9 preset、V-LOSS-2 item5、V-LOSS-4 clip_once_af
 今回の受入は4e-2の実装と提示されたCPU合成検証の範囲である。S19-4全体の完了、S19-5以降の正式検証手続き完了、実PointNeXt backboneの成立確認を意味しない。Q4e2-1/2の方式採用と留保（§47.4）は維持する。GPU実行の承認は別途とし、実artifact/private読取り・正式学習の追加承認は行わない。internal_testの封印も継続する。
 
 管理側では変更Python 6ファイルの構文検査と`git diff --check`が成功した。管理側での実行テストは行っていない。
+
+
+## 50. S19-4e-3の実装結果（2026-10-25 JST）
+
+§49を確認し、管理書の同期を含むコミット`2859ccd`と作業ツリーがcleanであることを確かめてから着手した。承認範囲（実装・構文確認・静的確認）は変えていない。**V2は実行していない**（GPU実行は別途の承認による）。V1の受入済みファイルは変更していない（変更すればV1のsource hashが変わり、§49で照合した記録と一致しなくなるため）。
+
+### 50.1 変更ファイル
+
+| ファイル | 区分 | 内容 |
+| --- | --- | --- |
+| `Stage5/checks/dummy/s5_19_v2_fixtures.py` | 新規 | FX-GPU-S／FX-GPU-L、合成初期artifactによる構築、Gの非0 fixture、stateのsnapshot・復元とhash確認、GPU上の合成CLI run（`GpuRun`） |
+| `Stage5/checks/dummy/s5_19_v2_cases_model.py` | 新規 | V-INIT-4、V-ADP-1〜5、V-GRAD-1〜5、V-VID-1/3/4 |
+| `Stage5/checks/dummy/s5_19_v2_cases_run.py` | 新規 | V-SR-2、V-INF-1、V-INF-3、V-CAP-1、V-CAP-2 |
+| `Stage5/checks/dummy/check_dummy_s5_19_v2.py`／`.sh` | 新規 | V2 runner（1 process 1 ID、`gate-v1`）とlauncher（`CONFIRM_S5_19_V2=1`必須、自己検査gate、V1合格gate、GPU状態の事前記録） |
+| `docs/stage5/FILES.md` | 追記 | 上記の記載 |
+
+本番コードは変更していない。
+
+### 50.2 fixture
+
+- **実backbone**：V2のprocessはFX-STUBが入っていれば停止する（`require_cuda`）。OpenPointsのcustom opを含む実PointNeXt-Sをそのまま使う。
+- **FX-GPU-S**（R-3計画版7 §5.3）：window wは`x, y ~ U(-0.5,0.5)`、`z ~ U(c_w-0.1, c_w+0.1)`（`c_w`は-0.8〜0.8の等間隔）、intensity・confidenceは`U(0,1)`、labelはfemur 3%・背景97%ですべて有効（両classを必ず含む）。入力seedは`S_input = 20261100 + 番号`。非対称なM=3（20,000／17,000／14,000点）とM=1（20,000点）、ほかにcase別の大きさを使う。
+- **FX-GPU-L**（R-3のL）：K=2の2動画。各15 window（181,628点×1、163,161点×7、163,160点×7）、入力seedはL-a＝20261104、L-b＝20261105。CPUに置き、GPUへは1動画ずつ転送する。
+- **初期値**：`pointnext.*`はV1の合成初期artifactをstrict読込み（全presetで同一）、新規moduleは`s519-init-v1`。検証用global seed 519（§48 R3）はV2でも同じく、setupと各caseの前に再設定する。
+- **Gの非0 fixture**（R-3の`S_Gfix = 20261019`）：`fusion.conv2`を`N(0, 0.02²)`で上書きする。勾配・負例・context到達の検査だけで使い、学習開始時のzero-initは変えない。
+- 勾配比較の各回の前に、CPUへ退避した初期stateを読み戻し、そのhashの一致を確認する（R-3 §7.3.1）。fixtureの記録は§48 R3と同じ形（生成レシピhashと、実際に作った入力・初期stateのhashを分ける）。
+
+### 50.3 caseの対応（V2：19ID、122 case）
+
+| ID（case数） | 実装した検査 |
+| --- | --- |
+| V-INIT-4（8） | zero-initのcontext presetとC0のlogitsの一致（F）。conv2が0であることを前提として確認 |
+| V-ADP-1（1） | C0の`forward_video`が既存`PointNeXtSSegmentor.forward`・wrapperの`forward`とlogits一致（F）、C0で段階adapterが一度も呼ばれない |
+| V-ADP-2（8） | 実backboneで、source／targetのshape、区間Aのtuple長、再開stateの位置tensorがencoder自身のslot（点の対応、同一object）、位置4のsourceがFP1前のSA3と同一objectでtargetは別tensor、段階再開と既存forwardのlogits一致（F） |
+| V-ADP-3（4） | FX-NEG-LIST：区間Aが最初の呼出しのencoder listをwindow state（入力objectごと）に保持して再計算で再利用し、FP1の段階呼出しでそのlistを書き換える負例。先に正常な対照（毎回新しいlist）がcheckpointなしとG（L-1）・Fで一致することを確かめ、一致しなければinconclusive。検出は検証仕様どおり、全体相対差≥1e-3、logits差>1e-5、またはbackward中で再計算が始まった後（呼出し回数＞window数）の`CheckpointError`。どれも満たさなければinconclusive、forward中の`CheckpointError`やその他の例外はerror（成功に数えない） |
+| V-ADP-4（9） | 9 presetでN=768が通常どおり動く：shape・有限性、checkpointあり／なしのlogits一致（F）、C0は既存forwardとも一致 |
+| V-ADP-5（2） | FX-NEG-SRC：位置4でsourceを`split_region_a`の出力からFP1へ差し替えた負例。sourceがSA3と同一objectであることの直接照合に加え、非0 fusionで正しい参照とのlogits差>1e-5なら検出。区別できなければinconclusive。zero-initでの差は参考として記録 |
+| V-GRAD-1（8） | zero-init直後の最初のbackward（M-1、教師あり、M=3）で、conv2より上流のcontext経路（tokenizer・C2 block・fusion conv1）の勾配がすべてtensorで厳密に0（Z、Noneを0にしない）、backboneの勾配normが0でない |
+| V-GRAD-2（8） | W2を非0にした後、非対称・教師あり・M=3で、checkpointあり（区間A）とcheckpointなし参照の勾配がG（全体とcontext経路のそれぞれでL-1）。そのうえで1回のAdamW stepにより、contextのparameterをgrad None（変化なし）、0勾配（weight decayだけの変化：`new = old × (1 − lr·wd)`）、通常の更新に分けて件数を記録し、前2者が記述どおりに振る舞うことを確認 |
+| V-GRAD-3（2） | 位置4で、SA3から出る3つの枝（SA4、FP1のskip、token）をそれぞれ単独で残し他をdetachした勾配（SA3 tensorに対する）の和が、全枝の勾配と一致（G。L-1は全枝の3回反復から）。この段階計算が`forward_video`とlogits一致することを先に確認（F）。各枝のnormを記録（zero-initでtoken枝が非0であることは求めない） |
+| V-GRAD-4（9） | 全9条件で、checkpoint（C0は全経路、C1/C2は区間A）あり／なしのlogits・loss（F）と勾配（G）。各条件で、同じ初期stateへ戻したcheckpointなし3回・3組からTを決める |
+| V-GRAD-5（1） | GPU上で、NaN入力がcustom opの前に`non_finite_input`、無限大のlogitsが`non_finite_logits`で停止し、比較器はGPU tensorの非有限値を比較前にerrorにする |
+| V-VID-1（9） | V1と同じ構成を実backboneで：Aのlogits（F）とS_Aの勾配（G。noiseはcheckpointなし3回）、Bを含むgroup Zの変化、Aを変えた感度 |
+| V-VID-3（8） | M=1でmixが[1,d]で1回、fusionが1回、手で再現した経路とlogits一致（F）、fusionを飛ばした経路とは不一致、C1ではmean＝token |
+| V-VID-4（9） | 点入力を固定し`labels`・`valid_mask`だけを変えたときのlogits（F。観測差を記録し、期待値は0） |
+| V-SR-2（9） | GPU上の合成CLI runでepoch1の境界を保存し`resume_run`で再開する。checkpointのpayloadを作る時点の学習中model・optimizer・RNG（＝保存しなかったmodel）を捕捉して、(a) model・optimizer・counter・sampler・CPU/CUDA RNGが完全一致（E）、(b) 同じ入力のlogits・loss（F）、(c) 次の1回のbackwardの勾配（G。保存しなかったmodelのcheckpointなし3回からL-1、比較側はresume後のmodelのM-1経路）。複数回更新後のparameter差は合否に含めない |
+| V-INF-1（1） | 合成H5（24 frame×1,000点、2 windows）で、新しい動画単位のC0推論と既存の`infer_stage5.predict_frame_windows`・`evaluate_stage5.predict_h5`の両方を比較する。window構成（id・範囲・点数）・点の対応・票数はE、確率・labelはL |
+| V-INF-3（8） | 8 context presetの合成checkpointをGPUで推論し、保存presetで再構築されること、元のmodelの推論と票数が一致し確率・labelがL基準でpassすること |
+| V-CAP-1（9） | FX-GPU-LのK=2 groupを、trainerと同じ手順（各動画を1 graph・M-1・backwardでgraph解放、Z_Gで1回除算、clip 1回、step）で予備1回＋計測3回処理する。全4回の`max_memory_reserved`の最大と、各測定境界の`(total − free) − reserved`の最大から`margin_effective ≥ 総メモリの10%`をC基準で判定。OOMはfail |
+| V-CAP-2（9） | 記録のみ：予備1 groupの後に1 groupを計時し、1 windowあたりの秒数を記録。合成点群の時間であり、実データの時間とはしない |
+
+**実装したcaseと残るcase**：V2の期待case（19ID・122 case）は全件に実装がある（`coverage` modeで静的に確認できる）。V2内で未実装として残したcaseはない。V3の4 caseと`input_check`・`--input_check_record`は4e-4、A-CMPの67 caseは4e-5。V2は未実行で、どのcaseの合格も主張しない。
+
+### 50.4 runnerとlauncher
+
+- runnerはV1と同じ形（1 process 1 ID、結果行は複製したstdoutへ、標準JSONのrecord、例外はerror）。stageに依存しない部分はV1 runnerの関数を流用し、V2の期待case・record・GPU確認を新しく書いた。CUDAが使えない、またはFX-STUBが入っている場合はsetupでerrorになる。
+- runtimeにはtorch・CUDA・cuDNNの版、GPU名と総メモリ、backboneが実物であること、`verification_seed`を記録する。`source_sha256`には、V1の対象に加えてV2 harness・`infer_stage5.py`・特徴量正規化・H5読込みを含める。
+- launcherは`CONFIRM_S5_19_V2=1`がなければ起動しない。R-3と同じCUDA環境を設定し、新しい`../.tmp/s5_19_verify/v2_runs/<UTC>/`に、まず`nvidia-smi`のGPU状態を記録する。次に比較器自己検査と**V1 gate**を実行する。V1 gateは`S5_19_V1_SUMMARY`のsummaryについて、同じcatalogue・stage V1・収集完了・全必須合格・期待case数229を確かめ、そのSHA-256を記録する。どちらかが失敗すればV2の全caseを`not_run`として書く。その後19IDを順に子processで実行し、summaryを別fileに書いてから6 fileを読取り専用にし、SHA-256を表示する。
+- V-CAP-1／V-CAP-2は9 presetでLを繰り返すため長く、R-3のLの約84秒／groupからの目安で合わせて1時間程度かかる。GPUを専有して実行することを勧める。
+
+### 50.5 確認範囲
+
+- `python3 -m py_compile`を新規Python 4ファイルに、`bash -n`を新規`.sh`に実行し、成功した。
+- stdlibだけの静的照合（参考で、合格の記録ではない）：登録された検証IDがV2の19IDと過不足・重複なく一致する（全122 case）。
+- `git diff --check`も問題なし。
+- GPU・CPUの実行、実artifact・private・checkpointの読取り、学習は行っていない。
+
+実機での実行コマンド（GPUの使用承認後）：
+
+```bash
+CONFIRM_S5_19_V2=1 S5_19_V1_SUMMARY=../.tmp/s5_19_verify/v1_runs/20261025T104759Z/summary.json \
+  bash checks/dummy/check_dummy_s5_19_v2.sh; echo "exit=$?"
+```
+
+### 50.6 確認をお願いしたい点
+
+- **Q4e3-1（V-CAP-1/2の更新groupの実行方法）**：FX-GPU-LはR-3と同じくwindowの点数で定義され、H5のframe窓からは作れない。そのため、`train_epoch`は呼ばず、本番の`forward_video`・`video_loss`を使い、trainerと同じgroup手順（§50.3）をcase内で行う方法としてよいか。
+- **Q4e3-2（V-SR-2の「保存しなかったmodel」）**：学習CLIが`checkpoint_payload`を作る時点のmodel stateとoptimizer stateを捕捉し、それを保存しなかったmodelとしてresume後と比べる方法でよいか。
+- **Q4e3-3（実行の承認）**：本launcherの実行（GPUの使用、合成データのみ、所要約1〜1.5時間）を承認するか。
+
+### 50.7 依頼
+
+4e-3の静的監査と、Q4e3-1〜3の判断をお願いしたい。受入後に4e-4（V3と`input_check`）へ進む。
+
+
+## 51. 第22回管理回答：S19-4e-3静的監査・判断依頼への回答（2026-10-25 JST）
+
+### 51.1 結論と確認範囲
+
+**S19-4e-3の受入とGPU実行は、修正後の再監査まで保留する。** §50と新規5ファイル（Python 4・shell 1）、関連する本番コード・検証仕様を確認した。検査の構成は揃っているが、検証の取りこぼしや誤判定につながる箇所があるため、実行前に以下を修正する。
+
+本番コード・受入済みV1コードの変更はなく、V1 run `20261025T104759Z`の記録対象50ファイルは現在の内容と一致している。V1の受入と既存の成功記録は維持する。今回の監査でGPU実行は行っていない。
+
+### 51.2 実行前の修正依頼
+
+| ID | 指摘・根拠 | 対応内容 |
+| --- | --- | --- |
+| S19-4e-3-R1 | `s5_19_v2_cases_model.py`のV-ADP-5は正常／誤sourceの差だけを測り、正常経路自身の一致を先に確認していない。また`difference`がNaNなら`difference <= 1e-5`が偽となってpassへ進む構造になっている | 同じstate・入力で正常対照がF基準を満たすことを先に確認し、正常経路の揺らぎと負例による差を区別する。正常・負例のshapeと有限性を明示検査し、非有限値を検出成功にしない。正常対照不成立・負例を識別できない場合もpassにしない |
+| S19-4e-3-R2 | `s5_19_v2_cases_run.py`のV-SR-2でsamplerはnext epochとseedだけ、RNGはtorch CPU/CUDAだけを照合している。Python・NumPy RNGとsampler全状態が対象外で、保存時のRNG参照もpayloadから取得している | 保存境界のsampler全状態・Python／NumPy／torch CPU/CUDA RNGを捕捉し、resume直後と完全一致で照合する。RNGの参照をpayloadだけから取らず、保存前の実状態と保存内容の一致も確認する。model・optimizer・counterの照合と、復元直後のforward／次の1回のbackward比較は維持する |
+| S19-4e-3-R3 | `s5_19_v2_cases_run.py`のV-INF-1で`point_correspondence`は確率配列のshape比較だけであり、点順の入れ替わりを検出できない | 各windowの元点indexと集約先indexを、独立した期待値または経路の記録と完全一致で照合する。shape・window構成・票数・確率／labelの比較だけを点対応の検証完了と扱わない |
+| S19-4e-3-R4 | `check_dummy_s5_19_v2.py`の`mode_gate_v1`はsummaryの宣言だけを確認し、過去の別ソースで成功したsummaryもcatalogが同じなら通過する | 対応するresults・invocationsから収集完了・全必須合格を再確認し、V1の記録対象ソースを現行ファイルと照合する。今回指定のrunは一致しているが、gate自体にも検査を組み込む。再確認に用いた記録とhashを保存する |
+| S19-4e-3-R5 | `s5_19_v2_cases_run.py`の容量検査用`_group`に、本番trainerの非有限勾配停止がない。`clip_grad_norm_`の戻り値を確認せずstepするため、不成立な更新でもメモリ条件だけでpassになり得る | 本番と同様に勾配normの有限性を確認し、異常時は容量合格にしない。更新回数・処理window数も期待値と照合する。容量・時間検査が前提とするK=2の更新groupが実際に成立したことを記録する |
+
+### 51.3 比較に使ったstateの記録
+
+`build_gpu`でfixture内容に記録されるmodel hashはartifact読込み前のstateであり、G fixture適用後のsnapshot hashも結果へ出力されない。実際に比較したstateを追跡できるよう、**artifact読込み後およびG fixture適用後のstate hashを保存する**。生成レシピhash、構築直後のstate、実際の比較開始stateを区別する。既存のsnapshot復元時のhash一致確認は維持する。
+
+### 51.4 §50.6への回答
+
+| 判断依頼 | 管理判断 | 条件・留保 |
+| --- | --- | --- |
+| Q4e3-1：V-CAP-1/2の更新groupの実行方法 | **条件付き採用可** | FX-GPU-Lを直接構築し、本番`forward_video`・`video_loss`を通して同じgroup更新手順で容量・時間を測る方式は妥当。R5を修正し、「trainer全体の検証」ではなく「同じ更新手順による容量・時間検査」と明記する |
+| Q4e3-2：V-SR-2の「保存しなかったmodel」 | **条件付き採用可** | 保存境界の実model stateをCPUへ複製して参照modelを再構築する方法は妥当。R2のsampler・RNGを含む状態照合を補完する。複数回更新後のparameter差を合否対象へ追加しない |
+| Q4e3-3：GPU実行の承認 | **保留** | §51.2・§51.3の修正を再監査してから、合成データに限定したGPU実行へ進む。現状のlauncherによるGPU実行を本回答では承認しない |
+
+方式の条件付き採用と4e-3の受入・GPU実行許可は別判断である。4e-4への移行も今回の回答では承認しない。実artifact/private読取り・正式学習の追加承認はなく、internal_testの封印を継続する。
+
+### 51.5 確認結果と次の依頼
+
+Python 4ファイルの`py_compile`、新規shellの`bash -n`、`git diff --check`は成功した。静的な登録確認ではV2の19 IDに重複はなかった。構文・登録の確認はGPU検査の実行成功を意味しない。
+
+修正内容と文書同期を報告書へ追記し、GPU実行前の再監査を依頼する。管理側では実行テスト・GPU実行を行っていない。
+
+
+## 52. S19-4e-3監査（§51）への対応（2026-10-25 JST）
+
+§51を確認し、R1〜R5と§51.3を修正した。変更したのはV2の新規ファイル（`s5_19_v2_fixtures.py`、`s5_19_v2_cases_model.py`、`s5_19_v2_cases_run.py`、`check_dummy_s5_19_v2.py`）だけで、本番コードとV1の受入済みファイルは変更していない。V2は実行していない。
+
+### 52.1 修正内容
+
+| ID | 修正 |
+| --- | --- |
+| S19-4e-3-R1 | V-ADP-5は次の順で判定する。①同じstate・入力で正常経路を2回実行し、F基準で一致すること（正常対照）。②正常・正常の再実行・負例・zero-initの両経路のすべての出力について、shape（`[1, N_w, 2]`）と有限性を明示検査し、異常があればerror（非有限値を検出成功にしない）。③sourceがFP1前のSA3と同一objectであること。④負例と正常経路の差が1e-5を超えれば検出（pass）。正常対照が一致しなければinconclusive、負例を識別できなければinconclusiveで、どちらもpassにしない。正常経路の揺らぎ（再実行との差）と負例による差を分けて記録する |
+| S19-4e-3-R2 | V-SR-2で、保存境界の実状態を2か所で捕捉する。`s519_epoch_record`の直前でPython・NumPy・torch CPU／CUDAのglobal RNGの実状態と、sampler objectの全状態（`state_dict`、完了epochの`epoch_record`、次epochの順序）を、`checkpoint_payload`で保存されるmodel・optimizer・RNG記録・sampler記録・counterを取る。照合内容：保存されたRNG記録が実状態と一致すること（保存内容の検証）、resume直後の実RNG 4種が保存境界の実状態と完全一致すること、保存されたsampler記録が実objectの状態と一致すること、resume後のsamplerの`state_dict`・`epoch_record`・次epochの順序が保存境界と一致すること。model・optimizer・counterの完全一致、復元直後のforward（F）と次の1回のbackward（G）の比較は維持し、複数回更新後のparameter差は合否に含めない |
+| S19-4e-3-R3 | V-INF-1の点対応を、各windowの元点indexの期待値（24 frame・16/8/tailで`[0–15]`と`[8–23]`、`frame_order`から独立に計算）との完全一致で照合する。対象は次の4つ：S5-19のwindow入力の`point_indices`、S5-19の集約が書き込んだindex（`_VideoAccumulator.add`の記録）、既存`predict_frame_windows`・`predict_h5`が使ったindex（`point_indices_for_window`の呼出しの記録。`predict_frame_windows`は予測とsummaryで2回呼ぶので両方を照合）。全配列がH5の点順で同じ長さであることは補助の確認とし、shape・window構成・票数・確率／labelの一致だけで点対応の検証完了とは扱わない |
+| S19-4e-3-R4 | V1 gateは、summaryと同じdirectoryの`results.jsonl`・`invocations.jsonl`を`summarize`で再計算する。全V1行が1種類のsource記録を持つこと、その記録のSHA-256が現行ファイルと全件一致すること、再計算の収集完了・全必須合格・期待／受領229件を確かめ、summaryの記載とも一致することを要求する。gate記録（`v1_gate.json`）には、summary・results・invocationsのSHA-256、変化したソース、再計算の結果とproblemsを保存する |
+| S19-4e-3-R5 | 容量・時間検査の`_group`は、本番trainerと同じく勾配normの有限性を確認し、非有限ならstepせずに記録する（trainerの`non_finite_gradient`停止に相当）。各groupについて、訪問2動画・処理30 window・Z_G>0・更新1回・有限なnormを照合する。V-CAP-1では全4 groupが成立した場合に限りC基準を判定し、成立しなければfail（メモリだけで合格にしない）。V-CAP-2では予備・計時の2 groupが成立しなければerror。各groupの記録を結果に残し、範囲は「trainerと同じ更新手順による容量・時間検査（`train_epoch`の検証ではない）」と明記した（Q4e3-1の条件） |
+| §51.3 | 比較に使ったstateのhashを、fixture内容記録に区別して残す：構築直後（従来）、artifact読込み後（`model_after_artifact`）、G fixture適用後（`model_after_g_fixture`）、比較開始時のsnapshot（`comparison_start_state`）。生成レシピhash（`fixture_sha256`）とは別。snapshot復元時のhash一致確認は維持 |
+
+### 52.2 確認範囲
+
+- `python3 -m py_compile`を変更した4ファイルに実行し成功、`git diff --check`も問題なし。
+- V2・V1 gateを含め、何も実行していない。V1 gateはGPUを使わないので、GPU実行の前に次のコマンドで単独に確認できる（出力の`status`が`pass`であること）：
+
+```bash
+python checks/dummy/check_dummy_s5_19_v2.py gate-v1 --summary ../.tmp/s5_19_verify/v1_runs/20261025T104759Z/summary.json
+```
+
+（実機ではdualtrack311のpythonで実行する。）
+
+### 52.3 依頼
+
+GPU実行前の再監査をお願いしたい。Q4e3-3（合成データに限定したGPU実行）は、再監査の判断に従う。
+
+
+## 53. 第23回管理回答：4e-3再監査・GPU初回結果確認（2026-10-25 JST）
+
+### 53.1 再監査と実行承認の記録
+
+§52への再監査で、§51のR1〜R5および比較開始state hash記録への対応を確認した。正常対照・有限性検査、保存境界の実RNGとsampler全状態の照合、独立した点indexとの一致検査、V1記録の再集計・source照合、容量検査の更新成立確認が追加されている。Python 4ファイル・shellの構文検査と`git diff --check`は成功した。
+
+管理チャットでは、**4e-3を実装・静的監査の範囲で受け入れ、合成データに限定したGPU実行を承認した**。Q4e3-1/2の条件は充足、Q4e3-3の実行保留を解除した。ユーザー提示の単独V1 gateもpassで、対象runの229件pass、記録ソース50ファイルと現行内容の一致、results・invocations・summaryのhash一致を確認した。
+
+その承認後、ユーザーがV2を実機で実行し、[`.tmp/log_261025.log`](../../../.tmp/log_261025.log)の1386行目以降に結果を提示した。以下はそのログと保存済みJSONの確認結果であり、管理側がGPU実行したものではない。§52の未実行・再監査待ちは提出時点の履歴として保持する。
+
+### 53.2 初回V2の収集結果・来歴
+
+対象run：`20261025T122124Z`。
+
+| 項目 | 結果 |
+| --- | --- |
+| 収集 | 19 ID・122 caseを収集。`collection_complete=true`。欠落・重複・未知case・不正行・problemsなし |
+| pass | 107件（V-CAP-2の記録のみ9件を含む） |
+| inconclusive | 15件（§53.3） |
+| fail／error／needs_review／not_run | すべて0件 |
+| 全体判定 | `all_required_pass=false`、launcher終了code 4。**完走したが、V2全体は未合格** |
+| 前提gate | 比較器自己検査とV1 gateは終了code 0 |
+| 来歴 | 保存6ファイルのSHA-256が提示ログと一致。全結果行のsource記録が一致し、対象58ファイルのSHA-256が現在の内容と一致 |
+
+根拠ファイル：
+
+- [summary.json](../../../.tmp/s5_19_verify/v2_runs/20261025T122124Z/summary.json)
+- [results.jsonl](../../../.tmp/s5_19_verify/v2_runs/20261025T122124Z/results.jsonl)
+- [invocations.jsonl](../../../.tmp/s5_19_verify/v2_runs/20261025T122124Z/invocations.jsonl)
+- [selftest.jsonl](../../../.tmp/s5_19_verify/v2_runs/20261025T122124Z/selftest.jsonl)
+- [v1_gate.json](../../../.tmp/s5_19_verify/v2_runs/20261025T122124Z/v1_gate.json)
+- [gpu_preflight.txt](../../../.tmp/s5_19_verify/v2_runs/20261025T122124Z/gpu_preflight.txt)
+
+### 53.3 判定不能15件の内訳と解釈
+
+| 対象 | 件数 | 記録された理由・値 |
+| --- | ---: | --- |
+| V-ADP-3：C2-4 | 1 | 正常対照の`noise_total`が約`1.037e-4`でL-1の上限を超過。正常対照のforward・loss差は0だが、負例の判定には進めない |
+| V-GRAD-2：C1-2／C2-2 | 2 | 全parameterのG比較はpass。context部分だけの`noise_total`が約`1.880e-4`／`1.368e-4`で判定不能 |
+| V-GRAD-3：C1-4／C2-4 | 2 | 反復の最初の組（0,1）の勾配全体相対差が約`2.406e-4`／`2.567e-4`で`noise_pair_01_not_reproducible`。この時点で判定を打ち切っており、3組全体の最大値ではない。手動の段階計算と本番forwardのlogits差は0 |
+| V-GRAD-4：C1-3 | 1 | `noise_total`が約`1.006e-4`で上限を超過。checkpointあり／なしのforward・loss差は0 |
+| V-VID-1：全9条件 | 9 | `noise_total`が約`1.018e-4〜1.378e-4`で上限を超過。動画Aのlogits一致、Aを変更した感度、Bによるgroup分母の変化の検査はpass |
+
+判定不能はすべて、勾配比較の前提となる反復の揺らぎに関係している。現時点でcheckpointや動画分離の不具合を確定する結果ではない。**比較対象の差を評価する前に、参照反復の安定性条件を満たせなかった**という意味で扱う。逆に、forwardの一致だけで勾配の一致を確認済みとはしない。
+
+### 53.4 確認できた成果と容量・時間
+
+zero-init、adapterの正常経路、誤source負例、保存・再開、推論一致などは成功した。ただし個別IDの一部だけが成功しているものは§53.3の留保を適用する。
+
+**最大規模FX-GPU-L・K=2のV-CAP-1は全9条件でpass、OOMなし。** 予備1回＋計測3回の更新groupを含む記録で、peak reservedは約4.01〜8.40 GiB、最小`margin_effective`は約21.94 GiBだった。必要余裕（総メモリの10%）は約3.14 GiBで、全条件が上回っている。allocator外使用分は測定境界での観測であり、連続最大を観測したとは扱わない。
+
+V-CAP-2の合成L処理時間は約82.35〜83.61秒/group（30 windows）、約2.74〜2.79秒/window。これは合成点群と所定の更新手順での時間記録であり、実データの学習時間には置き換えない。
+
+### 53.5 次の調査方針と受入境界
+
+次は判定不能15件を対象に、反復ごとの勾配norm・差・parameter別内訳を記録し、揺らぎの発生箇所を調査する。特にV-GRAD-3は最初の組で判定を打ち切っているため、診断用には残り2組も記録すると有用である。診断値の収集と既存基準による合否判定を分け、現在のinconclusiveをpassへ読み替えない。
+
+閾値の緩和や、成功するまでの再実行による合格扱いは現時点では行わない。初回runの記録を保持し、診断方法・変更内容を明示して次の検証を計画する。今回成功した容量・時間検査を含む全件再実行を、原因調査に先立って要求するものではない。
+
+4e-3の実装・静的監査での受入と、V2全体の合格は区別する。V2全体合格・4e-4への移行は未承認である。実artifact/private読取り・正式学習の追加承認はなく、internal_testの封印を継続する。管理書には本節の現行状態を同期し、実行履歴・診断経緯は本報告書へ記録する。
+
+
+## 54. V2判定不能15件の診断計画（2026-10-26 JST）
+
+§53を確認し、管理書を版35へ同期した。本節は§53.5に沿った**診断の計画**で、まだ実装・実行していない。計画の確認後に実装し、構文確認・静的確認を経てから、GPU実行の承認を求める。
+
+### 54.1 目的と変えないもの
+
+- **目的**：判定不能15件について、勾配比較の前提になるcheckpointなし反復の揺らぎが、どのmodule・どの演算で生じているかを特定する。checkpointや動画分離の正誤は判定しない。
+- **変えないもの**：
+  - V2の期待case・基準（L-1の式、`noise_total`の上限1e-4、parameter別の1e-3、F・Zの基準）と、初回run `20261025T122124Z`の記録。15件のinconclusiveはそのまま残す。
+  - 閾値を緩めること、合格するまで再実行すること、診断の値をV2の合否へ流用することは、いずれも行わない。
+- 診断の結果を受けてV2の方法（fixtureの規模、noiseの測り方など）を変える必要が出た場合は、その案と理由を別に提示し、検証仕様の別版として管理判断を受けてから、新しいrunで検証する。
+
+### 54.2 記録から分かっていること
+
+| 対象 | 記録 |
+| --- | --- |
+| V-VID-1（9条件） | `noise_total`は約1.02e-4〜1.38e-4。同じstate・入力の反復で、forwardのlogitsは一致 |
+| V-GRAD-2 C1-2／C2-2 | 全parameterでは判定でき（pass）、context部分だけが約1.88e-4／1.37e-4 |
+| V-GRAD-3 C1-4／C2-4 | 反復の組(0,1)の全体差が約2.41e-4／2.57e-4。反復どうしの比較に使った上限（T_MAX＝2e-4）を超えたため「再現しない」として、残り2組を見ずに打ち切った |
+| V-GRAD-4 C1-3、V-ADP-3 C2-4 | 約1.01e-4、約1.04e-4。forward・lossの差は0 |
+| runtime | RTX 5090、torch 2.7.1+cu128、cuDNN 90701 |
+
+forwardが一致して勾配だけが揺らぐことから、揺らぎはbackwardで生じていると考えられる。候補は、OpenPointsのcustom op（grouping・gather・three_interpolate）のbackwardにある浮動小数の`atomicAdd`による加算順の違い（R-3の時点で挙げた候補）である。ただし、これは**未検証の仮説**で、診断で確かめる。
+
+### 54.3 診断の方法
+
+**専用のscriptを分ける**：`check_dummy_s5_19_v2_noise_diag.py`／`.sh`（新規）。V2のcatalogue・results・summaryには一切書かない。schemaは`s5_19_noise_diag_v1`で、行のstatusは`diagnostic`だけとし、合否は持たない。出力は新しい`../.tmp/s5_19_verify/v2_noise_diag/<UTC>/`。GPUを使うので`CONFIRM_S5_19_V2_DIAG=1`がなければ起動しない。合成データだけを使い、private・実artifact・checkpointは読まない。
+
+**対象と条件**：15件の条件だけを対象にする。fixture（入力seed・大きさ・G fixture・初期state）とsnapshotからの復元は、V2の各caseと同じ関数をそのまま使う。各条件で比較開始stateのhashを記録し、V2初回runの記録値と一致することを確かめる（一致しなければ、その条件の診断は無効と記録する）。
+
+| 診断 | 内容 |
+| --- | --- |
+| D1：反復の全組 | V2と同じcheckpointなし3回の反復で、打ち切らずに3組すべての差を記録する。補足として追加で5回反復し（計8回・28組）、全体相対差の分布（最小・中央値・最大）を記録する。追加分は補足と明記し、L-1の`noise_total`とは混ぜない |
+| D2：module別の内訳 | 各組について、parameterをmodule群（encoderの各stage、decoderのFP1〜FP4、head、`s519_context`のtokenizer・block・fusion）に分け、群ごとの勾配norm、差のnorm、相対差、完全一致したparameterの数を記録する。相対差の大きいparameterの上位10件も記録する |
+| D3：forwardとlossの再現 | 反復間のlogits・lossの差（期待は0）を記録し、揺らぎがbackwardだけで生じていることを確かめる |
+| D4：custom opの単体反復 | 各条件の入力で、実際に呼ばれるOpenPointsのcustom op（grouping・gather・three_interpolate）のbackwardを、同じ入力・同じ上流勾配で2回ずつ実行し、出力勾配が完全一致するかどうかと差の大きさを記録する。どの演算が非決定的かを直接切り分ける |
+| D5：規模による変化（補足） | V-VID-1 C0の1条件に限り、windowの点数を0.5倍・1倍・1.5倍にしたfixtureで、D1の全体相対差を記録する。揺らぎが点数とともにどう変わるかを見る参考で、V2のfixtureの変更を意味しない |
+
+**記録の扱い**：診断の値はすべて記録のみとする。所要時間は、15条件×8反復＋D4・D5で、30分〜1時間程度の見込み。
+
+### 54.4 結果の使い方
+
+診断の結果は、揺らぎの発生箇所の説明と、V2の方法を変えるかどうかを管理側が判断する材料として報告する。考えられる対応の候補は次のとおりである（どれも現時点では提案しない。結果を見てから案と理由を示す）。
+
+- 基準は変えず、揺らぎの小さい条件でfixtureを作り直す。
+- noiseの測り方（反復の回数、module別の判定）を見直す。
+- 上限1e-4自体を見直す。
+
+いずれも検証仕様の別版として扱い、結果を見て閾値だけを変えて合格にすることはしない。
+
+### 54.5 依頼
+
+§54.3の診断方法で実装へ進めてよいかを確認したい。確認後に診断scriptを実装し、構文確認・静的確認の結果を報告してから、診断のGPU実行の承認を求める。V2全体の合格と4e-4への移行は、引き続き未承認として扱う。
+
+
+## 55. 第24回管理回答：V2診断計画監査・条件付き実装着手承認（2026-10-26 JST）
+
+### 55.1 判断
+
+§54の診断方針は妥当である。V2の基準・初回結果を保持し、診断結果を合否へ流用しない方針を確認した。**以下の補足を計画へ反映する条件で、診断scriptの実装・構文確認・静的確認へ進んでよい。** 診断GPU実行は、実装後の監査で判断する。
+
+本回答は§54と既存V2実装・初回run記録を照合した計画監査であり、新たな診断やGPU実行を行ったものではない。
+
+### 55.2 計画への補足事項
+
+| ID | 補足・根拠 | 反映内容 |
+| --- | --- | --- |
+| D-R1 | caseごとに比較対象の勾配が異なる。V-GRAD-3はparameter勾配ではなくSA3特徴tensorに対する勾配を比較しており、D2のmodule別parameter集計だけでは元の判定不能を診断できない | V-GRAD-3はSA3勾配を主対象とし、SA4・skip・token枝を補助記録する。V-GRAD-2は全parameterとcontext部分を別々に記録する。V-VID-1はBを先に処理した後のAだけの損失S_Aの勾配を維持する。診断対象と反復経路をcase別に明記する |
+| D-R2 | 初回runとの同一性照合にはcase別の扱いが必要。V-GRAD-3の初回記録には`comparison_start_state`がない | V-GRAD-3は`model_after_g_fixture`との照合を明示する。入力も初回の`gpu_video` hashと照合する。診断で固定するSA3特徴・位置・再開stateには新たにhashを記録するが、初回にそのhashが存在したとは扱わない。D5の規模変更は初回入力と一致しないため、別条件として記録する |
+| D-R3 | D4の単体反復で何を固定し、どの呼出しを対象にするかが未具体化。また2回一致は決定性の証明ではない | 入力・index・補間weight・上流勾配を固定し、毎回新しい出力勾配bufferで測定する。通常の反復測定とhook等による値の捕捉を分ける。対象呼出しを選ぶ場合は、選択規則と件数上限を事前に固定する。2回の差はその条件での非決定性の証拠だが、2回一致は決定性の証明ではない。単体演算の揺らぎだけで全体の揺らぎの原因を確定しない |
+| D-R4 | `status=diagnostic`だけでは、正常終了・例外・OOM・hash不一致・欠測を区別できない | 合否とは別に`valid`、実施状態、理由、予定／実施反復数を記録する。`None`と0、非有限値、参照norm＝0を区別し、未定義の相対差を0で埋めない。最初の3反復・3組と計8反復・28組の補足統計を明確に分離する |
+| D-R5 | §54.2のforward一致の表現が、保存された証拠の範囲より広い。初回V-VID-1のlogits差0は主にB1／B2を先に処理した場合のAの比較であり、noise測定用のcheckpointなし反復すべてのforward一致は現在の結果記録から確認できない | 「backwardだけで揺らぐ」は仮説として保持し、D3で反復ごとのforward・lossを直接比較する。既存の比較結果と新たに確認する事項を区別して§54.2の説明を補正する |
+
+D-R3に関して、関連CUDAソース（OpenPointsのgrouping・gather・three_interpolate）に`atomicAdd`は確認できる。ただし、その存在と今回観測した揺らぎの原因との対応は未確認である。診断はこの仮説を調べるもので、原因を前提として結論を固定しない。
+
+### 55.3 D5の留保と次の手順
+
+D5は補足診断として実装可能である。ただし点数変更は点の配置・密度等も変えるため、観測差を点数だけの因果効果とは解釈しない。V2のfixture変更や、揺らぎの小さい条件を選んで既存検査を合格にする操作とは分ける。
+
+§55.2を計画・管理書へ反映してから診断scriptを実装し、構文確認・静的確認の結果とともに再監査を依頼する。閾値緩和、合格するまでの再実行、診断値のV2合否への流用を行わないという§54の方針は維持する。
+
+**診断GPU実行、V2全体合格、4e-4への移行は引き続き未承認である。** 実artifact/private読取り・正式学習の追加承認はなく、internal_testの封印も継続する。
+
+
+## 56. V2診断計画への補足の反映と診断scriptの実装（2026-10-26 JST）
+
+§55を確認し、補足D-R1〜D-R5を計画へ反映したうえで、診断scriptを実装した。変更したのは新規2ファイルだけで、本番コード、V1・V2の受入済みファイル、初回V2 runの記録は変更していない（V2のfileを変えると、初回runで照合したsource hashと一致しなくなるため）。**診断は実行していない。**
+
+### 56.1 §54.2の表現の補正（D-R5）
+
+§54.2の「同じstate・入力の反復で、forwardのlogitsは一致」は、保存された証拠の範囲より広かった。初回V2で記録されているlogits差0は、V-VID-1ではB1／B2を先に処理した場合の動画Aどうしの比較、ほかのcaseではcheckpointあり／なしの比較であり、noise測定用のcheckpointなし反復どうしのforward一致は、現在の結果記録からは確認できない。「揺らぎはbackwardだけで生じる」は仮説として保持し、D3で反復ごとのforward・lossを直接比べて確かめる。
+
+### 56.2 補足の反映（計画の確定版）
+
+| ID | 反映内容 |
+| --- | --- |
+| D-R1 | 比較対象と反復経路をcase別に固定した：V-ADP-3・V-GRAD-4は1動画（S_VIDEO）のparameter勾配、V-GRAD-2は同じ反復を全parameterとcontext部分で別々に記録、V-GRAD-3は**SA3特徴tensorに対する勾配**（全枝）を主対象とし、SA4・skip・tokenの単独枝の勾配を補助記録、V-VID-1は**動画B1を先に処理した後の、動画Aの損失S_Aの勾配**。いずれもcheckpointなしで、V2と同じsnapshotから毎回復元する |
+| D-R2 | 初回V2 runの同じtargetの行に記録されたfixture内容と照合する。全targetで入力動画（`gpu_video`）、artifact読込み後のstate、合成artifactを照合し、V-GRAD-3は`model_after_g_fixture`、それ以外は`comparison_start_state`を必須とする（V-GRAD-3の初回記録には`comparison_start_state`がないため）。合成artifactのhashは初回の各processの最初のcaseにだけあるので、同じ検証IDの全行から集める。診断で新しく固定するSA3特徴・位置・再開stateのhashは記録するが、初回に存在したとは扱わない。照合が成り立たないtargetは`valid=false`（`identity_mismatch`）とする。D5は初回入力と一致しない別条件として記録し、照合しない |
+| D-R3 | D4は、1回のforward（checkpointなし、backwardなし）で呼ばれた各custom op（grouping・gather・three_interpolate）の**最初の4回**を対象とする（選択規則と上限を事前に固定）。捕捉した入力・index・補間weightを固定し、seedで決めた上流勾配を使って、毎回新しい出力勾配bufferで5回実行する。値の捕捉（patchで入力を写す）と反復測定（その後に単独で実行する）を分ける。2回の差はその条件での非決定性の証拠として記録するが、一致は決定性の証明とは扱わず、単体演算の揺らぎだけで全体の揺らぎの原因を確定しない |
+| D-R4 | 各行に`status=diagnostic`のほか、`valid`、実施状態（`completed`・`identity_mismatch`・`exception`・`oom`・`not_standard_json`）、理由、予定／実施の反復数を記録する。値は「定義あり」「None」「非有限」「参照norm 0」（両方0なら`both_zero`、比較側だけ非0なら`reference_norm_zero`）を区別し、未定義の相対差を0で埋めない。最初の3反復・3組（L-1と同じ形で、打ち切らない）と、計8反復・28組の補足統計は別の欄に置く |
+| D-R5 | §56.1のとおり補正し、D3で直接確かめる |
+
+D5（V-VID-1 C0、window点数×0.5／×1.0／×1.5）は補足診断として実装した。点数の変更は点の配置・密度も変えるので、観測差を点数だけの因果効果とは解釈しない。V2のfixture変更や、揺らぎの小さい条件を選んで既存検査を合格にする操作とは扱わない。
+
+### 56.3 実装
+
+| ファイル | 内容 |
+| --- | --- |
+| `Stage5/checks/dummy/check_dummy_s5_19_v2_noise_diag.py` | 診断本体（`targets`・`run --target`・`summarize`）。V2の各caseと同じfixture関数・parameter・seedを使い、反復経路をcase別に明示的に再現する。D1（L-1の3組と補足28組）、D2（module群：encoderの各stage・FP1〜FP4・head・context各部の勾配norm・差・相対差・完全一致数・None、相対差の上位10 parameter）、D3（反復ごとのlogits・lossと反復0の比較）、D4（custom op単体の反復）、D5、初回V2との同一性照合。結果行はschema `s5_19_noise_diag_v1`、標準JSONだけで書く |
+| `Stage5/checks/dummy/check_dummy_s5_19_v2_noise_diag.sh` | launcher。`CONFIRM_S5_19_V2_DIAG=1`と`S5_19_V2_RUN_DIR`（照合する初回V2 run）がなければ起動しない。1 targetを1 processで実行し（15 target＋D5の3条件）、新しい`../.tmp/s5_19_verify/v2_noise_diag/<UTC>/`に`records.jsonl`・`invocations.jsonl`・`summary.json`を書いて読取り専用にし、SHA-256を表示する。summaryはtargetの収集と状態だけを示し、合否は持たない |
+
+V2のcatalogue・results・summaryには書き込まない。診断の結果によって、V2の15件のinconclusiveの状態は変わらない。
+
+### 56.4 確認範囲
+
+- `python3 -m py_compile`と`bash -n`は成功し、`git diff --check`も問題なし。
+- 診断のGPU実行、実artifact・private・checkpointの読取り、学習は行っていない。所要時間は30分〜1時間程度の見込み。
+
+実行コマンド（再監査とGPU実行の承認の後）：
+
+```bash
+CONFIRM_S5_19_V2_DIAG=1 S5_19_V2_RUN_DIR=../.tmp/s5_19_verify/v2_runs/20261025T122124Z \
+  bash checks/dummy/check_dummy_s5_19_v2_noise_diag.sh; echo "exit=$?"
+```
+
+### 56.5 依頼
+
+診断scriptの再監査と、診断のGPU実行（合成データのみ、記録のみ）の承認の判断をお願いしたい。閾値の緩和、合格するまでの再実行、診断値のV2合否への流用は行わない。V2全体の合格と4e-4への移行は、引き続き未承認として扱う。
+
+
+## 57. 第25回管理回答：V2診断script静的監査・修正依頼（2026-10-26 JST）
+
+### 57.1 結論と確認範囲
+
+§56と`check_dummy_s5_19_v2_noise_diag.py`／`.sh`、元のV2反復経路を確認した。§55の主要事項は反映されているが、元の検査条件の再現と、診断結果の保存・整合性に修正が必要である。**診断GPU実行は、以下の修正後の再監査まで保留する。**
+
+case別の勾配対象、V-GRAD-3のstate照合、最初の3反復・3組と計8反復・28組の分離、D4の固定上流勾配・回数上限は確認できた。Python・shellの構文検査と`git diff --check`は成功した。今回は実行テスト・GPU実行を行っていない。
+
+### 57.2 修正依頼
+
+以下のIDは§55の計画補足D-R1〜D-R5と区別し、診断script実装への指摘として扱う。
+
+| ID | 指摘・根拠 | 対応内容 |
+| --- | --- | --- |
+| DIAG-R1 | `_vid1_repeats`は動画Bの`video_loss(...)`の戻り値を保持せず直ちに破棄する。一方、元のV2のV-VID-1は`loss_b`を保持したままAのforward・勾配計算を行う。GPU上のメモリ配置等が変わり得るため、今回の揺らぎ診断ではこの差を残すべきではない | 動画Bの計算グラフ保持と反復終了時の解放を元の経路に合わせる。Aだけの損失S_Aの勾配を測る契約は維持する |
+| DIAG-R2 | `diagnose`全体を外側で捕捉する例外処理では、D4で例外・OOMが起きた場合も、成功済みD1〜D3を破棄し、予定／実施反復数を`None`にしてしまう | 反復・診断段階ごとに結果を保存し、失敗した段階、完了回数、取得済みの値を残す。初回runとの同一性も、可能な限り測定前に確認する構成とする。部分的な診断結果と全段階の有効完了を区別する |
+| DIAG-R3 | JSON保存失敗時は出力行を`valid=false`へ変更するが、終了codeは変更前の`line["valid"]`から決めるため0になり得る。またsummaryは`invocations.jsonl`を読まず、schema・run ID・状態と`valid`の整合も確認しない | 実際に保存した行から終了codeを決める。summaryで行範囲・target・終了codeをinvocationと照合し、schema・run ID・状態・`valid`の整合を確認する。「全target収集済み」と「診断が有効に完了」を分ける。診断値に合否を付けない方針は維持する |
+| DIAG-R4 | 初回結果のsource記録をhash化して載せるだけで、現行ソースとの一致や参照した`results.jsonl`自体のhashを確認・記録していない | 共通の本番・fixtureコードが初回記録と一致すること、参照run ID・対象行の一意性、参照ファイルhashを確認する。診断独自scriptの追加は別記録として扱い、初回V2と共通のコードの変更と区別する |
+
+### 57.3 D4の対象範囲の補足
+
+現在のD4は、各targetの**最初のwindow**を使ってcustom opを捕捉する。この選択を計画と出力に明記する。各opの最初の4呼出しという選択規則と合わせて、対象window・呼出し数・捕捉数を追跡できるようにする。
+
+呼ばれなかったopは「未観測」と明示し、一致・不一致の測定結果とは区別する。全動画・全stageを網羅した診断結果とは扱わない。単体反復で一致しても決定性の証明ではなく、差があってもそれだけで全体の揺らぎの原因を確定しないという§55の留保は維持する。
+
+### 57.4 次の手順と承認境界
+
+修正と文書同期の内容を報告書へ追記し、診断GPU実行前の再監査を依頼する。既存のV1・V2結果と基準は維持し、診断値のV2合否への流用、閾値緩和、合格するまでの再実行は行わない。
+
+診断GPU実行、V2全体合格、4e-4への移行は未承認である。実artifact/private読取り・正式学習の追加承認はなく、internal_testの封印を継続する。
+
+
+## 58. V2診断scriptの監査（§57）への対応（2026-10-26 JST）
+
+§57を確認し、DIAG-R1〜R4と§57.3を修正した。変更したのは診断script（`check_dummy_s5_19_v2_noise_diag.py`／`.sh`）だけで、本番コード、V1・V2のファイル、初回V2 runの記録は変更していない。**診断は実行していない。**
+
+### 58.1 修正内容
+
+| ID | 修正 |
+| --- | --- |
+| DIAG-R1 | V-VID-1（とD5）の反復を元のV2経路に合わせた。動画B1の`video_loss`の戻り値（とその計算graph）を保持したまま動画Aをforwardし、S_Aだけを微分し、反復の最後でB1の損失・Aのlogits・損失・勾配を解放する（V2の`visit`と同じ順序）。V2と同じく動画B2も作る（そのhashは初回V2の同一性照合に含まれるため）が、反復には使わない |
+| DIAG-R2 | 反復経路を「構築（setup）」と「1回の反復」に分け、診断を段階（`setup`・`repeats`・`D1_D2`・`D3_forward`・`auxiliary_branches`・`D4_custom_ops`）ごとに実行・記録する。各段階は`completed`・`exception`・`oom`・`skipped`と理由を持ち、失敗しても他の段階の結果は残す。反復は1回ずつ保存し、完了回数を記録する。初回V2との同一性は、fixtureを構築した直後、**反復を始める前**に確認し、一致しなければ測定しない（`identity_mismatch`）。行の状態は`completed`（全段階が完了し反復数が予定どおり）、`partial`、`identity_mismatch`、`setup_failed`、`exception`、`not_standard_json`で、`valid`は`completed`の場合だけ真とする |
+| DIAG-R3 | 終了codeは、実際に書き込んだ行（JSON保存に失敗して置き換えた行を含む）から決める（`completed`かつ`valid`なら0、それ以外は3）。summaryは`invocations.jsonl`も読み、invocationごとの行範囲（1行・連続・範囲内）、target、終了codeと行の整合を照合する。各行のschema・run ID・`status=diagnostic`・状態の値、`valid`と状態の整合も確認する。「全targetを収集した」（`all_targets_collected`）と「全診断が有効に完了した」（`all_diagnoses_valid_and_complete`）を別の項目にし、合否は持たない。launcherの終了codeは収集の成否だけを表す |
+| DIAG-R4 | 同一性の確認に次を加えた。初回V2の対象行が一意であること、results全体が1つのrun IDであること、参照した`results.jsonl`のSHA-256の記録、対象行のsource記録にある全ファイル（初回V2と共通の本番・fixture・caseコード）が現行ファイルと一致すること。不一致や一意でない場合は`valid=false`。診断専用scriptのhashは、初回V2の記録とは別の欄に記録する |
+| §57.3 | D4の記録に、対象window（targetの入力の最初のwindow、点数）、選択規則（1回のforwardでの各opの最初の4回）、1回のforwardでの呼出し数、捕捉数、範囲（1 window・最初の呼出しだけで、全動画・全stageの網羅ではない）を明記した。呼ばれなかったopは`not_observed`とし、測定した一致・不一致とは区別する。単体反復の一致は決定性の証明ではなく、差があってもそれだけで全体の揺らぎの原因を確定しない |
+
+### 58.2 確認範囲
+
+- `python3 -m py_compile`と`bash -n`は成功し、`git diff --check`も問題なし。
+- 診断のGPU実行、実artifact・private・checkpointの読取り、学習は行っていない。
+
+### 58.3 依頼
+
+診断scriptの再監査と、診断のGPU実行（合成データのみ、記録のみ）の承認の判断をお願いしたい。既存のV1・V2の結果と基準は維持し、閾値の緩和、合格するまでの再実行、診断値のV2合否への流用は行わない。V2全体の合格と4e-4への移行は、引き続き未承認として扱う。
+
+
+## 59. 第26回管理回答：V2診断script第2回監査・残修正事項（2026-10-26 JST）
+
+### 59.1 結論と確認済みの対応
+
+§58と診断script 2ファイル、元のV2経路を再監査した。主要な修正は確認できたが、以下の残件があるため、**診断GPU実行は修正後の再監査まで保留する。**
+
+| 前回指摘 | 確認内容 |
+| --- | --- |
+| DIAG-R1 | 動画B1のlossと計算graphを保持したままAのS_Aを微分し、反復末尾で解放する修正を確認。B2入力の保持は§59.2の残件 |
+| DIAG-R2 | setup・反復・D1/D2・D3・枝別診断・D4の段階別記録、反復途中の完了回数保持、測定前の同一性確認を確認。最終同期失敗時の結果保持は残件 |
+| DIAG-R3 | 実際に保存したJSON行からの終了code決定、invocationとの行範囲・target・終了code照合、収集と有効完了の分離を確認。不正入力への型検査は残件 |
+| DIAG-R4 | 初回結果の対象行の一意性、run IDの単一性、参照resultsファイルhash、記録された共通ソースと現行内容の照合を確認 |
+| §57.3 | D4の対象が最初のwindowであること、点数・呼出し数・捕捉数、各op最初の4呼出し、未観測op、網羅性の留保を記録する修正を確認 |
+
+初回V2 run `20261025T122124Z`の記録対象ソース58ファイルは現在の内容と一致している。Python診断scriptの構文検査、launcherの`bash -n`、`git diff --check`は成功した。管理側では実行テスト・GPU実行を行っていない。
+
+### 59.2 残修正事項
+
+| ID | 箇所・根拠 | 対応内容 |
+| --- | --- | --- |
+| DIAG-R1a | `_setup_vid1`はB2を`gx.gpu_video(...)`で生成するが、戻り値を保持していない。元のV2は`variants["B2"]`を反復中も保持している。B1のgraph寿命は修正されたが、B2入力tensorの常駐状態は異なる。hash一致は値の一致であり、保持期間の一致を保証しない | B2もsetupのcontext等に保持し、少なくとも主反復が完了するまで解放しない。D5にも同じ保持規則を適用する。これはGPUメモリ配置を含む測定条件を元の経路に近づけるためであり、B2が揺らぎの原因だと主張するものではない |
+| DIAG-R2a | `diagnose`末尾の`torch.cuda.synchronize(device)`は`_stage`の外にある。ここで非同期CUDAエラー等が表面化すると、`mode_run`の外側の例外処理に移り、取得済みD1〜D4をtracebackだけで置き換え、`done_repeats=0`にする経路が残っている | 最終同期も段階として記録し、失敗時は取得済み結果・予定／実施反復数を保持した`partial`等の無効な診断として保存する。同期失敗後に測定を継続する必要はない。エラー処理自体の失敗でも既存結果を不用意に破棄しない構成にする |
+| DIAG-R3a | `mode_summarize`はtargetの型を検査せず、`sorted(seen)`・`set(seen)`・targetをkeyとする辞書を作る。target欠落（None）と文字列の混在ではソート、list等ではset／辞書構築が例外となり、summaryを生成できない。また非completed行の`valid`欠落・非boolを明示的に拒否していない | 集約前に各行・invocationのtargetを文字列かつ期待一覧内として検査し、不正値はproblemsへ記録する。`valid`は厳密なboolとして検査する。不正targetをそのままソート・set・辞書keyに使わず、summary生成を継続し、収集完了・全診断有効完了を偽にする |
+
+### 59.3 再監査の範囲
+
+修正と文書同期を報告書に記録し、GPU実行前の再監査を依頼する。今回の残件は診断経路と記録管理に関するものであり、V2初回の15件のinconclusiveや既存の判定基準は変更しない。
+
+診断GPU実行、V2全体合格、4e-4への移行は未承認である。実artifact/private読取り・正式学習の追加承認はなく、internal_testの封印を継続する。
+
+
+## 60. V2診断scriptの残修正（§59）への対応（2026-10-26 JST）
+
+§59を確認し、DIAG-R1a〜R3aを修正した。変更したのは`check_dummy_s5_19_v2_noise_diag.py`だけで、本番コード、V1・V2のファイル、初回V2 runの記録は変更していない。**診断は実行していない。**
+
+### 60.1 修正内容
+
+| ID | 修正 |
+| --- | --- |
+| DIAG-R1a | V-VID-1とD5で、動画B2の入力tensorをsetupのcontextに保持し、そのtargetの診断が終わるまで解放しない（V2が反復中も`variants["B2"]`を保持しているのと同じ常駐状態にする）。B2は反復には使わない。これは測定条件を元の経路に近づけるためで、B2が揺らぎの原因だとは主張しない |
+| DIAG-R2a | `diagnose`は結果を返すのではなく、出力行そのものへ段階的に書き込む（予定・実施の反復数は反復ごとに更新）。末尾の`torch.cuda.synchronize`を`final_sync`段階として記録し、非同期CUDAエラーがここで表面化した場合は、取得済みのD1〜D4と反復数を保ったまま`partial`（無効）とする。段階の外で例外が起きた場合（GPUなし等）も、行は初期状態（`exception`、無効）から書き込まれているため、それまでに得た値・反復数は残り、tracebackを追記するだけで置き換えない。tracebackの追記自体が失敗しても行は破棄しない |
+| DIAG-R3a | summaryは、集約の前に各行とinvocationのtargetが文字列で、かつ期待一覧内にあるかを検査する。不正なtarget（None・list等）はproblemsへ記録し、ソート・set・辞書keyには使わない（集約するのは期待一覧内の文字列targetの行だけ）。`valid`は厳密なboolとして検査し、欠落や非boolはproblemsとする。problemsがあればsummaryは生成したうえで、`all_targets_collected`と`all_diagnoses_valid_and_complete`はどちらも偽になる |
+
+### 60.2 確認範囲
+
+- `python3 -m py_compile`は成功し、`git diff --check`も問題なし（launcherは今回変更していない）。
+- 診断のGPU実行、実artifact・private・checkpointの読取り、学習は行っていない。
+
+### 60.3 依頼
+
+診断scriptの再監査と、診断のGPU実行（合成データのみ、記録のみ）の承認の判断をお願いしたい。V2初回の15件のinconclusiveと既存の基準は変更しない。V2全体の合格と4e-4への移行は、引き続き未承認として扱う。
+
+
+## 61. 第27回管理回答：V2診断script第3回監査・診断GPU実行承認（2026-10-26 JST）
+
+### 61.1 結論
+
+§60と診断scriptを再監査し、§59の残修正3点への対応を確認した。**診断scriptを実装・静的監査の範囲で受け入れ、合成データに限定した、記録のみの診断GPU実行を承認する。** 今回確認した範囲で、実行を妨げる残指摘はない。
+
+### 61.2 残修正への判定
+
+| ID | 判定 | 確認内容 |
+| --- | --- | --- |
+| DIAG-R1a | **解消** | `_setup_vid1`でB2を`video_b2`に保持し、返却するcontextの`held`に格納する。V-VID-1とD5でtargetの診断終了までB2入力tensorを保持する。B1のloss・graphをAの勾配計算まで保持する修正も維持されている |
+| DIAG-R2a | **解消** | `diagnose`が出力行へ段階的に記録し、実施反復数を反復ごとに更新する。最終CUDA同期を`final_sync`段階として捕捉し、失敗時は取得済み結果・反復数を保持した`partial`とする。段階外の例外処理でも行を置き換えず、無効状態とtracebackを追記する |
+| DIAG-R3a | **解消** | summaryは行・invocationのtargetが期待一覧内の文字列かを先に検査し、不正値をproblemsへ記録する。集約対象を既知の文字列targetに限定し、不正targetをソート・set・辞書keyへ流さない。`valid`の厳密なbool検査も追加され、problemsがあれば収集完了・全診断有効完了は偽となる |
+
+前回までに確認した、同一性の測定前確認、共通ソース・参照結果hash照合、D4の対象範囲・未観測opの明示、保存行に基づく終了code、invocation照合も維持されている。
+
+### 61.3 確認範囲
+
+- 診断Pythonの`py_compile`、launcherの`bash -n`、`git diff --check`は成功した。
+- 初回V2 run `20261025T122124Z`の記録対象ソース58ファイルは、現在の内容と一致している。
+- 管理側で診断scriptの実行・GPU実行は行っていない。今回の判断は静的監査による実行承認であり、診断の有効完了や結果を先取りしない。
+
+### 61.4 承認する実行と結果の確認方法
+
+承認範囲は、計画済みの判定不能15対象とD5の3条件（計18 target）を、新しい診断runへ記録する合成GPU診断である。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+
+CONFIRM_S5_19_V2_DIAG=1 \
+S5_19_V2_RUN_DIR=../.tmp/s5_19_verify/v2_runs/20261025T122124Z \
+bash checks/dummy/check_dummy_s5_19_v2_noise_diag.sh
+echo "exit=$?"
+```
+
+実行後はログと、新runの`records.jsonl`・`invocations.jsonl`・`summary.json`および表示されたSHA-256を共有して結果確認を依頼する。launcherの終了code 0は全targetの収集完了を表す。診断が有効に完了したかは、別途`all_diagnoses_valid_and_complete`、各targetの状態、段階別の欠測・例外・同一性確認を読む。partialやidentity_mismatch等を有効な全診断と扱わない。
+
+診断の値はV2の合否へ流用しない。初回V2の15件のinconclusiveと既存の基準は維持し、閾値の緩和や合格までの再実行を承認しない。**V2全体合格・4e-4への移行は引き続き未承認。** 実artifact/private読取り・正式学習の追加承認はなく、internal_testの封印も継続する。管理書には本節の実行承認範囲と現行状態を同期する。
+
+
+## 62. V2判定不能15件の診断結果（2026-10-26 JST）
+
+§61の承認に基づき、ユーザーが実機で診断を実行し、`.tmp/log_261025.log`の1849行目以降に結果を示した。本節はそのログと保存JSONを本チャットで読んだ結果である（本チャットはGPUを実行していない）。**診断の値はV2の合否に使わない。初回V2の15件はinconclusiveのままで、基準も変えていない。**
+
+### 62.1 収集と来歴
+
+| 項目 | 結果 |
+| --- | --- |
+| 診断run | `20261026T105435Z`（参照した初回V2 run：`20261025T122124Z`） |
+| 収集 | 18 target（15件＋D5の3条件）すべてを1行ずつ収集。`all_targets_collected=true`、`all_diagnoses_valid_and_complete=true`、problemsなし、launcherの終了code 0 |
+| 状態 | 18件すべて`completed`（`partial`・`identity_mismatch`・例外・OOMなし）。反復は予定どおり（15件は8回、D5は3回） |
+| 初回V2との同一性 | 15件すべてで成立。入力動画・artifact読込み後のstate・G fixture後または比較開始時のstate・合成artifactのhashが初回V2の記録に含まれ、共通コードの変更なし |
+| ファイルのhash | `records.jsonl` `82f46a83…ab49`、`invocations.jsonl` `c1e14fa6…bda27`、`summary.json` `0b7c36c8…7e55`。ログの表示と一致 |
+
+ログの警告は、OpenPoints由来の`torch.cuda.amp.custom_fwd`に関する`FutureWarning`と、`torch.cuda.IntTensor`構築に関する`UserWarning`だけだった。
+
+### 62.2 結果
+
+**D3（forward・lossの再現）**：15件すべてで、checkpointなしの反復どうしのlogits・lossが完全に一致した。§56.1で仮説として残した「揺らぎはbackwardだけで生じる」は、今回の条件では直接確かめられた。
+
+**D1（反復の揺らぎ）**：L-1と同じ最初の3反復・3組の`noise_total`と、補足8反復・28組の全体相対差（最小／中央値／最大）は次のとおり。
+
+| target | L-1の3組 | noise_total | 補足28組 |
+| --- | --- | --- | --- |
+| V-ADP-3 C2-4 | 9.15e-5／9.95e-5／1.05e-4 | 1.05e-4 | 8.3e-5／9.4e-5／1.1e-4 |
+| V-GRAD-2 C1-2（全parameter） | 9.41e-5／8.80e-5／8.41e-5 | 9.41e-5 | 8.1e-5／8.7e-5／9.7e-5 |
+| V-GRAD-2 C1-2（context部分） | 1.48e-4／1.22e-4／1.62e-4 | 1.62e-4 | 1.2e-4／1.4e-4／1.7e-4 |
+| V-GRAD-2 C2-2（全parameter） | 8.92e-5／8.73e-5／8.37e-5 | 8.92e-5 | 7.9e-5／8.5e-5／9.4e-5 |
+| V-GRAD-2 C2-2（context部分） | 1.48e-4／1.38e-4／1.08e-4 | 1.48e-4 | 1.1e-4／1.3e-4／1.5e-4 |
+| V-GRAD-3 C1-4（SA3勾配） | 2.45e-4／2.39e-4／2.38e-4 | 2.45e-4 | 2.3e-4／2.5e-4／2.8e-4 |
+| V-GRAD-3 C2-4（SA3勾配） | 2.43e-4／2.64e-4／2.50e-4 | 2.64e-4 | 2.0e-4／2.5e-4／2.7e-4 |
+| V-GRAD-4 C1-3 | 7.96e-5／9.80e-5／9.40e-5 | 9.80e-5 | 8.0e-5／9.1e-5／1.0e-4 |
+| V-VID-1（9条件） | — | 1.04e-4〜1.46e-4 | 最大1.2e-4〜1.5e-4 |
+| D5（V-VID-1 C0、×0.5／×1.0／×1.5） | — | 1.37e-4／1.21e-4／1.03e-4 | 中央値1.3e-4／1.1e-4／9.6e-5 |
+
+`noise_total`は上限1e-4の前後に分布し、同じ条件でも反復によって上限をまたぐ。V-GRAD-4 C1-3は初回V2で約1.006e-4（上限超過）、今回は9.80e-5だった。これは**揺らぎが上限付近にあることを示すだけで、合格を意味しない**。V-GRAD-3（SA3勾配）とV-GRAD-2のcontext部分は、いずれの組でも上限を大きく超えた。V-GRAD-3の枝別（補助）のnoise_totalも、SA4枝2.8e-4〜3.3e-4、skip枝1.7e-4〜2.0e-4、token枝1.9e-4〜2.5e-4で、すべて上限を超えた。D5では、点数を増やしても減らしても揺らぎは同じ程度で、規模を変えることで揺らぎが目立って小さくなる様子は見られなかった（§55.3の留保どおり、点数だけの効果とは解釈しない）。
+
+**D2（module別の内訳）**：最初の組で、反復どうしの勾配が**完全に一致**したのは、head（5/5 parameter）とdecoderのFP4（6/6）、および位置1（decoderの最後）のcontext（V-VID-1 C2-1でtokenizer・block・fusionの全parameter）だった。そこから上流へ、FP3（相対差約1e-5）、FP2（約3e-5〜1e-4）、FP1（約1e-4〜3e-4）、encoderの各stage（約2e-4〜5e-4）と差が大きくなる。位置2（SA4）のcontext（V-GRAD-2 C1-2・C2-2）は一致しなかった。完全一致する範囲は、backwardの順序で最初のcustom op（FP4の補間）より前の部分と一致している。
+
+**D4（custom op単体の反復）**：全15件で、targetの入力の最初のwindowについて、1回のforwardでgroupingが8回、three_interpolateが4回呼ばれ、gatherは呼ばれなかった（`not_observed`）。捕捉した各4呼出しを、入力・index・weight・上流勾配を固定して5回ずつ単独で実行すると、**forwardは全呼出しで一致し、backwardは全呼出しで一致しなかった**（最大絶対差：groupingで約5e-6〜3e-5、three_interpolateで約1e-6〜2e-6）。
+
+### 62.3 解釈（留保つき）
+
+- 揺らぎはforwardではなくbackwardで生じている（D3）。
+- OpenPointsのgrouping・three_interpolateのbackwardは、同じ入力・上流勾配でも反復ごとに結果が変わる（D4）。これは、管理側がCUDAソースで確認した`atomicAdd`と整合する。
+- 勾配が完全に一致する範囲が、backwardで最初のcustom opより前に限られ、上流ほど差が大きい（D2）。これは、custom opのbackwardで生じた揺らぎが上流のparameterへ伝わるという見方と整合する。
+- ただし、§55・§57の留保どおり、D4は「1 window・最初の呼出し」に限った観測であり、単体の揺らぎから全体の揺らぎの大きさを定量的に導いたわけではない。原因はこの範囲での強い傍証として扱い、確定とはしない。
+- checkpointや動画分離の不具合を示す所見はない（D3の完全一致、およびV2で同じcaseのforward系の検査がpassしていること）。ただし、勾配の一致はこの診断では確認しておらず、V2の15件はinconclusiveのままである。
+
+### 62.4 V2の方法についての判断材料（候補）
+
+診断から、**現在のfixtureでは、GPU上の勾配の揺らぎがL-1の上限1e-4とほぼ同じ大きさで本質的に生じており**、点数を変えても目立って減らないことが分かった。そのため、方法を変えずに再実行しても、同じ15件（特にV-GRAD-3とV-GRAD-2のcontext部分）は判定不能になりやすい。§54.4のとおり、見直しの候補と考えられる利点・欠点を示す。いずれも検証仕様の別版として扱い、採用した場合は新しいrunで、対象となるG比較を全件やり直すことを前提とする。本チャットはどれも採用済みとは扱わない。
+
+| 候補 | 内容 | 利点 | 欠点・注意 |
+| --- | --- | --- | --- |
+| A：基準を維持 | 15件はinconclusiveのまま、V2全体は不合格として扱う | 基準を一切変えない | V2を通過できず、V3・正式学習へ進めない |
+| B：noiseの上限の見直し | 上限1e-4を、今回測った固有の揺らぎの水準を根拠に改める。Tの上限2e-4とG-negの検出基準1e-3の関係も合わせて再検討する | 揺らぎを測って閾値にするL-1の考え方を保てる | 結果を見てから閾値を変えることになるため、根拠の明示と、閾値を固定してからの新しいrunが必須。V-GRAD-3は2e-4も超えるので、Tの上限も問題になる |
+| C：比較対象の分割 | 揺らぎの伝わらない部分（custom opより後のparameter・位置1のcontext等）は完全一致で、残りの部分はL-1で比べる、等、module別に判定する | 決定的な部分の検出感度を落とさない | 判定規則が複雑になる。揺らぎが伝わる部分の判定は解決しない |
+| D：決定的な参照経路 | 勾配比較のときだけ、custom opのbackwardを決定的に計算する検証専用の参照（例：同じ値を加算順の決まった方法で計算する）を用意する | 揺らぎそのものを除ける | 本番と異なる経路を参照にすることになり、本番のcheckpoint経路の検証としての意味づけを別に示す必要がある。実装の検証も要る |
+
+本チャットの見立てとしては、基準の考え方を保ったまま判定可能性を回復できるのはBかDだが、どちらも基準・参照の変更にあたるため、管理側で判断してほしい。
+
+### 62.5 依頼
+
+診断結果の確認と、§62.4の候補についての判断をお願いしたい。判断が出るまで、V2の15件はinconclusiveとして扱い、閾値の緩和や合格するまでの再実行はしない。V2全体の合格と4e-4への移行は、引き続き未承認として扱う。
+
+
+## 63. 第28回管理回答：B＋C方針の採用と次の検証計画（2026-10-26 JST）
+
+### 63.1 採用する方針と診断結果の位置づけ
+
+§62と保存JSONを管理側で確認し、診断18対象の有効完了、15対象の初回V2との同一性、結果3ファイルのhashとログの一致を確認した。15対象すべてで反復間のlogits・lossは完全一致し、捕捉したgrouping・three_interpolateはそれぞれ60呼出しすべてでforward一致・backward不一致だった。gatherは未観測である。
+
+ユーザーが管理側の推奨を採用したため、今後の方針を次のように確定する。
+
+- **B案を主軸とする**：本番経路を維持し、観測された揺らぎを踏まえたnoise上限・比較閾値の具体案と、負例による識別力の確認計画を作る。
+- **C案を併用する**：決定的と考えられる部分は厳密な検査を維持する。ただし診断で一致した一部の条件だけから、全preset・全fixtureで決定的と一般化しない。対象の分割と対応する根拠を明記する。
+- **B＋Cで十分な識別力を確保できなければD案を検討する**：決定的な参照backwardは補助的な切り分け手段として候補に残し、本番custom opを検証済みと置き換えない。
+
+これは**方針の採用**であり、具体的な閾値の引上げや改訂仕様の承認ではない。初回V2の15件はinconclusiveのまま保持する。§62.4のA案にある「不合格」は、現在の状態を表す際には「未合格・判定不能」とする。また「本質的に生じる揺らぎ」は、今回の実装・環境・fixtureで再現する揺らぎと限定する。custom opのbackwardは有力な原因候補だが、全体差への寄与を定量的に確定したとは扱わない。
+
+### 63.2 次に実装チャットで作成する計画
+
+まず、コードや判定値を変える前に、以下の対応表と検証手順を報告書へ提案する。
+
+| 項目 | 計画に必要な内容 |
+| --- | --- |
+| 比較対象の整理 | V2のG比較を全件列挙し、ID・preset・fixture・比較経路・勾配対象を対応させる。全parameter、context部分、SA3特徴勾配を区別する。対象は初回判定不能15件だけに限定しない |
+| B案の数値候補 | noise上限、Tの算出式と上限・下限、parameter別基準、参照norm＝0・None・非有限値の扱いを一体で提示する。各候補の根拠と適用範囲を示し、今回の観測最大値に合わせただけの値としない |
+| C案の分割 | 厳密一致を要求するparameter群・条件と、noiseを考慮する群を事前に明示する。全体比較と部分比較の関係、どちらかが不成立なら総合判定をどうするかを定める。全体normによって小さい群の誤りが隠れない設計にする |
+| 正常対照 | 同じstate・入力でのcheckpointなし反復と、検証対象経路との比較を分ける。反復数、組合せ、noiseの集約方法、上限超過時の状態、実行回数と停止条件を事前に固定する |
+| 負例と識別力 | 既存の誤list再利用・誤source等の負例を維持し、改訂するG基準が見逃し得る誤りも点検する。負例ごとに故障内容、正常対照、期待する検出根拠を明示する。無関係な例外を検出成功にしない |
+| 来歴・集計 | 旧仕様・初回V2・今回診断との関係、改訂仕様版、catalog／source／fixture／state hash、新runの記録先、比較対象全件の収集と総合判定方法を示す |
+
+特にSA3勾配の反復差は約2.5e-4で、現行T上限2e-4を超える。noise上限だけの変更では解決しない。負例の勾配差検出基準1e-3との間隔も含めて検討する。ただし1e-3は特定の負例検出条件であり、それ未満の実装誤差がすべて許容されるという意味ではない。既存負例を検出できるだけで十分と決めず、正常差と検出したい誤りを区別できる根拠を示す。
+
+### 63.3 検証を進める順序
+
+1. **計画作成・管理レビュー**：§63.2の具体案と仕様変更範囲を提示する。既存診断は設計材料とし、合否証拠へ転用しない。
+2. **必要な追加調査の計画**：現在の記録だけでは候補値・識別力の根拠が不足する場合、追加測定の目的・対象・回数・停止条件を先に示す。設計のための測定と、固定済み仕様による確認実行を分ける。追加GPU実行はその計画の監査・承認後とする。
+3. **改訂仕様の固定と実装監査**：採用する数値・分割・正常対照・負例・総合判定規則を承認後、検証仕様の別版として固定する。対応コードと比較器・記録管理を更新し、構文確認・静的監査、変更に応じた自己検査・回帰の範囲を明示する。
+4. **新しいrunで確認**：実行承認後、改訂の対象となるG比較を全件再検証する。過去にpassした条件も同じ改訂規則の対象なら含め、成功した回だけの採用は行わない。正常対照と負例の識別力を確認する。改訂の影響を受けない容量・時間等の既存結果を保持する場合は、source差分と非影響の根拠を明示する。
+5. **結果を管理側で判断**：判定可能性と識別力の両方を確認してからV2全体の合格を判断する。正常対照が安定しない、または負例との区別が不十分なら、そのまま未解決としてD案の具体化を検討する。結果を見て閾値を順次広げる運用にはしない。
+
+D案を検討する場合も、参照経路の演算の正しさ・適用範囲・本番経路との対応を別途検証する。決定的参照どうしの一致だけで本番CUDA経路の正しさを保証したことにはしない。
+
+### 63.4 今回の依頼範囲
+
+実装チャットには、**B＋Cの具体的な判定規則と、正常対照・負例を含む検証計画の作成**を依頼する。管理書には採用方針・現行状態を同期し、提案や判断の経緯は本報告書へ記録する。
+
+今回承認するのは方針採用と計画作成であり、具体的閾値・改訂仕様・追加GPU実行の一括承認ではない。V2全体合格・4e-4移行・実artifact/private読取り・正式学習は未承認のままとし、internal_testの封印を継続する。
+
+
+## 64. B＋CのG判定規則と検証計画の提案（2026-10-26 JST）
+
+§63を確認した。本節は§63.2・§63.3に沿った**提案**で、コード・判定値は変えておらず、GPUも実行していない。数値はすべて候補であり、§63.1のとおり、管理判断の前に採用済みとは扱わない。初回V2の15件は「未合格・判定不能」として保持し、揺らぎは「今回の実装・環境（RTX 5090、torch 2.7.1+cu128）・fixtureで再現するもの」に限定して述べる。
+
+### 64.1 V2のG比較の一覧（対象は判定不能15件に限らない）
+
+初回V2（run `20261025T122124Z`）のG比較は41 case・49比較である。noiseはL-1の3組の最大、差は比較対象どうしの全体相対差。
+
+| ID（条件） | fixture | 比べる2経路 | 勾配の対象 | 初回の結果 |
+| --- | --- | --- | --- | --- |
+| V-ADP-3 正常対照（C1-3・C2-3・C1-4・C2-4） | S_VIDEO（入力+1）、G fixture | checkpoint（区間A）／なし | 全parameter | 3件pass、C2-4はnoise 1.04e-4でinconclusive |
+| V-GRAD-2（8 context preset） | S_VIDEO（入力+2）、G fixture | checkpoint（区間A）／なし | 全parameter、context部分（2比較） | 全parameterは8件すべて判定できpass（noise 8.1e-5〜9.5e-5）。context部分は位置1でnoise 0、位置2でnoise 1.37e-4〜1.88e-4（inconclusive 2件）、位置3・4でnoise 5.2e-5〜7.9e-5（pass） |
+| V-GRAD-3（C1-4・C2-4） | S_SINGLE（入力+1）、G fixture | 単独枝の和／全枝（どちらもcheckpointなし） | SA3特徴tensor | 2件とも反復の組(0,1)で打ち切り（診断ではnoise 2.45e-4・2.64e-4） |
+| V-GRAD-4（9 preset） | S_VIDEO（入力+1）、G fixture | checkpoint（C0全経路、C1/C2区間A）／なし | 全parameter | 8件pass（noise 8.5e-5〜9.9e-5、差8.3e-5〜1.07e-4）、C1-3はnoise 1.006e-4でinconclusive |
+| V-VID-1（9 preset） | A（入力+11）、B1（+12）、B2（+13）、G fixture | Bを替えたAのS_A勾配（checkpoint） | 全parameter | 9件すべてinconclusive（noise 1.02e-4〜1.38e-4） |
+| V-SR-2（9 preset） | 合成CLI runのepoch1境界、入力+15 | resume後（checkpoint）／保存しなかったmodel（なし） | 全parameter | 9件pass（noise 2.9e-5〜4.0e-5） |
+
+合格した比較でも、checkpointあり／なしの差は反復の揺らぎと同じ程度だった。また、parameter別の相対差は、反復どうし（checkpointなし同士）でも最大約8.1e-4あり（§62の診断）、parameter別の基準1e-3との余裕は約1.2倍しかない。noiseは比較の対象とfixtureで大きく異なる（V-SR-2の小fixtureで約3e-5、全parameterで約9e-5、context部分で0〜1.9e-4、SA3勾配で約2.5e-4）。したがって、全比較に1つの絶対上限を当てる設計そのものが、判定不能の主な理由になっている。
+
+### 64.2 B案の判定規則：揺らぎに対する相対検定
+
+**考え方**：checkpointの有無などで比べる2経路が「非決定性の範囲で一致する」なら、2経路の間の差は、同じ経路の反復どうしの差と同じ分布になる。そこで、絶対値の上限でnoiseの大きさを制限する代わりに、**同じ条件で測った反復間の差を基準にして、経路間の差がそれより有意に大きくないか**を判定する。比較ごとにnoiseの規模が違っても、同じ規則で扱える。
+
+| 要素 | 候補 |
+| --- | --- |
+| 参照の反復 R | 同じstate・入力で、checkpointなしの経路をn_R＝5回（snapshotから毎回復元） |
+| 比較側 Q | 比較する経路（checkpointあり、resume後など）をn_Q＝3回、同じstate・入力で |
+| 実行順 | R1, Q1, R2, Q2, R3, Q3, R4, R5 で固定（時間的な偏りを両側に分ける） |
+| 反復内の差 w | Rの全組（10組）の相対L2差。参照は組の前側のnorm |
+| 経路間の差 c | R×Qの全組（15組）の相対L2差。参照はR側のnorm |
+| 判定（全体と各module群で同じ規則） | max(c) ≤ α·max(w) かつ median(c) ≤ β·median(w)。候補はα＝β＝1.5 |
+| 感度の下限（絶対） | max(w) ≤ N_abs。N_absは§64.3の導き方で決める。超えれば判定不能（inconclusive） |
+| 記録 | w・cの全値、比、N_abs、群ごとの結果。比はTの代わりに「T_equiv＝α·max(w)」としても記録する |
+
+現行のL-1（`T = min(2e-4, max(1e-5, 2·noise))`、noise上限1e-4）は、本案を採用する場合は新しい規則に置き換え、両者は混ぜない。
+
+### 64.3 数値の導き方（観測の最大値に合わせない）
+
+数値は、**検出したい差**と**余裕の倍率**から導く。
+
+1. 検出したい差 D_req：既存の負例の検出基準と同じ1e-3を出発点にする（§63.2のとおり、1e-3未満の誤差を許容するという意味ではない）。
+2. 経路間に系統的な差δが加わると、cの大きさは概ね√(w²＋δ²)になる。相対検定がδを検出できるのは、√(w²＋δ²) > α·w、すなわち δ > w·√(α²−1)（α＝1.5なら約1.12·w）のとき。
+3. 余裕の倍率をmとして、N_absの側で検出できる最小の差がD_req/m以下になるように、N_abs ≤ D_req / (m·√(α²−1)) とする。
+
+| 余裕m | N_abs（α＝1.5） | 判定可能になる見込み（初回V2と診断の値を当てはめた場合の影響見積もりで、値の根拠ではない） |
+| --- | --- | --- |
+| 5（現行のT上限2e-4とG-neg 1e-3の関係と同じ） | 約1.8e-4 | 全parameter・V-VID-1・V-SR-2・位置3/4のcontextは判定可能。位置2のcontext（最大1.88e-4）とV-GRAD-3（約2.5e-4〜2.8e-4）は判定不能のまま |
+| 3 | 約3.0e-4 | 上記に加え、位置2のcontextとV-GRAD-3も判定可能になる見込み。ただし余裕は現行より小さい |
+
+本チャットの推奨は**m＝5を基本にする**ことである。そのうえで、位置2のcontextとV-GRAD-3は、C案（§64.4）の群別判定と負例による識別力の確認（§64.6）の結果を見てから、m＝3を例外として適用するか、D案に回すかを判断する。余裕の倍率を対象ごとに変える場合は、その対象・理由を固定してから確認実行に入る。
+
+**parameter別の基準**：固定の1e-3は反復どうしの差（最大約8.1e-4）に近すぎるため、本案ではparameter単位ではなく**module群単位で同じ相対検定**を行う（§64.4）。parameter単位では、既存の参照norm＜1e-12の規則（比較側norm＜1e-10）だけを残す。
+
+**参照norm＝0・None・非有限**：現行の順序（key・shape→`None`とtensorの区別→有限性→参照0）をそのまま先に適用する。片側だけ`None`は不一致、非有限はerror。群のw・cがすべて0ならその群は完全一致（§64.4の決定的な群）。wが0でcに0でない値があれば、その群はfail。相対差が定義できない場合は0で埋めず、理由を記録する。
+
+### 64.4 C案：決定的な部分の扱いと群別判定
+
+- **群**：encoderの各stage、decoderのFP1〜FP4、head、`s519_context`のtokenizer・block・fusion（V-GRAD-3はSA3勾配1群）。全体と各群のそれぞれに§64.2の規則を当てる。全体normで小さい群の誤りが隠れないよう、**全群の判定が必要**とする。
+- **決定的な群**：診断（§62.2）で反復どうし完全一致したのはhead・FP4・位置1のcontextで、これはbackwardで最初のcustom opより前にある部分と一致する。この静的な理由と診断の観測を合わせ、比較ごとに「決定的と期待する群」を**事前に一覧として固定**する。ただし、それを全preset・全fixtureで決定的と一般化はしない。確認実行では、各比較のRで実際に完全一致した群だけを決定的として扱い、完全一致を要求する（cに0でない値があればfail）。期待した群がRで完全一致しなければ、その群は相対検定へ回し、「期待どおりでない」として記録する（それ自体はfailにしない）。
+- **総合判定**：1つでもfailがあればfail。failがなく、判定不能（N_absの超過、期待外れの記録を除く）が1つでもあれば判定不能。全群・全体がpassならpass。
+
+### 64.5 正常対照
+
+- 参照（R）と検証対象（Q）を分け、§64.2の回数・順序で行う。1比較につき1回だけ実行し、判定不能のときに再実行して合格を探すことはしない。
+- 正常対照が不成立（N_absの超過、反復どうしの比較がkey・shape・`None`・非有限で不成立）なら、その比較は判定不能かerrorとし、後続の負例判定にも進まない。
+- 停止条件：OOM・例外・非有限はその比較のerrorとして記録し、次の比較へ進む。
+
+### 64.6 負例と識別力
+
+| 負例 | 故障の内容 | 正常対照 | 期待する検出の根拠 |
+| --- | --- | --- | --- |
+| 既存：V-ADP-3（FX-NEG-LIST） | 区間Aが最初のencoder listを再利用し、FP1で書き換える | 正しい区間A（毎回新しいlist）が§64.2で一致 | 全体相対差≥1e-3、logits差>1e-5、またはbackward中の帰属できる`CheckpointError`（現行どおり） |
+| 既存：V-ADP-5（FX-NEG-SRC） | 位置4のtokenをFP1から作る | 正常経路どうしのF一致 | logits差>1e-5（F系、現行どおり） |
+| 新規：既知の摂動（比較器の感度） | 比較側Qの勾配に、全体の相対で2e-4・5e-4・1e-3の雑音を加える（全体型）。1つの小さい群（例：context tokenizer）だけに、その群の相対で1e-3の雑音を加える（局所型） | 摂動しないQが§64.2でpass | 全体型は1e-3を必ず、局所型は該当群の判定で必ず検出する。2e-4・5e-4は検出率を記録する（m＝5の設計では5e-4以上を検出できる見込み） |
+| 新規：再計算の値のずれ | 検証専用の誤った区間Aで、再計算のときだけ入力に相対1e-4〜1e-3の微小な値を加える（shapeや保存tensorの数は変えないので`CheckpointError`は出ない） | 正しい区間A | 相対検定でfailになること。どの大きさまで検出できたかを記録する |
+
+無関係な例外は検出成功にしない（現行どおり）。既存の負例を検出できるだけで十分とはせず、上の新規2種で、正常な差（反復の揺らぎ）と検出したい誤り（系統的な差）を分けられることを確かめる。
+
+### 64.7 進め方（§63.3の順序）
+
+1. **本提案の管理レビュー**：§64.2〜64.6の規則・数値の導き方・負例を確認していただく。
+2. **設計のための追加測定（計画の承認後にGPU実行）**：判定規則と同じfixtureで、(a) **偽警報の確認**として、Qも同じcheckpointなしの経路にして相対検定がpassする割合を測る（例：各比較群で5試行）。(b) **検出力の確認**として、§64.6の新規負例の検出率を測る。この測定は合否に使わず、α・β・n_R・n_Q・mの最終決定の材料にする。偽警報が多い、または1e-3の摂動を見逃す場合は、パラメータを変えるか、D案の具体化を検討する。
+3. **改訂仕様の固定と実装監査**：採用した規則・数値を検証仕様の別版（版9案）として固定し、比較器（`s5_19_verify_common`）・V2 case・自己検査（比較器の新規則の負例を追加）・記録管理を更新する。harness版を上げる。構文確認・静的監査の後、自己検査とV1・回帰のうち、変更の影響を受けるものを再実行する。
+4. **新しいrunで確認**：本チャットの推奨は、G比較だけでなく**V2の122件をすべて新しいrunでやり直す**ことである（比較器とharness版が変わるため、旧runの結果と新runの結果を1つのsummaryに混ぜない）。容量・時間など影響を受けない結果を旧runから流用する場合は、source差分と影響がないことの根拠を別に示す。
+5. **結果の判断**：判定可能性と識別力の両方を確認してから、V2全体の合格を判断していただく。正常対照が安定しない、または負例との区別が不十分なら未解決とし、D案を具体化する。結果を見て閾値を順に広げることはしない。
+
+### 64.8 来歴
+
+- 旧規則での初回V2（`20261025T122124Z`）と診断run（`20261026T105435Z`）は、読取り専用のまま保持する。どちらの値も新しい規則での合否には使わない。
+- 改訂後は、検証仕様の版、harness版、catalogのSHA-256（case一覧を変えない場合は同じ値）、source・fixture・stateのhashを各行に記録する。新runの保存先は新しい`v2_runs/<UTC>/`とする。
+- summaryは、全G比較（49件）と全群の判定を収集し、収集完了と全必須合格を分けて示す。
+
+### 64.9 依頼
+
+§64.2〜64.8の判定規則・数値の導き方・負例・進め方について判断をお願いしたい。特に、(1) 相対検定を軸にすること、(2) 余裕m（基本5、例外の扱い）、(3) 設計のための追加測定（§64.7-2）の実施、(4) 確認実行でV2を全件やり直すこと、の4点を確認したい。V2全体の合格と4e-4への移行は、引き続き未承認として扱う。
+
+
+## 65. 第29回管理回答：B＋C判定規則・検証計画の監査（2026-10-26 JST）
+
+### 65.1 結論と確認範囲
+
+§64を§63の承認範囲および§62の診断結果と照合した。B＋Cを具体化する方向は妥当だが、**提案された判定規則・数値はそのまま承認せず、以下の修正後に再確認する。** 今回は文書上の計画監査であり、新しい比較器の実装検証や追加GPU測定は行っていない。
+
+### 65.2 修正事項
+
+| ID | 対象・指摘 | 必要な対応 |
+| --- | --- | --- |
+| BC-R1 | §64.2の最大値・中央値の比は、現時点では経験的な比較規則であり、有意水準を定義した統計的検定ではない。R内10組とR×Qの15組は反復を共有するため独立標本でもない。「有意差がない」ことは経路の同等性の証明ではない | 「相対検定」「有意に大きくない」を、まず「反復差を基準にした比較」と表現する。統計的な主張をする場合は依存関係を含む根拠を示す。Q側の反復内の揺らぎも記録し、RとQで揺らぎの性質が異なる可能性を点検する |
+| BC-R2 | §64.3の `c ≈ √(w²＋δ²)` は、ノイズと誤差の交差項を無視できる場合の近似である。方向によって強め合い・相殺があり、標本の最大値・中央値にもそのまま適用できる保証はない | N_absとm＝5／3は設計候補と明記し、検出力の保証として扱わない。「現行と同じ余裕」は、異なる判定方法間で同等の感度を保証しないことを補足する。数値採用は正常対照と負例の追加測定による根拠を得てから判断する |
+| BC-R3 | §64.4で決定的と期待した群が不一致だった場合、同じ確認実行中に相対比較へ切り替えてpass可能にすると、C案の厳密検査が弱くなる。またparameter別検査をmodule群だけに置き換えると、群内の小さいparameterの誤りが隠れ得る | 事前に厳密一致を要求した群でRが不一致なら、要確認・判定不能として扱い、その場で自動的に緩和しない。群の分類変更は別途根拠を示して固定する。parameter別の診断記録を残し、群内の小さいparameterに限定した負例等で識別力を確認してから、parameter別の合否基準を置き換える可否を判断する |
+| BC-R4 | §64.7の「各比較群で5試行」等が例示にとどまり、追加測定の実行範囲・受入条件が未固定。ランダムな雑音だけでは系統的な経路差への感度を十分に調べられない | 対象ID・preset・fixture・群、試行数と総数、seed、摂動方向・適用位置・大きさ、正常対照の許容結果、停止条件を固定する。各反復へ同じ誤差を加える系統的摂動も含める。再計算入力への摂動量と、実際に生じた勾配誤差を分けて記録する。少数試行の観測検出率を一般的な検出力保証とは扱わない |
+
+BC-R4の計画には、設計候補を比較する範囲と終了条件も示す。設計用の追加測定と仕様固定後の確認実行を分離し、確認結果を見て閾値を順次広げる運用は行わない。正常対照と必要な負例を区別できない場合は、未解決としてD案の具体化を検討する。
+
+### 65.3 §64.9の4項目への回答
+
+| 判断依頼 | 管理回答 |
+| --- | --- |
+| (1) 相対比較を軸にする | **設計・追加調査の方針として賛成**。BC-R1〜R4への対応を要し、正式な合否規則としての承認は保留する |
+| (2) m＝5を基本、m＝3を例外とする | **設計候補として保持する**。数値の採用と対象別の例外適用は未承認。近似計算だけで検出力が確保されたとは判断しない |
+| (3) 設計のための追加測定 | **必要性に賛成**。BC-R4を反映した具体的な実行計画を確認してから、追加GPU実行を承認する。現時点では実行承認ではない |
+| (4) 確認実行でV2を全件やり直す | **方針に賛成**。新規負例を正式項目に追加する場合、対象数は122件に固定せず、更新後のcatalog全件とする。今回の回答だけで確認実行を開始しない |
+
+### 65.4 データ条件の適用範囲と次の提出
+
+今回のV2・診断は合成点群と合成ラベルを用いており、実データのアノテーションマスク誤差が15件の直接原因であるとは考えられない。固定した入力・index・weight・上流勾配による演算単体でもbackwardの不一致が観測されている。一方、点配置・近傍の重なり・ラベル分布等が数値的な揺らぎの大きさに影響する可能性は残る。**今回の合成fixtureで得たnoise・閾値候補を、別の入力条件や実データへ一般化しない。** この留保を改訂案にも明記する。追加調査のためにprivateデータを読む承認を与えるものではない。
+
+実装チャットはBC-R1〜R4への対応、修正した判定候補、実行範囲・回数・停止条件を固定した設計用測定計画を報告書へ提出し、管理書には現行状態を同期する。旧規則のV2結果と診断記録は保持する。具体的閾値・改訂仕様・追加GPU実行、V2全体合格・4e-4移行・実artifact/private読取り・正式学習は未承認のままとし、internal_testの封印を継続する。
+
+
+## 66. BC-R1〜R4への対応と設計用測定計画（2026-10-26 JST）
+
+§65を確認した。本節は提案であり、コード・判定値は変えず、GPUも実行していない。§64の記述のうち、本節で改めたものは本節を優先する。
+
+**適用範囲の留保（§65.4）**：初回V2・診断・本計画の値は、合成点群・合成ラベル・今回の実装と環境（RTX 5090、torch 2.7.1+cu128）で得たものである。点配置・近傍の重なり・ラベル分布などは揺らぎの大きさに影響し得るので、ここで得るnoise・閾値候補を、別の入力条件や実データへ一般化しない。改訂仕様案にもこの留保を書く。本計画はprivateデータを読まない。
+
+### 66.1 修正事項への対応
+
+| ID | 対応 |
+| --- | --- |
+| BC-R1 | 「相対検定」「有意に大きくない」という表現をやめ、**反復差を基準にした比較**と呼ぶ。これは経験的な比較規則であり、有意水準を定めた統計的検定でも、経路の同等性の証明でもない。Rの10組とR×Qの15組は反復を共有するので独立な標本ではなく、本計画では統計的な主張はしない。Q側の反復内の差（3組）も記録し、RとQで揺らぎの大きさ・群ごとの内訳が違わないかを点検する（Qの反復内の差がRより大きい場合は、それ自体を所見として記録する） |
+| BC-R2 | §64.3の `c ≈ √(w²＋δ²)` は、揺らぎと誤差の交差項を無視できる場合の目安にすぎず、方向による強め合い・打ち消しや、標本の最大値・中央値への適用を保証しない。N_absとm＝5／3は**設計候補**であり、検出力の保証としては扱わない。「現行と同じ余裕」という表現も、判定方法が違えば同じ感度を意味しないので取り下げる。数値の採用は、§66.3の測定で正常対照と負例を区別できる根拠が得られてから判断する |
+| BC-R3 | 事前に「完全一致を要求する」と固定した群で、確認実行のRが完全一致しなかった場合は、その比較を**要確認・判定不能**とし、その場で反復差の比較へ切り替えない。群の分類を変える場合は、根拠を示してから別に固定する。parameter別の検査は、現時点でmodule群の比較に置き換えない。parameter別の差（反復内・経路間）は診断記録として残し、§66.3の「1つの小さいparameterだけに加える摂動」で群の比較がそれを見逃すかを確かめてから、parameter別の合否基準をどうするかを判断する |
+| BC-R4 | §66.3で、対象・試行数と総数・seed・摂動の方向・適用位置・大きさ・正常対照の許容結果・停止条件・設計判断の基準を固定した。各反復に同じ誤差を加える**系統的な摂動**を含める。再計算の入力に加えた量と、その結果として勾配に生じた誤差は別々に記録する。少数の試行で観測した検出率は、一般的な検出力の保証とは扱わない |
+
+### 66.2 修正後の判定候補（設計測定で比べる範囲）
+
+| 要素 | 候補（設計測定で比べる範囲） |
+| --- | --- |
+| R・Q | n_R＝5（checkpointなし）、n_Q＝3（比較する経路）。順序R1,Q1,R2,Q2,R3,Q3,R4,R5で固定 |
+| 比較の規則 | max(c) ≤ α·max(w) かつ median(c) ≤ β·median(w)。α＝βとし、1.25・1.5・2.0の3候補を比べる |
+| 感度の下限 | max(w) ≤ N_abs。N_absは D_req（1e-3）とm（3・5）から導いた約3.0e-4・約1.8e-4の2候補（α＝1.5のとき） |
+| 適用単位 | 全体と各module群。parameter別は記録のみ（BC-R3） |
+| 完全一致を要求する群（事前に固定） | head、decoderのFP4（全preset）、位置1（C1-1・C2-1）のcontextのtokenizer・block・fusion。確認実行で不一致なら要確認・判定不能 |
+| 参照norm 0・None・非有限 | 現行の順序（key・shape→`None`とtensorの区別→有限性→参照0）を先に適用。未定義の相対差は0で埋めない |
+
+### 66.3 設計用測定の計画（記録のみ、合否に使わない）
+
+**対象（9設定）**：揺らぎの水準の異なる比較の型を、初回V2・診断のfixtureのまま選ぶ。
+
+| 設定 | 比較の型（V2の経路） | preset | 選んだ理由 |
+| --- | --- | --- | --- |
+| S1〜S3 | 全parameter、checkpointあり／なし（V-GRAD-4の経路） | C0、C1-3、C2-4 | C0は全経路のcheckpoint、C1-3は初回で判定不能、C2-4は位置4のC2 |
+| S4・S5 | context部分、区間Aあり／なし（V-GRAD-2の経路） | C1-2、C2-2 | 位置2で揺らぎの大きいcontext部分 |
+| S6 | context部分（V-GRAD-2の経路） | C1-4 | 位置4で揺らぎの小さいcontext部分の対照 |
+| S7 | SA3特徴勾配（V-GRAD-3の経路） | C1-4 | 揺らぎが最も大きい型 |
+| S8・S9 | Bを替えたAのS_A勾配（V-VID-1の経路） | C0、C2-1 | V-VID-1のfixture。C2-1は位置1（contextが決定的と期待する群）を含む |
+
+V-SR-2（resume）は、合成CLI runを要し、揺らぎも約3e-5と小さいので設計測定からは外し、確認実行で同じ規則を当てる。V-ADP-3の正常対照はS1〜S3と同じ型なので含めない。
+
+**1設定あたりの試行（固定）**：
+
+| 試行 | 回数 | 内容 | 正常対照として許容する結果 |
+| --- | --- | --- | --- |
+| T1：空比較（偽警報の確認） | 5試行 | QもR と同じcheckpointなしの経路にする（1試行＝8回のforward・backward） | 全試行で比較が成立すること。成立しない試行の数を候補（α・N_abs）ごとに記録する |
+| T2：実経路の比較 | 3試行 | Qを実際に比べる経路（checkpoint等）にする | 全試行で比較が成立すること。成立しなければ、それ自体を所見として記録する |
+| T3：摂動（T2の1試行目の勾配に後から加える。追加のGPU計算なし） | 下記の組合せ | 全体型・局所型・parameter型、それぞれランダムと系統的 | 摂動しない場合が成立し、1e-3以上の系統的摂動が検出されること（下記） |
+| T4：再計算の入力のずれ（S1〜S5のみ） | ε＝1e-5・1e-4・1e-3の3試行 | 検証専用の誤った区間A（C0は全経路）で、再計算のときだけ入力featureに相対εの値を加える。forwardは正常、保存tensorの数・shapeは同じ | 検出の有無と、実際に生じた勾配の誤差（同じ入力の正しいcheckpoint実行との差）を分けて記録 |
+
+**T3の摂動（seedは20261027＋設定番号×100＋摂動番号で固定）**：
+
+| 型 | 適用位置 | 大きさ（参照normに対する相対） | 方向 |
+| --- | --- | --- | --- |
+| 全体・ランダム | 全parameter（S7はSA3勾配） | 2e-4、5e-4、1e-3 | Qの反復ごとに独立なgauss方向 |
+| 全体・系統的 | 同上 | 2e-4、5e-4、1e-3 | 3つのQ反復に同じ方向 |
+| 局所・系統的 | 各設定で決定的と期待しない群のうち最もnormの小さい群（例：context tokenizer、FP3） | 群のnormに対して1e-3、1e-2 | 3つのQ反復に同じ方向 |
+| parameter・系統的 | 上の群の中で最もnormの小さいparameter（参照norm≥1e-12） | parameterのnormに対して1e-3、1e-2 | 同じ方向 |
+
+適用前に、加えた摂動が指定の大きさになっていることを（float64で）確かめ、外れればその摂動は無効と記録する。
+
+**総数と所要時間**：1設定あたりのforward・backwardは、T1が40回、T2が24回、T4が3試行×（再計算あり8回＋正しい実行1回）。9設定で約600回（S8・S9は2動画）。所要時間は1〜1.5時間程度の見込み。
+
+**記録**：各試行で、Rの反復内の差（10組）、Qの反復内の差（3組）、R×Qの差（15組）を、全体・module群・parameter別に記録する（勾配そのものは保存しない）。候補（α×N_abs）ごとの判定は、記録した差から後で計算し、候補ごとの成立・不成立を表にする。
+
+**停止条件**：1設定ごとに別processで実行する。初回V2の記録との同一性（§58と同じ照合）が成立しない設定は測定しない。OOM・例外・非有限が出た設定は、その時点までの記録を残して打ち切り、次の設定へ進む。どの試行も再実行しない。
+
+**設計判断の基準（測定の前に固定する）**：ある比較の型について、候補（α・N_abs）を「使える」とするのは、その型の全設定で次をすべて満たすときに限る。
+
+1. T1の全5試行で比較が成立する（偽警報0）。
+2. T2の全3試行で比較が成立する。
+3. T3の全体・系統的1e-3、局所・系統的1e-2が、全設定で検出される。
+4. N_absを満たす（判定不能にならない）。
+
+全体・ランダムの各大きさ、全体・系統的の2e-4・5e-4、局所・系統的の1e-3、parameter型、T4の結果は、検出の有無を記録し、上の基準を満たす候補の中から選ぶ材料にする（BC-R3のparameter別基準の判断もここで行う）。どの候補も基準を満たさない型は、B＋Cでは未解決とし、D案の具体化を検討する。基準を満たす候補が複数ある場合は、感度の高い（αの小さい・N_absの小さい）ほうを優先する。測定結果を見てから基準を変えることはしない。
+
+### 66.4 実装の範囲と次の手順
+
+1. 本計画の管理レビュー。
+2. 承認後、設計用測定のscriptを新しく実装する（V2・診断のfileは変更しない。記録のみ、`status=diagnostic`、§58〜§60と同じ記録管理）。構文確認・静的監査を受けてから、追加GPU実行の承認を求める。
+3. 測定結果に基づいて判定規則の案（検証仕様版9案）を示し、承認後に比較器・V2・自己検査を更新して、更新後のcatalog全件を新しいrunで確認する（§65.3(4)）。
+
+### 66.5 依頼
+
+§66.1〜66.3の対応と設計用測定計画の確認をお願いしたい。旧規則のV2結果と診断記録は保持し、具体的閾値・改訂仕様・追加GPU実行、V2全体合格・4e-4移行は未承認として扱う。
+
+
+## 67. 第30回管理回答：設計用測定計画の再監査（2026-10-27 JST）
+
+### 67.1 結論と確認範囲
+
+§66と管理書、既存のV2・診断コードを照合した。§65の指摘への対応は進んでいるが、**設計用測定計画には以下の残件があるため、計画承認を保留する。**
+
+統計的検定という表現の撤回、N_absの近似としての位置づけ、決定的な群の自動緩和禁止、設計測定と確認実行の分離は適切である。今回の確認は文書・コードの静的確認であり、新規測定スクリプトの実行検証やGPU実行は行っていない。
+
+### 67.2 残修正事項
+
+| ID | 対象・監査結果 | 必要な対応 |
+| --- | --- | --- |
+| BC-R5 | §66.2の一律の「R＝checkpointなし、Q＝比較経路」では元の検証と一致しない場合がある。既存V-GRAD-3は全枝の勾配と3本の単独枝の勾配の和を比較し、V-VID-1はcheckpointありでのB1後のAとB2後のAを比較する | ノイズ測定経路と実際の比較対象を分け、S1〜S9それぞれのR・Q・T1・T2を明記する。特にS7の枝別計算・加算方法、S8・S9のcheckpoint有無と先行動画を固定し、元の検証目的を維持する |
+| BC-R6 | S7の比較対象はSA3特徴勾配であり、module群やmodel parameterではない。§66.3の「最小norm群」「群内の最小parameter」の摂動をそのまま適用できない | S7専用の局所摂動を定義するか、該当項目を適用外として、設計判断の必須条件からも明示的に分ける。適用外を検出成功や検査済みとは数えない |
+| BC-R7 | §64では局所摂動1e-3を必須検出としていたが、§66では1e-2へ弱めている。またparameter局所誤差を見逃しても、現在の設計判断条件では候補を「使える」とできる | 局所摂動の必須検出条件を変える理由と承認依頼を明示する。候補を次の検討に進められることと、parameter別検査を置き換えてよいことを区別する。parameter別検査の置換は、局所誤差への識別力を確認してから別途判断する |
+| BC-R8 | §66.3の表の算式ではT1・T2は9×(40＋24)＝576回、T4は5×3×(8＋1)＝135回で、合計711回となり「約600回」と合わない。さらにS7の単独枝3本やS8・S9の複数動画処理を考慮する必要がある | 論理上の比較回数と実際のforward・backward回数を区別し、総数と時間見積もりを修正する。試行ごとのstate・RNG復元、摂動番号の割当、局所対象を選ぶ基準となる参照勾配も固定する |
+| BC-R9 | 加算前のfloat64での摂動量確認だけでは、実際のdtypeでの丸めによる摂動消失を検出できない。系統的摂動について、方向だけを固定して反復ごとに大きさを変える余地が残る | 実際のdtypeで加算した後の `Q_perturbed − Q` も測定する。実効量が指定値から外れる場合の許容範囲・無効判定を固定する。系統的摂動は固定した参照から作った同一の誤差ベクトルを各Qへ加える形で明記する |
+
+比較経路の照合には、`Stage5/checks/dummy/s5_19_v2_cases_model.py` の `grad_3`・`vid_1` および `check_dummy_s5_19_v2_noise_diag.py` の対応する診断経路を用いた。711回は現行の表をそのまま計算した値であり、経路別の実処理を反映した最終実行量ではない。
+
+### 67.3 候補値と選択規則の補足
+
+αを1.25・1.5・2.0と変えてもN_absを約1.8e-4・約3.0e-4の2値に固定するなら、α＝1.5でのmによる導出をすべての組合せに適用したとは説明せず、**αとN_absを独立した候補として組み合わせて比較する**と明記する。
+
+候補の優先順位も、αとN_absの大小が逆転する場合まで定義する。「αの小さい・N_absの小さいほう」だけでは一意に選べない場合があるため、事前の優先順位または管理判断へ戻す条件を固定する。近似計算だけで検出力を保証しないという§66.1の留保は維持する。
+
+### 67.4 次の手順と承認範囲
+
+実装チャットはBC-R5〜R9と§67.3への対応を報告書へ提示し、管理書を現行状態に同期する。修正後は、まず**設計用測定スクリプトの実装を承認し、コード監査後にGPU実行を別途承認する**順序とする。今回の回答は計画・スクリプト実装・GPU実行の承認ではない。
+
+旧規則のV2結果と診断記録を保持し、具体的閾値・改訂仕様・追加GPU実行、V2全体合格・4e-4移行・実artifact/private読取り・正式学習は未承認のままとする。internal_testの封印と、合成fixtureで得た値を別の入力条件・実データへ一般化しない留保を継続する。
+
+
+## 68. 設計用測定計画の残修正（§67）への対応（2026-10-27 JST）
+
+§67を確認した。本節は計画の修正で、コード・判定値は変えておらず、GPUも実行していない。§66.2〜66.3のうち、本節で改めたものは本節を優先する。§67.4の順序（計画の承認→測定scriptの実装承認→コード監査→GPU実行の別途承認）に従う。
+
+### 68.1 設定ごとの比較対象（BC-R5）
+
+ノイズを測る経路と、実際に比べる対象を設定ごとに分けて固定する。いずれも初回V2と同じfixture（入力seed・大きさ・G fixture・snapshotからの毎回の復元）を使う。
+
+| 設定 | 元の検証の目的 | R（基準にする反復、n_R＝5） | T2のQ（比べる対象、n_Q＝3） | T1のQ（空比較） |
+| --- | --- | --- | --- | --- |
+| S1〜S3（V-GRAD-4の経路、C0・C1-3・C2-4） | checkpointの有無で勾配が変わらない | 1動画（S_VIDEO、入力+1）、checkpointなし、全parameter | 同じ入力、checkpointあり（C0は全経路、C1/C2は区間A） | Rと同じ経路 |
+| S4〜S6（V-GRAD-2の経路、C1-2・C2-2・C1-4） | W2が非0でもcontext経路の勾配がcheckpointの有無で変わらない | 1動画（S_VIDEO、入力+2）、checkpointなし。比べるのはcontext部分（全parameterも記録） | 同じ入力、checkpointあり（区間A） | Rと同じ経路 |
+| S7（V-GRAD-3の経路、C1-4） | SA3から出る3つの枝の勾配の和が全体の勾配と一致する | 全枝の経路でのSA3特徴勾配（checkpointなし） | 単独枝（SA4→skip→tokenの順で1本ずつbackward）の勾配を、float32で`(SA4 + skip) + token`の順に加えたもの。3本を1組として1回と数える | Rと同じ全枝の経路 |
+| S8・S9（V-VID-1の経路、C0・C2-1） | 同じgroupの先行動画Bを替えても、動画AのS_Aの勾配が変わらない | 先行動画B1の後の動画A、**checkpointあり**（V2の比較と同じM-1経路）、全parameter | 先行動画B2の後の動画A、checkpointあり | Rと同じ（B1の後のA、checkpointあり） |
+
+S8・S9のRは、V2で比べている経路そのもの（checkpointあり）にした。V2がL-1のnoiseを測った経路（B1の後のA、checkpointなし）も5回記録して（T0、記録のみ）、checkpointの有無による揺らぎの違いを併記する。V2のnoise経路をS8・S9のRにしないのは、そうするとcheckpointの有無の差と、動画Bを替えた差が1つの比較に混ざり、元の目的（動画の分離）が見えなくなるためである。この選び方の承認をお願いしたい。
+
+### 68.2 S7（SA3勾配）の摂動と適用外（BC-R6）
+
+S7の比較対象はSA3特徴tensor（shape `[1, 256, N_s3]`）の勾配で、module群やparameterではない。そのため、S7専用に次を定める。
+
+| 型 | S7での定義 |
+| --- | --- |
+| 全体・ランダム／系統的 | SA3勾配全体に対して、他の設定と同じ大きさ（2e-4・5e-4・1e-3） |
+| 局所・系統的 | 参照勾配でnormが最も小さい**channel**（256のうち1つ、全点）に、そのchannelのnormに対して1e-3・1e-2 |
+| parameter型 | **適用外**。検出成功にも検査済みにも数えない |
+
+S7の設計判断では、局所の必須条件をこのchannel局所摂動で判定し、parameter型は判定に含めない（適用外として別に記録する）。
+
+### 68.3 局所摂動の必須条件（BC-R7）
+
+§66で局所摂動の必須検出を1e-3から1e-2に変えたのは理由を示さない変更だったので、**§64と同じ1e-3に戻す**。1e-2は記録用に残す。設計判断（§66.3）の3を次のとおりに改める。
+
+> 3. T3の全体・系統的1e-3と、局所・系統的1e-3（S7はchannel局所）が、その型の全設定で検出される。
+
+あわせて、次の2つを分けて扱う。
+
+- **候補を次の検討（仕様案の作成）へ進められること**：§66.3の1〜4（改めた3を含む）をすべて満たすこと。
+- **parameter別の検査を群の比較に置き換えてよいこと**：これは別の判断とする。parameter型の系統的摂動（1e-3・1e-2）が、全設定で群の比較によって検出されることを確かめた場合に限り、置き換えの可否を判断材料として示す。検出されなければ、parameter別の検査は残す（その場合のparameter別の規則は、仕様案で改めて提示する）。
+
+### 68.4 処理回数と時間の見積もり（BC-R8）
+
+**「1回」の定義**：比べる勾配を1つ得る処理を1回と数える（S1〜S6は1動画のforward・backward、S7のRは全枝のbackward1回でQは単独枝3回、S8・S9は先行動画Bのforwardと動画Aのforward・backward）。
+
+| 設定 | T1（5試行×8回） | T2（3試行×8回） | T0 | T4（ε3段階×(R5＋Q3＋正しい実行1)） | 合計 |
+| --- | --- | --- | --- | --- | --- |
+| S1〜S5（各） | 40 | 24 | — | 27 | 91 |
+| S6 | 40 | 24 | — | — | 64 |
+| S7 | 40 | 3試行×(R5＋Q3×3本)＝42 | — | — | 82 |
+| S8・S9（各） | 40 | 24 | 5 | — | 69 |
+
+合計：S1〜S5 455回、S6 64回、S7 82回、S8・S9 138回で、**739回**（論理上の比較の試行数は、T1 45、T2 27、T4 15、T3は1設定あたり§68.5の組合せ）。§66.3の「約600回」と、§67で示された算式どおりの711回は、どちらもS7の単独枝、S8・S9のT0、T4の正しい実行を正しく数えていなかったので、本表の値に改める。
+
+**時間**：初回V2では1回あたり約0.1〜0.4秒だった（例：V-GRAD-4 C2-4は1 caseで約0.5秒、V-VID-1 C0は約1.6秒）。739回の計算だけなら数分で、model構築・fixture作成・記録を含めて、9設定で**20〜40分程度**と見込む。
+
+**状態とRNGの復元**：各回の前に、snapshotからstateを読み戻してhashを確かめ（§50.2と同じ）、検証用のglobal seed（519）を再設定する。各試行の最初には、fixture内容の記録をやり直す。
+
+**摂動の番号**：設定番号s（1〜9）、型番号k（1：全体・ランダム、2：全体・系統的、3：局所・系統的、4：parameter・系統的）、大きさの番号j（小さい順に1から）として、seed＝20261027＋s×100＋k×10＋jとする。
+
+**局所の対象の選び方**：T2の1試行目のRの1回目（R1）の勾配を参照とし、そこから、決定的と期待する群以外で最もnormの小さい群（S7では最もnormの小さいchannel）と、その群の中で最もnormの小さいparameter（参照norm≥1e-12）を選ぶ。選んだ対象は記録する。
+
+### 68.5 摂動の作り方と実効量の確認（BC-R9）
+
+- **系統的摂動**：上の参照（R1の勾配）とseedから、**1つの誤差ベクトル**eを作る（指定の範囲の参照normに対して、指定の相対量の大きさ）。3つのQ反復のそれぞれに、同じeを加える。反復ごとに大きさや方向を変えない。
+- **ランダム摂動**：Qの反復ごとに、別のseed（上のseedに反復番号を足す）で独立に作り、大きさは同じ相対量に合わせる。
+- **実効量の確認**：Qの実際のdtype（float32）で加算したあと、`Q_perturbed − Q`をfloat64で計算し、その相対量が指定値の0.9〜1.1倍に入ることを確かめる。外れた場合（丸めによる消失を含む）、その摂動は**無効**と記録し、検出の有無の判定には使わない。必須の摂動（全体・系統的1e-3、局所・系統的1e-3）が無効になった設定は、設計判断で「判定できない」として扱う。
+
+### 68.6 候補の組合せと選び方（§67.3）
+
+- αとN_absは**独立した候補**として組み合わせる（α∈{1.25, 1.5, 2.0} × N_abs∈{約1.8e-4, 約3.0e-4}の6通り）。N_absの2値は、α＝1.5・D_req＝1e-3・m＝5／3から導いた設計候補であり、ほかのαに同じ導出を当てはめたとは扱わない。
+- **選び方の優先順位（事前に固定）**：§66.3の設計判断（§68.3で改めた条件）を満たす候補の中で、(1) N_absの小さいほう（感度の下限が厳しいほう）を優先し、(2) N_absが同じならαの小さいほうを優先する。
+- 型ごとに選ばれる候補が異なる場合や、上の順序で選んだ候補がほかの型で条件を満たさない場合は、自動では決めずに管理判断へ戻す。
+- 近似計算だけで検出力を保証しないという§66.1の留保は維持する。
+
+### 68.7 依頼
+
+§68.1〜68.6を反映した設計用測定計画の確認をお願いしたい。特に、§68.1のS8・S9のR（checkpointありのB1の後のA）の選び方の承認を求める。承認後に測定scriptの実装承認をいただき、実装・構文確認・静的監査を経てから、GPU実行の承認を別に求める。旧規則のV2結果と診断記録は保持し、具体的閾値・改訂仕様・追加GPU実行、V2全体合格・4e-4移行は未承認として扱う。合成fixtureで得た値を、別の入力条件・実データへ一般化しない。
+
+
+## 69. 第31回管理回答：設計用測定計画の監査と条件付き実装承認（2026-10-27 JST）
+
+### 69.1 結論と受入範囲
+
+§68・管理書・既存V2／診断コードを確認した。**§67の主要な指摘は解消されており、§69.2の細部を計画と実装に反映する条件で、設計用測定スクリプトの実装を承認する。** 細部への対応はGPU実行前のコード監査で確認する。
+
+特に、**S8・S9のRを「checkpointありのB1後のA」とする案を承認する。** QをB2後のAとすることで、動画分離という元の検証目的を維持できる。checkpointなしの経路をT0として別記録する整理も適切である。
+
+以下の改善を確認した。
+
+- S7の全枝／単独枝の和の比較と、parameter型の適用外を明示した。
+- 局所摂動の必須検出を1e-3に戻し、parameter別検査の置換判断を分離した。
+- 系統的摂動には固定した誤差ベクトルを使い、実dtypeで加算した後の実効量を確認する計画とした。
+- α・N_absを独立した候補とし、選択順位を固定した。
+
+今回の確認は文書・既存コードの静的監査であり、新規測定スクリプトの検証やGPU実行は行っていない。
+
+### 69.2 実装に反映する細部修正
+
+| ID | 項目 | 必要な対応 |
+| --- | --- | --- |
+| BC-R10 | 局所対象のnormが0の場合 | 群・channelにも選択可能なnormの条件を設ける。0の対象では相対摂動を作れないため、同率時の選択順と、有効な対象がない場合の扱いも固定する。有効対象がない場合を検出成功に数えない |
+| BC-R11 | ランダム摂動のseed重複 | 現行の「基準seed＋反復番号」では、異なる大きさの組合せでseedが重複する。例えば `j=1,反復2` と `j=2,反復1` が一致する。設定・型・大きさ・反復を区別できる割当へ修正する |
+| BC-R12 | N_absの正確な値 | 「約1.8e-4／約3.0e-4」では境界判定が固定されない。丸めた定数を使うか、式から計算するかを確定し、出力にも実際の値を記録する。これは設計用測定の候補値の固定であり、正式な合否閾値の採用ではない |
+| BC-R13 | 739回の説明 | 表の合計739は整合するが、§67の711回にはすでにT4の正しい実行が含まれる。差分はS7の単独枝による18回とT0の10回であるため、説明を修正する。739は比較用処理の集計であり、内部のwindow処理やcheckpoint再計算まで数えた総演算回数ではないことを明記する |
+
+S7のchannel局所摂動は、SA3全体の比較では小さく薄まる可能性がある。検出できなかった場合は計画どおり識別力不足として記録し、その場で検出条件を緩めない。設計測定による候補選択と、parameter別検査を置き換える承認は引き続き分離する。
+
+### 69.3 次の提出と承認境界
+
+実装チャットはBC-R10〜R13を計画・測定スクリプトに反映し、対応内容と実装・構文確認結果を報告書へ提出する。管理書には、条件付きの設計用測定script実装承認と、GPU実行が未承認である現行状態を同期する。コード監査後、GPU実行を別途判断する。
+
+**今回承認する範囲は、上記を反映した設計用測定スクリプトの実装に限る。** GPU実行、閾値・改訂仕様の正式採用、V2全体合格、4e-4移行、実artifact/private読取り、正式学習は引き続き未承認とする。旧規則のV2結果と診断記録を保持し、internal_testの封印と、合成fixtureで得た値を別の入力条件・実データへ一般化しない留保を継続する。
+
+
+## 70. 設計用測定scriptの実装結果（2026-10-27 JST）
+
+§69を確認し、§69.3の承認範囲（BC-R10〜R13を反映した設計用測定scriptの実装）で実装した。変更したのは新規2ファイルだけで、本番コード、V1・V2・診断のファイル、既存のrun記録は変更していない。**GPU実行はしていない（未承認）。**
+
+### 70.1 実装したファイル
+
+| ファイル | 内容 |
+| --- | --- |
+| `Stage5/checks/dummy/check_dummy_s5_19_v2_design_measure.py` | 本体（`settings`・`run --setting`・`summarize`）。§68.1のS1〜S9の経路（R・Q・T1・T2、S8・S9はT0も）、T3の摂動、T4の再計算のずれ、各試行の差の記録（全体・module群・parameter別）、候補6通り（α×N_abs）の事後判定、summaryでの設計判断。受入済みの診断scriptから、初回V2との同一性照合（`v2_identity`）、module群の分類（`group_of`）、S7の段階計算（`_setup_grad3`）を流用した（診断scriptは変更していない） |
+| `Stage5/checks/dummy/check_dummy_s5_19_v2_design_measure.sh` | launcher。`CONFIRM_S5_19_V2_DESIGN=1`と`S5_19_V2_RUN_DIR`がなければ起動しない。1 settingを1 processで実行し、新しい`../.tmp/s5_19_verify/v2_design_measure/<UTC>/`に`records.jsonl`・`invocations.jsonl`・`summary.json`を書いて読取り専用にし、SHA-256を表示する。記録管理は診断scriptと同じ（段階ごとの保存、保存した行からの終了code、invocationとの照合、収集と有効完了の分離） |
+
+### 70.2 §69.2の細部への対応
+
+| ID | 対応 |
+| --- | --- |
+| BC-R10 | 局所対象は、決定的と期待する群を除き、参照勾配（T2の1試行目のR1）で**normが0より大きい**群（S7ではchannel）だけから選ぶ。最もnormの小さいものを選び、同じnormなら群名の辞書順（channelは番号の小さい順）で決める。parameter型は、選んだ群の中でnorm≥1e-12のparameterから同じ規則で選ぶ。有効な対象がない場合は`no_valid_target`と記録し、検出成功には数えず、必須の摂動なら設計判断でその設定を「判定できない」として扱う。S7のparameter型は`not_applicable` |
+| BC-R11 | seedを `20261027 ＋ 設定番号×10,000,000 ＋ 型番号×1,000,000 ＋ 大きさの番号×1,000 ＋ 反復番号` とし、設定（1〜9）・型（1〜5、5はT4）・大きさ・反復が別の桁になるようにした（大きさ・反復は99まで重複しない）。系統的摂動は反復番号0の1本の誤差ベクトルを3つのQに共通に使い、ランダム摂動は反復ごとに別のseedを使う |
+| BC-R12 | N_absは丸めた定数ではなく、`D_req / (m·√(α₀²−1))`（D_req＝1e-3、α₀＝1.5、m＝5・3）で計算し、使った値（m＝5で約1.7889e-4、m＝3で約2.9814e-4）をすべての行とsummaryに記録する。これは設計用測定の候補値で、正式な合否閾値の採用ではない |
+| BC-R13 | 処理回数の説明を改める。§67の711回は、§66.3の表をそのまま計算した値で、T4の正しい実行をすでに含んでいた。§68の739回との差28回は、S7の単独枝による18回（T2の3試行×Q3回×(3本−1)）と、S8・S9のT0の10回である。739回は「比べる勾配を1つ得る処理」の集計であり、その中のwindowごとの処理やcheckpointの再計算までは数えていない（この注記を各行にも記録する） |
+
+S7のchannel局所摂動は、SA3勾配全体の比較では小さく薄まる可能性がある。検出できなければ、計画どおり識別力不足として記録し、その場で検出条件を緩めない。
+
+### 70.3 判定と設計判断の実装
+
+- **1つの比較の判定**（候補ごと）：全体と各module群（S7はSA3勾配の1単位）について、構造の不一致（片側None・shape）ならfail、未定義の相対差があれば判定不能、事前に完全一致を要求した群（head・FP4、S9ではさらに位置1のcontext）はRが完全一致しなければ判定不能（要確認、その場で緩めない）・cに0でない値があればfail、それ以外は `max(w) > N_abs`で判定不能、`max(c) ≤ α·max(w)`かつ`median(c) ≤ α·median(w)`でpass。1つでもfailならfail、なければ判定不能が1つでもあれば判定不能。
+- **摂動の判定**：実際のdtypeで加えたあとの実効量が指定値の0.9〜1.1倍に入る場合だけ有効とし、比較がfailになれば「検出」とする。
+- **設計判断**（summary、§66.3・§68.3）：比較の型（全parameterのcheckpoint、context部分、SA3、動画の分離）ごとに、全設定で「T1が5/5 pass、T2が3/3 pass、必須の摂動（全体・系統的1e-3、局所・系統的1e-3）が有効かつ検出」を満たす候補だけを「使える」とする。N_absの小さいほう、次にαの小さいほうの順で選び、型ごとに選ばれる候補が違う、または選べない型がある場合は「管理判断へ戻す」と出力する。parameter別検査の置換の判断材料（parameter型の摂動の検出結果）は別の欄に置く。
+- context部分を比べるS4〜S6では、全parameterの判定も記録のみで残す。
+
+### 70.4 確認範囲
+
+- `python3 -m py_compile`と`bash -n`は成功し、`git diff --check`も問題なし。
+- GPU実行、実artifact・private・checkpointの読取り、学習は行っていない。
+
+GPU実行の承認後に使うコマンド：
+
+```bash
+CONFIRM_S5_19_V2_DESIGN=1 S5_19_V2_RUN_DIR=../.tmp/s5_19_verify/v2_runs/20261025T122124Z \
+  bash checks/dummy/check_dummy_s5_19_v2_design_measure.sh; echo "exit=$?"
+```
+
+### 70.5 依頼
+
+設計用測定scriptのコード監査と、GPU実行（合成データのみ、記録のみ、20〜40分程度）の承認の判断をお願いしたい。閾値・改訂仕様の正式採用、V2全体合格、4e-4移行は未承認として扱う。合成fixtureで得た値を、別の入力条件・実データへ一般化しない。
+
+
+## 71. 第32回管理回答：設計用測定scriptの静的監査（2026-10-27 JST）
+
+### 71.1 結論と確認範囲
+
+§70と新規の `Stage5/checks/dummy/check_dummy_s5_19_v2_design_measure.py`／`.sh`、参照する既存V2・診断・fixtureのコードを確認した。§69の細部修正（BC-R10〜R13）は反映されているが、測定結果の信頼性に関わる以下の残件があるため、**GPU実行は修正後の再監査まで保留する。**
+
+Python構文検査（`PYTHONPYCACHEPREFIX=/workspace/.tmp/s519_static_compile python3 -m py_compile`）、shell構文検査（`bash -n`）、`git diff --check`は成功した。これは静的監査・構文確認であり、GPU実行や測定結果の有効性確認ではない。
+
+### 71.2 修正事項
+
+| ID | 対象・確認した問題 | 必要な対応 |
+| --- | --- | --- |
+| DESIGN-R1 | `distance()`が利用する`diag.relative()`はNaN／Infを未定義値に変換し、`judge()`は判定不能として扱う。測定が継続し、行自体は`valid=true`になる可能性がある | 各反復の勾配等を有限性検査し、非有限値を明示的なエラーとして記録する。その設定の後続測定を停止し、有効完了とは扱わない |
+| DESIGN-R2 | `measure()`ではT1が例外になってもT2以降へ進む。また`run_trial()`の試行内の途中反復、T4の完了済みε条件は、後続処理が失敗すると失われる | 計画どおりOOM・例外時はその設定を打ち切る。一方で完了した反復数・試行・ε条件は逐次保持し、失敗箇所と取得済みの記録を残す |
+| DESIGN-R3 | `recompute_shift_trial()`はTensorの`id`ごとの呼出し回数で再計算を判定するが、再計算時に摂動が実際に入った回数や入力の実効変化量を記録していない。未注入でも通常の勾配ノイズを「実際に生じた誤差」として記録できてしまう | windowごとに初回／再計算の呼出しと注入回数・実効量を記録し、初回forwardは無変更、対象の再計算では注入済みであることを検証する。未注入を有効な測定に数えない |
+| DESIGN-R4 | `perturbation_results()`は摂動後の`unit_stats()`を計算するが、保存するのは候補別判定と実効量のみ。w・q・cが残らず、後から検出理由や判定を検算できない | T3も全体・群別の差と判定根拠を保存する。parameter型では対象parameterの実測差も残し、parameter別検査の置換判断に使える記録とする |
+
+### 71.3 実行コマンドと次の手順
+
+ユーザー提示のコマンドはlauncherの契約に合っている。ただし、**DESIGN-R1〜R4を修正し、再監査で確認するまで実行しない。** コマンドの形式確認はGPU実行の承認を意味しない。
+
+実装チャットは修正内容と構文確認結果を報告書へ提出し、管理書に修正待ち・GPU実行保留の状態を同期する。測定scriptの修正は§69の実装承認範囲で進めてよい。
+
+具体的閾値・改訂仕様の正式採用、追加GPU実行、V2全体合格、4e-4移行、実artifact/private読取り、正式学習は引き続き未承認とする。旧規則のV2結果と診断記録を保持し、internal_testの封印と、合成fixtureで得た値を別の入力条件・実データへ一般化しない留保を継続する。
+
+
+## 72. 設計用測定scriptの監査（§71）への対応（2026-10-27 JST）
+
+§71を確認し、DESIGN-R1〜R4を修正した。§71.3のとおり§69の実装承認の範囲で、変更したのは`check_dummy_s5_19_v2_design_measure.py`だけである（launcherは変更なし）。本番コード、V1・V2・診断のファイル、既存のrun記録は変更していない。**GPU実行はしていない。**
+
+### 72.1 修正内容
+
+| ID | 修正 |
+| --- | --- |
+| DESIGN-R1 | 測定するすべての勾配（T1・T2の各反復、T0の各反復、T3で摂動を加えた勾配、T4の各反復と正しいcheckpoint実行）を、得た時点で有限性検査する。NaN・Infがあれば`NonFiniteGradient`として段階の状態を`non_finite`にし、その設定の後続の測定を打ち切る。行は`partial`（無効）となり、有効完了とは扱わない。相対差が未定義になる経路（`diag.relative`）に頼って判定不能として測定を続けることはなくなる |
+| DESIGN-R2 | 段階（T1→T2→T0→T3→T4）を順に実行し、最初に`completed`でない段階が出たら、その設定を打ち切り、後続の段階を`not_run`（理由つき）と記録する。取得済みの記録は逐次保持する：完了した試行は試行ごとに`trials`へ、進行中の試行は`progress`（段階・試行番号・済んだR・Qの反復数、T0の反復数、T4のε）へ、T4は各ε条件の結果を得た時点で（状態にかかわらず）`T4`へ追加する |
+| DESIGN-R3 | T4の誤ったQの各反復で、入力tensorごと（window単位）に、呼出し回数、初回（forward）の呼出しが入力を変更せずに受け取ったか、注入回数、注入の実効量（`‖y−x‖/‖x‖`）を記録する（`injection_logs`）。window数どおりの記録があり、各windowで「呼出し2回（forwardと再計算）・初回は無変更・注入1回・実効量がεの0.9〜1.1倍」を満たすことを検証し、満たさなければそのε条件を`invalid_not_injected_as_planned`として設定を打ち切る。注入が起きていない、または計画どおりでない反復の勾配差を「実際に生じた誤差」として数えない。完了した条件では、比較の差（w・q・c）も保存する |
+| DESIGN-R4 | T3の有効な各摂動について、候補ごとの判定に加え、全体・群別の差（w・q・c）を保存する（`stats`）。parameter型では、対象parameterについて、摂動後と摂動前（同じR・Q）の差（w・q・c）も保存し（`target_parameter`）、parameter別検査の置換の判断材料として後から検算できるようにした |
+
+### 72.2 確認範囲
+
+- `python3 -m py_compile`は成功し、`git diff --check`も問題なし。
+- GPU実行、実artifact・private・checkpointの読取り、学習は行っていない。
+
+### 72.3 依頼
+
+修正の再監査と、GPU実行（合成データのみ、記録のみ）の承認の判断をお願いしたい。具体的閾値・改訂仕様の正式採用、V2全体合格、4e-4移行は未承認として扱う。
+
+
+## 73. 第33回管理回答：設計用測定scriptの再監査（2026-10-27 JST）
+
+### 73.1 結論と確認範囲
+
+§72と修正後の `Stage5/checks/dummy/check_dummy_s5_19_v2_design_measure.py`、launcherを再確認した。主要な修正は確認できたが、**例外時に関数内の記録が外側へ保存されない経路が残るため、GPU実行は修正後の再監査まで保留する。**
+
+以下の改善を確認した。
+
+- 非有限勾配を検出し、その設定の後続測定を停止する。
+- 段階失敗後の処理を`not_run`として記録する。
+- T4の注入回数・実効量を検証する。
+- T3のw・q・cと、対象parameterの比較結果を保存する。
+
+Python構文検査（`PYTHONPYCACHEPREFIX=/workspace/.tmp/s519_static_compile python3 -m py_compile`）、shell構文検査（`bash -n`）、`git diff --check`は成功した。今回も静的監査・構文確認のみであり、GPU実行は行っていない。
+
+### 73.2 DESIGN-R2の残修正事項
+
+| ID | 箇所・確認した問題 | 必要な対応 |
+| --- | --- | --- |
+| DESIGN-R2a | T4の`recompute_shift_trial()`内の`entry`は、関数が戻った後に`values["T4"]`へ追加される。途中でOOM・非有限値・一般例外が発生すると、進行中のε条件の反復数・注入ログが失われる | ε条件の開始時に保存先へ記録を登録し、処理中はその記録を直接更新する。例外時にも進行中のε条件の状態・完了反復数・取得済みログを保持する |
+| DESIGN-R2b | T4のQ注入ログは`faulty_q(log)`の終了後に`entry["injection_logs"]`へ追加される。内部で`CheckpointError`等が発生すると、そのQの注入ログが残らない | `faulty_q()`を呼ぶ前に、そのQのログを保存先へ接続し、呼出し途中に取得した注入記録も保持する |
+| DESIGN-R2c | T3は`perturbation_results()`の全処理が終了した後に一括で`values["T3"]`へ保存する。後半の摂動で失敗すると、完了済み摂動の結果も失われる | 保存先の辞書を先に登録し、摂動ごとに直接更新する。後続処理が失敗しても、完了済み摂動の差・実効量・判定を保持する |
+
+いずれもDESIGN-R2の「取得済み記録を保持する」要件の残件である。停止判定自体の改善は確認できており、その実装を維持したまま保存先への登録時点を修正する。
+
+### 73.3 次の手順と承認範囲
+
+実装チャットはDESIGN-R2a〜R2cへの対応と構文確認結果を報告書へ提出し、管理書には途中記録保持の残件とGPU実行保留を同期する。測定scriptの修正は既存の実装承認範囲で進めてよい。提示済みのGPU検証コマンドは、修正後の再監査で承認されるまで実行しない。
+
+具体的閾値・改訂仕様の正式採用、追加GPU実行、V2全体合格、4e-4移行、実artifact/private読取り、正式学習は引き続き未承認とする。旧規則のV2結果と診断記録を保持し、internal_testの封印と、合成fixtureで得た値を別の入力条件・実データへ一般化しない留保を継続する。
+
+
+## 74. 設計用測定scriptの残修正（§73）への対応（2026-10-27 JST）
+
+§73を確認し、DESIGN-R2a〜R2cを修正した。既存の実装承認の範囲で、変更したのは`check_dummy_s5_19_v2_design_measure.py`だけである。停止判定（最初に失敗した段階で設定を打ち切り、後続を`not_run`と記録する）は変えていない。**GPU実行はしていない。**
+
+### 74.1 修正内容
+
+| ID | 修正 |
+| --- | --- |
+| DESIGN-R2a | T4の各ε条件の記録を、条件の処理を始める前に`values["T4"]`へ登録し（状態`started`）、`recompute_shift_trial()`はその記録を直接更新する。処理中は、状態、済んだR・Qの反復数、実行中の反復（`pass_in_progress`、正しいcheckpoint実行の段階も含む）、注入ログが逐次書き込まれる。途中で例外が起きた場合は、その種類（`non_finite`・`oom`・`exception`、`CheckpointError`は従来どおり`checkpoint_error`）を状態に書いてから例外を上へ渡すので、進行中のε条件の状態・反復数・取得済みのログが残る |
+| DESIGN-R2b | 誤ったQの各反復について、そのQの注入ログ（windowのリスト）を、`faulty_q()`を呼ぶ**前に**ε条件の記録へ接続する。windowの記録は、そのwindowの最初の呼出しの時点でリストに加わり、呼出し・注入のたびに更新される。そのQの中で`CheckpointError`などが起きても、それまでの呼出し・注入の記録が残る |
+| DESIGN-R2c | T3の保存先の辞書を、処理を始める前に`values["T3"]`へ登録し、`perturbation_results()`はその辞書へ、対象の選択結果を最初に、各摂動の結果（実効量・差・判定）を摂動が終わるたびに書き込む。実行中の摂動の名前を`in_progress`として記録し、全摂動が終われば`None`にする。後半の摂動で失敗しても、完了した摂動の結果は残る |
+
+### 74.2 確認範囲
+
+- `python3 -m py_compile`は成功し、`git diff --check`も問題なし。
+- GPU実行、実artifact・private・checkpointの読取り、学習は行っていない。
+
+### 74.3 依頼
+
+修正の再監査と、GPU実行（合成データのみ、記録のみ）の承認の判断をお願いしたい。提示済みのコマンドは、承認されるまで実行しない。具体的閾値・改訂仕様の正式採用、V2全体合格、4e-4移行は未承認として扱う。
+
+
+## 75. 第34回管理回答：設計用測定の実行前監査受入と結果確認（2026-10-27 JST）
+
+### 75.1 実行前の再監査と承認の記録
+
+§74と測定scriptを再監査し、DESIGN-R2a〜R2cの解消を確認した。T4のε条件を開始前に登録し、各Qの注入ログを実行前に接続し、T3の保存先を事前登録して完了済み摂動を保持する構造となった。Python・shell構文検査と`git diff --check`は成功した。管理チャットはこの結果に基づき、**合成データのみ・記録のみの設計用GPU測定を実行前に承認した**。ユーザーが提示済みのコマンドを実行した結果を、本節に記録する。管理側でGPU実行は行っていない。
+
+軽微な補足として、T4末尾の正常checkpoint実行で例外が起きた場合、ε条件の状態は`partial`のままだが、段階側に例外種別が記録され、取得済みログは保持される。実行を妨げる問題ではないと判断した。今回のrunではこの例外は発生していない。
+
+### 75.2 証拠・収集・有効性
+
+対象ログは `.tmp/log_261025.log` の2153行目以降。測定runは `.tmp/s5_19_verify/v2_design_measure/20261026T234210Z/`、照合元V2は `20261025T122124Z`。run名はUTCで、開始時刻は2026-10-27 08:42:10 JSTに相当する。
+
+| 確認項目 | 結果 |
+| --- | --- |
+| launcherと各設定の終了 | 全9設定exit 0、launcher exit 0 |
+| 収集と有効完了 | `all_settings_collected=true`、`all_measurements_valid_and_complete=true`、9/9 `completed`・`valid=true`、missing／problemsなし |
+| invocation | 9件のtarget・行範囲・終了codeがrecordsと一致 |
+| 初回V2との同一性 | 全9設定で`v2_identity.valid=true` |
+| source | 全設定の記録対象31ファイルを現在のファイルと照合し、変更なし |
+| 保存した差からの検算 | T1・T2・有効なT3・T4の候補別判定を、標準ライブラリによる保存JSON解析で再計算。1,050件すべて保存判定と一致 |
+| T1／T2 | T1は45試行、T2は27試行を完了。測定完了と比較判定のpassは区別する |
+| T3 | 88摂動が実効量の条件を満たす`valid`。S7のparameter型2件は計画どおり`not_applicable`。無効摂動なし |
+| T4 | S1〜S5×ε3段階＝15条件を完了。各条件でR5・Q3を記録し、45回のQ×3 window＝135件の注入ログについて、呼出し2回・初回無変更・注入1回・実効量εの0.9〜1.1倍を確認 |
+
+結果3ファイルのSHA-256はログと一致した。
+
+| ファイル | SHA-256 |
+| --- | --- |
+| `records.jsonl` | `c9e460ca347105dab5904801f301f339873bfb27af4c834b637a615a13ab3d12` |
+| `invocations.jsonl` | `9b5d714e815fa141ab517cd75d4b280940a740f928ea3d94260d424bcc26af15` |
+| `summary.json` | `5e86657c464f08099df327b22fa1b306746a9bcd5e2ec788707c664a875ca460` |
+
+以上により、**今回の設計用測定の有効完了を受け入れる。** これは候補判定規則の採用やV2合格を意味しない。
+
+### 75.3 候補の成立状況と原因の整理
+
+6候補（α＝1.25／1.5／2.0、N_abs＝0.00017888543819998318／0.00029814239699997195）について、4比較型すべてで事前条件を満たす候補はなかった。summaryの各型は`selected=null`・`unresolved_consider_D`、全体は`back_to_management=true`である。
+
+以下は、原因を読みやすく示すための**α＝1.5・m3相当N_absでの例示**であり、この候補を採用するものではない。P＝pass、I＝inconclusive、F＝fail。
+
+| 設定 | T1（5試行） | T2（3試行） | 主な所見 |
+| --- | --- | --- | --- |
+| S1（C0、checkpoint） | I5 | I3 | encoderの群別noiseがN_absを超過 |
+| S2（C1-3、checkpoint） | I5 | I3 | encoderの群別noiseがN_absを超過 |
+| S3（C2-4、checkpoint） | I5 | I3 | encoderに加えcontext tokenizer・blockも超過 |
+| S4（C1-2、context） | I5 | I3 | tokenizer群のnoiseが超過 |
+| S5（C2-2、context） | I5 | I3 | tokenizer・block群のnoiseが超過 |
+| S6（C1-4、context） | P5 | P3 | 正常比較と全体・局所の必須負例は成立。ただし同じ型のS4・S5が不成立 |
+| S7（C1-4、SA3） | P5 | P3 | 全体の系統的1e-3は検出するが、channel局所1e-3はpassとなり見逃す |
+| S8（C0、動画分離） | I3・F2 | I2・F1 | encoderのnoise超過に加え、空比較でもFP群の比による判定がfailになる |
+| S9（C2-1、動画分離） | I5 | I1・F2 | encoder等のnoise超過。実経路比較ではFP群の比によるfailもある |
+
+全体normだけを見るとnoiseは小さくても、小さい群では大きくなる。例としてS3のT1ではwhole最大約1.11e-4に対し、context tokenizer約4.52e-4、encoder stage1約4.81e-4。S4のtokenizerは約4.95e-4、S9のencoder stage2は約5.63e-4である。群別確認によって、全体比較では見えにくかった制約が明らかになった。
+
+事前に厳密一致を要求したhead・FP4、およびS9の位置1 contextは、T1・T2の該当104群比較すべてでR内・R×Qの差が0だった。したがって今回の未解決を、厳密一致群の不成立に帰することはできない。ただし、この観測を未測定の全条件へ一般化しない。
+
+**判定不能は偽警報と同一ではない。** N_abs超過による判定不能と、正常な空比較で実際にfailとなる例を分けて扱う。特にS8のT1にもfailがあるため、T2のfailだけから本番経路の不具合を断定しない。
+
+### 75.4 負例・T4の解釈
+
+- **全体と局所の識別力は別である。** α＝1.5・m3相当では全9設定で全体の系統的1e-3がfailとなる一方、局所1e-3はS3・S4・S5で判定不能、S7ではpassとなる。正常対照が不成立の設定で負例がfailとなっても、それだけで識別力が十分とは判断しない。
+- **parameter別検査を群別検査に置き換える根拠は得られていない。** S6は正常対照が成立するが、最小parameterに対する系統的1e-3は同候補でpassとなる（1e-2はfail）。S7のchannel局所の見逃しと合わせ、局所誤差の希釈を示す具体的な所見である。parameter別検査は維持する。
+- **T4は注入成功と勾配差の検出を分ける。** 全15条件の注入は検証できた。同候補でS1〜S3のε3段階はfail、S4・S5は判定不能。正常checkpoint実行に対する勾配相対差は、S1〜S3で約8.72e-3〜5.14e-2、S4・S5のcontext部分では約1.06e-4〜1.63e-4だった。入力εが同じでも勾配への影響は経路・比較対象で異なり、入力の微小変化量をそのまま勾配誤差の大きさとは扱えない。
+- T4の「正常checkpointとの差」には通常の反復noiseも含まれる。特にS4・S5の値を、注入による純粋な系統誤差と断定しない。T4の一部が検出できたことも、正常対照と局所負例の不成立を補う根拠にはならない。
+
+### 75.5 管理判断と次の依頼
+
+1. **測定結果は受け入れるが、今回の6候補は正式採用しない。** 事前に定めた4比較型すべての成立条件が満たされていない。初回V2の107 pass・15 inconclusiveは変更しない。
+2. **既定方針に従い、D案を具体化する。** 実装チャットには、決定的な参照backwardを用いる切り分け計画を依頼する。対象演算・適用範囲、参照演算自体の正しさを確認する方法、本番CUDA経路との対応、局所／parameter誤差の検出、時間・メモリ見積もり、停止条件を提示する。参照経路だけの一致を本番経路の正しさに置き換えない。
+3. 今回の結果を見てN_absを広げ続けたり、検出できない局所負例を除いたりして合格条件を合わせ込まない。S6の部分的成立とC案の厳密一致部分は有用な証拠として保持するが、他条件の代わりにはしない。
+4. 今回依頼するのはD案の計画作成と文書同期である。D案の実装・新しいGPU実行、閾値・改訂仕様の正式採用、V2全体合格・4e-4移行・実artifact/private読取り・正式学習は別途判断とする。internal_testの封印と、今回の合成条件から実データへ一般化しない留保を維持する。
+
+実装チャットは、本節の測定受入と候補未成立・D案計画作成の状態を管理書へ同期し、次の提案を報告書へ追記する。
+
+
+## 76. D案（決定的な参照backward）の切り分け計画（2026-10-27 JST）
+
+§75を確認した。本節は§75.5-2に沿った**計画の提案**で、実装・GPU実行はしていない。数値はすべて候補であり、採用は管理判断による。§75の設計用測定（run `20261026T234210Z`）と初回V2の結果は変えない。値は合成fixture・今回の実装と環境（RTX 5090、torch 2.7.1+cu128）でのもので、別の入力条件・実データへ一般化しない。
+
+### 76.1 ねらいと位置づけ
+
+- これまでの診断から、勾配の反復差は、OpenPointsのgrouping・three_interpolateのbackward（`atomicAdd`による加算順の違い）で生じ、上流のparameterへ伝わる、という見方が有力である（§62、§75）。B＋Cでは、この揺らぎのために、小さいmodule群や局所の誤差を判定できなかった。
+- D案では、**検証processの中だけ**で、この2つのcustom opのbackwardを、加算順を固定した決定的な参照実装に置き換える。forwardは本番のCUDA実装のままにする。これにより、checkpointの有無・先行動画・resumeなどの比較を、揺らぎのない勾配で行えるようにする。
+- **参照経路での一致だけで、本番CUDA経路の正しさを示したことにはしない**（§63.3、§75.5-2）。本番CUDAのbackwardについては、§76.3のU3（演算単体での数値の正しさ）とW2（model全体で本番の揺らぎの範囲に参照が入ること）を、別の証拠として確かめる。
+
+### 76.2 対象の演算と適用範囲
+
+| 演算 | 本番（CUDA） | 参照（検証processのみ） |
+| --- | --- | --- |
+| grouping（`GroupingOperation`） | forward：indexで集める。backward：`atomicAdd`で出力勾配を入力位置へ足し込む | forwardは本番のまま。backwardは、index（`idx`）を並べ替えたうえで、同じ入力位置への寄与を**決まった順に**足し込む（float64で累積してfloat32へ戻す）。GPU上で、並べ替え（`torch.sort`、stable）と区間ごとの累積和で実装する |
+| three_interpolate（`ThreeInterpolate`） | forward：3近傍の重み付き和。backward：`atomicAdd`で重み付きの勾配を足し込む | forwardは本番のまま。backwardは上と同じ方法で、重みを掛けた寄与を決まった順に足し込む |
+| gather（`GatherOperation`） | — | §62・§75では呼ばれなかった（未観測）。呼ばれた場合に備えて同じ方法の参照を用意し、呼出し回数を記録する |
+| FPS・ball query・three_nn | 勾配なし | 置き換えない（forwardは§62のD3で反復ごとに一致） |
+
+- 適用範囲は、V2のG比較49件（V-ADP-3の正常対照、V-GRAD-2、V-GRAD-3、V-GRAD-4、V-VID-1、V-SR-2）と、本計画の検証に限る。学習・推論・評価の本番経路、V-CAPの容量・時間の測定には使わない。
+- 置き換えは、`torch.autograd.Function`のbackwardを検証processの中でだけ差し替える方法で行い、本番コードは変えない（FX-STUBと同じく、process内のclass単位のpatch）。
+
+### 76.3 参照演算の正しさと本番経路との対応（事前に固定する受入条件）
+
+| 段階 | 確認すること | 受入条件（候補） |
+| --- | --- | --- |
+| U1：数式の正しさ | 小さい合成入力（float64）で、参照backwardを`torch.autograd.gradcheck`で有限差分と比べる | gradcheckがpass（torchの既定のeps・atol・rtol） |
+| U2：参照の丸め | V2のfixtureで実際に呼ばれる呼出し（§62のD4と同じく、最初のwindowの各op最初の4回）について、参照backwardと、CPUのfloat64で同じ入力から厳密に計算した値を比べる | 相対L2差 ≤ 1e-6（float32への丸めの水準） |
+| U3：本番CUDAの数値 | 同じ呼出しで、本番CUDAのbackwardを5回実行し、各回をfloat64の厳密値と比べる | 各回の相対L2差 ≤ 1e-5（加算順の違いによるfloat32の誤差の水準）。これを超えれば、加算順以外の誤差の疑いとして停止・報告 |
+| W1：参照経路の決定性 | S1〜S9（§68.1と同じfixture・経路）で、参照backwardを使った反復を5回行う | 全体・全module群で、反復どうしの差が**厳密に0**。0でない群があれば、その群に関わる別の非決定的な演算（例：cuDNNのbackward）を記録し、その設定は停止 |
+| W2：本番との対応 | 同じ設定で、本番のbackwardの反復を5回行い、参照の勾配がその揺らぎの範囲に入るかを比べる | 全体と各群で、`max_i ‖g_ref − g_prod,i‖/‖g_ref‖ ≤ 1.5 × max(本番の反復どうしの差)`。範囲に入らない群があれば、参照と本番のずれとして停止・報告 |
+
+U1〜U3のどれかが成り立たなければ、参照演算をV2の比較に使わない。W1・W2は設定ごとに判定し、成り立たない設定の比較型には参照経路を使わない（その型はD案でも未解決とする）。
+
+### 76.4 参照経路でのG比較の規則（候補）と識別力
+
+揺らぎがなくなるので、比較の規則は次のように単純にできる見込みである。
+
+| 比較 | 規則（候補） |
+| --- | --- |
+| checkpointあり／なし（V-ADP-3、V-GRAD-2、V-GRAD-4）、先行動画B1／B2（V-VID-1）、resume後／保存しなかったmodel（V-SR-2） | 全parameter・各module群・各parameterで**厳密に一致**。一致しなければfail。ただし差がすべて相対1e-6以下（float32の丸めの水準）ならneeds_review（自動では合格にしない） |
+| 単独枝の和／全枝（V-GRAD-3、SA3勾配） | 加算の順序が違うので厳密一致は期待できない。相対L2差 ≤ 1e-6（float32の丸めの水準）。§76.6の測定で実際の差を確かめてから固定する |
+
+**識別力**：§75と同じT3（全体・局所・parameterの系統的な摂動、1e-3と1e-2）とT4（再計算時の入力のずれ、ε＝1e-5・1e-4・1e-3）を、参照経路の勾配で行い、局所1e-3・parameter 1e-3を含めて**全設定で検出されること**を受入条件とする（揺らぎがなければ、丸めの水準を超える差はすべて検出されるはずであり、それを実際に確かめる）。parameter別の検査は維持する（§75.4）。
+
+### 76.5 停止条件
+
+- 段階ごと（U1→U2→U3→W1→W2→識別力）に進め、成り立たない段階が出たら、その範囲（演算、または設定）で打ち切り、後続を`not_run`と記録する。
+- OOM・例外・非有限値・初回V2との同一性の不一致は、§70〜§74と同じ記録管理で扱い、取得済みの記録は保持する。
+- どの段階も、結果を見て受入条件を変えたり、再実行で合格を探したりしない。
+
+### 76.6 時間・メモリの見積もり
+
+- **メモリ**：参照backwardは、並べ替えた寄与をfloat64で一時的に持つ。最も大きい呼出し（S_VIDEOの最初のwindow、約20,000点・近傍32・数十channel）で、数千万要素×8 byteの一時領域、すなわち数百MB程度と見込む。GPUの総メモリ（約31 GiB）に対して十分小さい。U2の厳密値はCPUのfloat64で計算し、同程度のCPUメモリを使う。
+- **時間**：参照backwardは並べ替えの分だけ本番より遅く、1回のforward・backwardが数倍（0.1〜0.4秒→0.5〜2秒程度）になると見込む。U1〜U3は数分、W1・W2（9設定×参照5回＋本番5回）と識別力（T3は後から計算、T4はS1〜S5×ε3段階）で、全体で30〜60分程度と見込む。
+- いずれも、実装後に小さい設定で実測して見積もりを更新し、GPU実行の承認を求める際に示す。
+
+### 76.7 進め方
+
+1. 本計画の管理レビュー（受入条件の候補、適用範囲、停止条件）。
+2. 承認後、参照backwardと検証scriptを実装する（本番コード・V1・V2・診断・設計測定のファイルは変えない）。構文確認・静的監査。
+3. GPU実行の承認後、U1〜W2と識別力を測る（記録のみ）。
+4. 結果を見て、参照経路でのG比較の規則（§76.4）を検証仕様の別版（版9案）として固定し、比較器・V2 case・自己検査を更新して、更新後のcatalog全件を新しいrunで確認する。
+5. W1・W2が成り立たない比較型や、識別力の不足が残る場合は、未解決として報告し、規則を合わせ込むことはしない。
+
+### 76.8 依頼
+
+§76.2〜76.7の計画について判断をお願いしたい。特に、(1) 置き換える演算と適用範囲、(2) U1〜U3・W1・W2の受入条件、(3) 参照経路でのG比較の規則の方向（厳密一致、V-GRAD-3は丸めの水準）、(4) 実装へ進むこと、の4点を確認したい。D案の実装・新しいGPU実行、閾値・改訂仕様の正式採用、V2全体合格・4e-4移行・実artifact/private読取り・正式学習は未承認として扱う。
+
+
+## 77. 第35回管理回答：D案計画の監査と条件付き実装承認（2026-10-27 JST）
+
+### 77.1 結論と確認範囲
+
+§76を§75の測定結果、現行OpenPointsの`GroupingOperation`・`ThreeInterpolate`、対応するCUDA/C++ wrapper、既存V2の比較経路に照らして確認した。**D案の方向を受け入れ、以下の条件を計画とコードへ反映する範囲で、検証専用の参照backwardおよび記録用検証scriptの実装を承認する。** 計画文書の修正と実装を同じ作業で進めてよい。数値基準や測定範囲の確定、GPU実行、V2への正式適用はコード監査後に別途判断する。
+
+grouping・three_interpolateのbackwardに`atomicAdd`があることはソースでも確認できる。ただし、今回の全体差をすべてこの演算に帰する因果関係は未確定であり、D案はその切り分けを行うものとする。
+
+### 77.2 実装と計画に反映する条件
+
+| ID | 監査結果 | 必要な対応 |
+| --- | --- | --- |
+| D-R1 | 現行forwardはCUDA FloatTensorを生成し、C++ wrapperも`data<float>()`を用いる。これをそのままfloat64入力のgradcheckに使う計画は成立しない | U1は独立した純粋なfloat64参照forwardと、float64を保持する参照backwardを使ってfeaturesについて検査する。idxとweightは固定する。モデルへ接続する経路は本番forwardを維持し、別の検査で参照forwardとの対応を確認する。ThreeInterpolateは本番と同じくfeaturesだけへ勾配を返し、idx・weightへの勾配を追加しない。U1用と本番接続用で共通に検証する加算ロジックとdtype変換の境界を明記する |
+| D-R2 | stable sortだけでは、その後の集約の決定性・数値精度までは保証されない。CPU float64も数学的な「厳密値」ではない | 同じ宛先内で元の寄与順序を固定し、batch・channel・indexの分離と重複indexの扱いを明記する。GPUの集約と独立したCPU高精度参照を用い、単に同じアルゴリズムを二重実装する検査にしない。小さい手計算例、重複・未参照index、正負の相殺、大きさの異なる寄与を含める。prefix sumの差を使う場合は他区間の大きな累積値による桁落ちも検証する。gatherも独立した合成例で確認し、未観測を検証済みと扱わない |
+| D-R3 | U2の1e-6・U3の1e-5を一律にfloat32の丸め水準と説明する根拠が不足している。特に相殺や寄与数で相対誤差は変わる | 数値は候補として保持し、相対L2だけでなく絶対差、参照norm、寄与数・寄与の絶対値和等を記録する。参照norm＝0・微小、None、構造差、非有限値の扱いを固定する。U3の上限超過は「未解決・要調査」とし、それだけで加算順以外の不具合を断定しない。three_interpolateの積をfloat32で丸めてから累積するか、float64で積から求めるかを明示し、積の丸めと加算順の影響を分ける |
+| D-R4 | W2の本番反復差×1.5は経験的な比較であり、参照の正しさや同等性の保証ではない。全本番反復が共有する偏りも検出できるとは限らない | W2を本番と参照の整合性を調べる補助証拠と位置づけ、U1〜U3から独立した証明とは呼ばない。本番内・参照対本番の分母と組合せ、noise＝0の場合を固定する。範囲外なら停止・要調査とし、参照実装の誤りと本番の丸め差を即断しない。W1が不一致でも、cuDNN等を原因と断定せず次の調査対象として記録する |
+| D-R5 | W1/W2の「同じ設定」だけではR・Qのどちらを反復するか未固定。S7にはmodel parameterがなく、全体の1e-6基準だけではchannel局所の誤差を引き続き希釈し得る | §68.1の経路ごとに、R・Q双方の参照反復と本番対応を明記する。S7は単独枝3本の和の計算順と各経路の反復も定義する。S7のparameter型は適用外、channel局所を別評価し、S75の見逃しを防ぐ基準を提示する。T4はS1〜S5に限定し、入力εの全段階で勾配差が必ず生じるとは仮定しない。注入成功・実際の勾配変化・検出を分け、前提が満たされない負例を検出成功に数えない。通常の誤list／誤source負例の維持も計画に明記する |
+| D-R6 | 最初のwindowの各4呼出しは標本であり、49比較全体やresumeのfixtureを網羅しない。またsort・index・float64寄与・一時bufferの同時生存を含むメモリ上限は未算定 | U1〜U3の対象設定・演算・捕捉数・人工入力・seed・上流勾配、W1/W2と負例の試行数・総数を実行前に固定する。未測定のpreset・resumeへ適用済みとしない。shapeに基づく同時生存bufferの概算とOOM時の停止を示し、「総メモリに対して十分小さい」は未実測の見積もりに限定する。小設定のGPU予備測定もGPU実行であり、計画・コード監査後の個別承認を要する |
+
+process内patchは確実に復元し、参照経路・本番経路のモードと演算呼出し数を記録する。本番forwardを維持したことの照合、source／fixture／state／入力・idx・weight・上流勾配の来歴、途中失敗時の記録保持も設計用測定と同じ水準で実装する。未観測演算や実行されなかった段階をpassと数えない。
+
+### 77.3 §76.8への回答と次の提出
+
+| 判断依頼 | 管理回答 |
+| --- | --- |
+| (1) 演算と適用範囲 | 検証processに限定したgrouping・three_interpolateの参照backward、およびgatherの補助実装という方向を承認する。本番コード・学習経路・容量／時間の評価は変更しない |
+| (2) U1〜U3・W1・W2 | 段階的に検証する構成を承認する。ただしD-R1〜R6を反映し、数値・回数・適用範囲を確定してコード監査へ提出する。現時点で候補値を正式なV2合否基準として承認しない |
+| (3) G比較の規則 | 決定的な同一計算経路の厳密一致を目指す方向に賛成。枝の和の丸め差、局所感度、needs_reviewは別扱いとし、1e-6以下を一括して正しいと認定しない |
+| (4) 実装着手 | **上記条件を反映した参照演算・記録用検証scriptの実装を承認する。** ユーザーによる今回の変更のコミット後、実装チャットへ本節を伝達して着手してよい |
+
+次の提出は、条件への対応表、修正した測定計画、参照演算・検証script、構文確認結果とする。今回は新規実装を許可する判断であり、新規GPU実行や既存V2／比較器の変更を一括承認するものではない。記録用の実測、仕様固定、正式なV2再検証を分ける。初回V2の107 pass・15 inconclusive、設計用測定の6候補未成立を維持し、V2全体合格・4e-4移行・実artifact/private読取り・正式学習は未承認、internal_testは封印継続とする。
