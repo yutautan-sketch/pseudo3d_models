@@ -1,6 +1,6 @@
 """S5-19 S19-4e: common parts of the verification harness (V1 / V2 / V3 and A-CMP).
 
-NOT imported by any training / inference / evaluation path. Three parts:
+NOT imported by any training / inference / evaluation path. Four parts:
 
 1. The expected-case catalog (`expected_cases`): every verification ID of the S6-4 matrix (version 8, 43 IDs)
    expanded to its conditions, fixtures and stage as in report 4.2 (with Q4: V-INF-3 in V1 and V2), plus the
@@ -16,6 +16,8 @@ NOT imported by any training / inference / evaluation path. Three parts:
    noise > 1e-4 inconclusive, per parameter <= 1e-3 / near-zero rule, None vs 0 mismatch, non-finite error),
    structural zero Z, final labels L (L-a / L-b / L-c -> needs_review), capacity C (margin_effective >= 10 %),
    float64 loss-equivalence (relative L2 <= 1e-12).
+4. The V2 G comparison (matrix 7.1a): G-R, G-P, the detection-test classification, H1 and W2 as pure functions. L-1
+   above stays for V1's CPU stub.
 """
 
 from __future__ import annotations
@@ -551,6 +553,327 @@ def loss_equivalence(reference: Mapping[str, Any], other: Mapping[str, Any]) -> 
             "reasons": [] if rel <= TOL_LOSS_EQUIVALENCE else ["relative_l2"], "rel": rel}
 
 
+# ---- 4. the V2 G comparison (matrix 7.1a; integration spec A2-A5) -----------------------------------------------
+# Ported from the record-only script check_dummy_s5_19_v2_discrimination.py (and the helpers it took from the
+# diagnostic scripts) with the same inequalities; pure functions of the values given. V1 keeps L-1 above.
+
+G_RULES_VERSION = "9"       # the matrix version that adopted these rules
+R_REVIEW = 1e-6             # G-R: a non-zero difference at or below this everywhere -> needs_review
+B_TOL = 1e-6                # G-R branch sum (V-GRAD-3): whole and every channel
+DP_FACTOR, DP_FLOOR = 10.0, 1e-3    # G-P detection threshold: max(DP_FLOOR, DP_FACTOR x noise)
+H1_LIMIT = 1e-3             # reference vs production, whole and groups, R and Q
+N3_RATIO = 100.0            # N3 realised change against N3c's
+N12_SIZE_GP_REQUIRED, N12_SIZE_GP_RECORD = 1e-2, 1e-3   # V-GRAD-2 G-P N1 / N2: required, record only
+NEAR_ZERO_DIFF = NEAR_ZERO_OTHER    # the inherited value, now applied to the difference norm: a rule change
+LOGITS_TOL = TOL_LOGITS_ABS
+W2_FACTOR = 1.5
+B_MARGIN_REVIEW = 1e-7      # above this: listed for the acceptance review, the verdict stays with B_TOL
+G_EFFECTIVE_RANGE = (0.9, 1.1)
+G_CANDIDATES = {"R_REVIEW": R_REVIEW, "B_TOL": B_TOL, "DP_FACTOR": DP_FACTOR, "DP_FLOOR": DP_FLOOR,
+                "H1_LIMIT": H1_LIMIT, "N3_RATIO": N3_RATIO, "NEAR_ZERO_REF": NEAR_ZERO_REF,
+                "NEAR_ZERO_DIFF": NEAR_ZERO_DIFF, "LOGITS_TOL": LOGITS_TOL,
+                "N12_SIZE_GP_REQUIRED": N12_SIZE_GP_REQUIRED, "N12_SIZE_GP_RECORD": N12_SIZE_GP_RECORD}
+
+
+def compare_exact(ref: Mapping[str, Any], other: Mapping[str, Any], expected: list[str],
+                  groups: Mapping[str, str]) -> dict[str, Any]:
+    """G-R (spec A2.2). Expected keys -> None vs tensor -> dtype / shape -> finiteness -> both-None exclusion and
+    empty checks -> exact value equality -> tiny / normal parameters, groups and whole. Structural and numeric reasons
+    are kept apart; a non-zero difference at or below R_REVIEW everywhere is needs_review."""
+    import torch
+
+    out: dict[str, Any] = {"structural": [], "numeric": [], "excluded_both_none": [], "tiny": [], "units": {},
+                           "failing_units": []}
+    if list(ref) != list(expected) or list(other) != list(expected):
+        return {**out, "status": "fail", "structural": ["grad_keys"]}
+    for name in expected:
+        a, b = ref[name], other[name]
+        if (a is None) != (b is None):
+            return {**out, "status": "fail", "structural": ["none_vs_tensor"], "param": name}
+        if a is None:
+            continue
+        if a.dtype != b.dtype:
+            return {**out, "status": "fail", "structural": ["grad_dtype"], "param": name}
+        if tuple(a.shape) != tuple(b.shape):
+            return {**out, "status": "fail", "structural": ["grad_shape"], "param": name}
+        if not (bool(torch.isfinite(a).all()) and bool(torch.isfinite(b).all())):
+            return {**out, "status": "error", "numeric": ["grad_non_finite"], "param": name}
+    compared = [n for n in expected if ref[n] is not None]
+    out["excluded_both_none"] = [n for n in expected if ref[n] is None]
+    if not compared:
+        return {**out, "status": "error", "structural": ["empty_comparison"]}
+    members: dict[str, list[str]] = {}
+    for name in expected:
+        members.setdefault(groups[name], [])
+        if ref[name] is not None:
+            members[groups[name]].append(name)
+    empty = sorted(g for g, m in members.items() if not m)
+    if empty:
+        return {**out, "status": "error", "structural": ["empty_group"], "groups": empty}
+    if all(torch.equal(ref[n], other[n]) for n in compared):
+        out["units"] = {"whole": 0.0, **{g: 0.0 for g in members}}
+        return {**out, "status": "pass"}
+    ref_sq, diff_sq = {}, {}
+    for name in compared:
+        a, b = ref[name].double(), other[name].double()
+        ref_sq[name], diff_sq[name] = float(a.pow(2).sum()), float((a - b).pow(2).sum())
+        r, d = math.sqrt(ref_sq[name]), math.sqrt(diff_sq[name])
+        if r < NEAR_ZERO_REF:
+            out["tiny"].append(name)
+            if d >= NEAR_ZERO_DIFF:
+                out["numeric"].append("near_zero_mismatch")
+                out["failing_units"].append(f"param:{name}")
+            out["units"][f"param:{name}"] = {"tiny_diff_norm": d}
+            continue
+        rel = d / r
+        out["units"][f"param:{name}"] = rel
+        if rel > R_REVIEW:
+            out["failing_units"].append(f"param:{name}")
+    for unit, names in [("whole", compared)] + [(g, m) for g, m in members.items()]:
+        r = math.sqrt(math.fsum(ref_sq[n] for n in names))
+        d = math.sqrt(math.fsum(diff_sq[n] for n in names))
+        if r == 0:
+            out["units"][unit] = 0.0 if d == 0 else None
+            if d != 0:
+                out["structural"].append("zero_reference_mismatch")
+                out["failing_units"].append(unit)
+            continue
+        out["units"][unit] = d / r
+        if d / r > R_REVIEW:
+            out["failing_units"].append(unit)
+    if any(u.startswith("param:") and u[6:] not in out["tiny"] for u in out["failing_units"]) or any(
+            not u.startswith("param:") for u in out["failing_units"]):
+        if "exact_rule" not in out["numeric"]:
+            out["numeric"].append("exact_rule")
+    failed = bool(out["structural"]) or bool(out["failing_units"])
+    out["structural"] = sorted(set(out["structural"]))
+    out["numeric"] = sorted(set(out["numeric"]))
+    return {**out, "status": "fail" if failed else "needs_review"}
+
+
+def compare_branch_sum(ref: Mapping[str, Any], other: Mapping[str, Any]) -> dict[str, Any]:
+    """G-R for V-GRAD-3 (spec A2.2): agreement WITHIN B_TOL, not exact equality. The SA3 feature gradient, whole and
+    per channel (dim 1; denominator: that channel's all-branch gradient norm). There is no needs_review."""
+    import torch
+
+    out: dict[str, Any] = {"structural": [], "numeric": [], "units": {}, "failing_units": []}
+    if list(ref) != ["sa3"] or list(other) != ["sa3"]:
+        return {**out, "status": "fail", "structural": ["grad_keys"]}
+    a, b = ref["sa3"], other["sa3"]
+    if a is None or b is None:
+        return {**out, "status": "fail" if (a is None) != (b is None) else "error",
+                "structural": ["none_vs_tensor" if (a is None) != (b is None) else "empty_comparison"]}
+    if a.dtype != b.dtype or tuple(a.shape) != tuple(b.shape):
+        return {**out, "status": "fail", "structural": ["grad_dtype" if a.dtype != b.dtype else "grad_shape"]}
+    if not (bool(torch.isfinite(a).all()) and bool(torch.isfinite(b).all())):
+        return {**out, "status": "error", "numeric": ["grad_non_finite"]}
+    x, y = a.double(), b.double()
+    whole_r, whole_d = float(x.norm()), float((x - y).norm())
+    entries = [("whole", whole_r, whole_d)]
+    num = (x - y).pow(2).sum(dim=(0, 2)).sqrt()
+    den = x.pow(2).sum(dim=(0, 2)).sqrt()
+    entries += [(f"channel:{i}", float(d), float(n)) for i, (n, d) in enumerate(zip(num.tolist(), den.tolist()))]
+    for unit, r, d in entries:
+        if r == 0:
+            out["units"][unit] = 0.0 if d == 0 else None
+            if d != 0:
+                out["structural"].append("zero_reference_mismatch")
+                out["failing_units"].append(unit)
+            continue
+        out["units"][unit] = d / r
+        if d / r > B_TOL:
+            out["failing_units"].append(unit)
+    if out["failing_units"]:
+        out["numeric"].append("branch_sum")
+    out["structural"] = sorted(set(out["structural"]))
+    out["channel_max"] = max((v for k, v in out["units"].items() if k.startswith("channel:") and v is not None),
+                             default=None)
+    return {**out, "status": "fail" if out["failing_units"] else "pass"}
+
+
+def rel_pair(front: Mapping[str, Any], back: Mapping[str, Any], names: list[str]) -> dict[str, Any]:
+    """G-P relative L2 of back against front over `names` (spec A2.3): structural / non_finite / empty are reported as
+    such; a zero denominator gives 0 for no difference, else undefined (null). Never 0 or Infinity in place of an
+    undefined value."""
+    import torch
+
+    if any(n not in front or n not in back for n in names):
+        return {"value": None, "kind": "structural", "reason": "grad_keys"}
+    ref_sq = diff_sq = 0.0
+    used = 0
+    for name in names:
+        a, b = front[name], back[name]
+        if a is None and b is None:
+            continue
+        if (a is None) != (b is None):
+            return {"value": None, "kind": "structural", "reason": "none_vs_tensor", "param": name}
+        if a.dtype != b.dtype or tuple(a.shape) != tuple(b.shape):
+            return {"value": None, "kind": "structural", "reason": "grad_dtype_or_shape", "param": name}
+        if not (bool(torch.isfinite(a).all()) and bool(torch.isfinite(b).all())):
+            return {"value": None, "kind": "non_finite", "param": name}
+        x, y = a.double(), b.double()
+        ref_sq += float(x.pow(2).sum())
+        diff_sq += float((x - y).pow(2).sum())
+        used += 1
+    if not used:
+        return {"value": None, "kind": "empty"}
+    r, d = math.sqrt(ref_sq), math.sqrt(diff_sq)
+    if r == 0:
+        return {"value": 0.0, "kind": "both_zero"} if d == 0 else {"value": None, "kind": "undefined"}
+    return {"value": d / r, "kind": "defined"}
+
+
+def noise_of(passes: list, names: list[str]) -> dict[str, Any]:
+    """The largest of the three pairs among the first three passes (spec A2.3)."""
+    pairs = [(0, 1), (0, 2), (1, 2)]
+    rows = [rel_pair(passes[i], passes[j], names) for i, j in pairs]
+    if any(r["kind"] in ("structural", "non_finite", "empty") for r in rows):
+        return {"value": None, "state": "error", "pairs": rows}
+    if any(r["value"] is None for r in rows):
+        return {"value": None, "state": "undefined", "pairs": rows}
+    return {"value": max(r["value"] for r in rows), "state": "defined", "pairs": [r["value"] for r in rows]}
+
+
+def dp_threshold(noise_value: float) -> float:
+    return max(DP_FLOOR, DP_FACTOR * noise_value)
+
+
+def d_p1_met(value: float | None, threshold: float | None) -> bool:
+    """D_P1: the negative's difference >= the threshold; an undefined value never detects."""
+    return value is not None and threshold is not None and value >= threshold
+
+
+def d_p2_met(value: float, threshold: float) -> bool:
+    """D_P2: the (defined) normal comparison < the threshold."""
+    return value < threshold
+
+
+def classify_detection(*, error: str | None, prerequisites: Mapping[str, Any], evidence: bool) -> dict[str, Any]:
+    """Spec A2.4: error first, then not_evaluated (a prerequisite not True), then detected / missed."""
+    if error:
+        return {"detection_test": "error", "reason": error}
+    failed = sorted(k for k, v in prerequisites.items() if v is not True)
+    if failed:
+        return {"detection_test": "not_evaluated", "reason": failed}
+    return {"detection_test": "detected" if evidence else "missed"}
+
+
+def auxiliary_ratios(realised: float | None, difference: float | None, threshold: float | None) -> dict[str, Any]:
+    """A record only: no verdict uses these. The realised change and D_P1's difference have different partners and
+    denominators, so neither is derived from the other."""
+    def ratio(value):
+        return None if value is None or not threshold else value / threshold
+    return {"realised_over_threshold": ratio(realised), "d_p1_over_threshold": ratio(difference)}
+
+
+def record_only_effect(row: Mapping[str, Any]) -> str:
+    """A record-only negative (spec A3.2). Its sensitivity does not count: detected, missed, or not_evaluated with the
+    realised change being 0 as the ONLY reason. Anything else about the measurement does."""
+    test = row.get("detection_test")
+    if test in ("detected", "missed"):
+        return "ignored"
+    if test == "error":
+        return "error"
+    if test == "not_evaluated" and row.get("reason") == ["realised_change_nonzero"]:
+        return "ignored"
+    return "measurement_invalid"
+
+
+def effective_ok(value: float | None, size: float) -> bool:
+    return value is not None and math.isfinite(value) and \
+        G_EFFECTIVE_RANGE[0] * size <= value <= G_EFFECTIVE_RANGE[1] * size
+
+
+def logits_detected(difference: float) -> bool:
+    """V-ADP-3 on the production path: the logits difference strictly above LOGITS_TOL (a finite one is the caller's
+    prerequisite)."""
+    return difference > LOGITS_TOL
+
+
+def n3_detection(*, comparison_outcome: str, normal_control: bool, attributed: bool, realised_n3: float | None,
+                 realised_n3c: float | None) -> dict[str, Any]:
+    """N3 on C2 (spec A2.6). The ratio is never filled in with 0 or Infinity when a realised change is undefined."""
+    if realised_n3c is None or realised_n3 is None:
+        ratio_met = None
+    else:
+        ratio_met = realised_n3 > 0 if realised_n3c == 0 else realised_n3 >= N3_RATIO * realised_n3c
+    prerequisites = {"normal_control": normal_control, "injection_attributed": attributed,
+                     "realised_change_defined": realised_n3 is not None and realised_n3c is not None,
+                     "realised_change_nonzero": realised_n3 is not None and realised_n3 > 0}
+    return {"ratio_met": ratio_met,
+            **classify_detection(error="comparison_error" if comparison_outcome == "error" else None,
+                                 prerequisites=prerequisites,
+                                 evidence=comparison_outcome == "numeric_fail" and ratio_met is True)}
+
+
+def g_relative(diff: float, ref: float) -> dict[str, Any]:
+    if not (math.isfinite(diff) and math.isfinite(ref)):
+        return {"value": None, "kind": "non_finite"}
+    if ref == 0:
+        return {"value": 0.0 if diff == 0 else None, "kind": "both_zero" if diff == 0 else "reference_norm_zero"}
+    return {"value": diff / ref, "kind": "defined"}
+
+
+def g_distance(a: Mapping[str, Any], b: Mapping[str, Any], names: Iterable[str]) -> dict[str, Any]:
+    """Relative L2 difference of b against a over `names` (float64), for H1 and W2. None on one side is structural."""
+    ref_sq = diff_sq = 0.0
+    for name in names:
+        x, y = a.get(name), b.get(name)
+        if x is None and y is None:
+            continue
+        if x is None or y is None or tuple(x.shape) != tuple(y.shape):
+            return {"value": None, "kind": "structural"}
+        ref_sq += _norm64(x) ** 2
+        diff_sq += _norm64(x.double() - y.double()) ** 2
+    return g_relative(math.sqrt(diff_sq), math.sqrt(ref_sq))
+
+
+def h1_unit(distances: list[Mapping[str, Any]]) -> dict[str, Any]:
+    """H1 for one unit (spec A5.3), from the g_distance of each production pass: met when the largest is <= H1_LIMIT;
+    above it or undefined is not met; a structural or non-finite distance is an error, not an unmet H1."""
+    if any(d.get("kind") in ("structural", "non_finite") for d in distances):
+        return {"state": "error"}
+    undefined = any(d["value"] is None for d in distances)
+    peak = None if undefined else max(d["value"] for d in distances)
+    return {"state": "judged", "max": peak, "undefined": undefined, "met": not undefined and peak <= H1_LIMIT}
+
+
+def w2_unit(ref_list: list, prod_list: list, members: Iterable[str]) -> dict[str, Any]:
+    """One unit of W2: across = reference vs each production pass, within = production pairs, limit = W2_FACTOR x
+    within, exact equality when production has no spread."""
+    members = list(members)
+    across = [g_distance(ref_list[0], p, members)["value"] for p in prod_list]
+    within = [g_distance(prod_list[i], prod_list[j], members)["value"] for i in range(len(prod_list))
+              for j in range(i + 1, len(prod_list))]
+
+    def defined(values: list) -> bool:
+        return bool(values) and all(v is not None and math.isfinite(v) for v in values)
+    if not (defined(across) and defined(within)):
+        return {"state": "undefined", "across": across, "within": within}
+    limit = W2_FACTOR * max(within)
+    met = max(across) == 0 if max(within) == 0 else max(across) <= limit
+    return {"state": "met" if met else "not_met_needs_investigation", "across_max": max(across),
+            "within_max": max(within), "limit": limit}
+
+
+def w2_rows(reference: Mapping[str, Any], productions: list, units: Mapping[str, list[str]]) -> dict[str, Any]:
+    """W2 per unit with the ratio, the sample size and the H4 flag "representativeness to be checked" (spec A5.3).
+    A record: it stops nothing."""
+    rows = {}
+    for unit, members in units.items():
+        row = dict(w2_unit([reference], productions, members))
+        row["n_production"] = len(productions)
+        if row["state"] == "undefined":
+            row.update(ratio=None, h4_review=None, reason="a distance is undefined (zero reference norm, structural "
+                                                          "or non-finite)")
+        else:
+            within = row["within_max"]
+            row["ratio"] = row["across_max"] / within if within > 0 else None
+            row["h4_review"] = row["state"] != "met"
+        rows[unit] = row
+    return rows
+
+
 # Comparator self-check cases (matrix 7.1; R-3's 55 + the one-sided None / 0 and label / capacity cases).
 SELFTEST_CASES = (
     "F:identical_pass", "F:logits_above_tolerance_fail", "F:loss_zero_reference_exact", "F:non_finite_error",
@@ -569,4 +892,21 @@ SELFTEST_CASES = (
     "R:summary_unknown_status", "R:summary_missing_status", "R:summary_missing_field", "R:summary_field_type",
     "R:summary_line_range_bool", "R:summary_line_range_negative", "R:summary_line_range_reversed",
     "R:summary_line_range_beyond", "R:fixture_not_applicable_vs_missing", "R:record_roundtrip_zero_reference",
+    # The V2 G rules (matrix 7.1a).
+    "GR:keys_fail", "GR:same_missing_key_fail", "GR:none_vs_tensor_fail", "GR:none_vs_zero_tensor_fail",
+    "GR:dtype_fail", "GR:shape_fail", "GR:non_finite_error", "GR:empty_comparison_error", "GR:empty_group_error",
+    "GR:identical_pass", "GR:signed_zero_equal", "GR:both_none_recorded", "GR:tiny_within_needs_review",
+    "GR:tiny_beyond_fail", "GR:not_tiny_uses_relative", "GR:rounding_needs_review", "GR:clear_fail",
+    "GR:zero_reference_group_fail", "GR:at_r_review_needs_review", "GR:above_r_review_fail", "GB:identical_pass",
+    "GB:rounding_pass", "GB:channel_local_fail", "GB:keys_fail", "GB:both_none_error", "GB:one_none_fail",
+    "GB:dtype_fail", "GB:shape_fail", "GB:non_finite_error", "GB:zero_whole_fail", "GB:zero_both_pass",
+    "GB:zero_channel_fail", "GB:at_b_tol_pass", "GB:above_b_tol_fail", "GP:rel_defined", "GP:rel_both_zero",
+    "GP:rel_undefined", "GP:rel_structural", "GP:rel_non_finite", "GP:rel_empty", "GP:noise_largest_pair",
+    "GP:noise_undefined", "GP:noise_error", "GP:threshold", "GP:d_p1_boundary", "GP:d_p2_boundary", "GP:no_k_gp",
+    "GP:auxiliary_record", "GD:error_first", "GD:not_evaluated", "GD:detected_missed", "GD:record_only_table",
+    "GD:effective_boundary", "GD:logits_boundary", "GN:detected", "GN:ratio_boundary", "GN:n3c_zero",
+    "GN:n3c_undefined", "GN:n3_undefined", "GN:n3_zero", "GN:prerequisites", "GN:comparison_error",
+    "GN:not_failing_is_missed", "H1:boundary", "H1:undefined_not_met", "H1:both_zero_met", "H1:structural_error",
+    "H1:non_finite_error", "H1:distance", "W2:within_zero_equal", "W2:within_zero_differs", "W2:normal_ratio",
+    "W2:h4_review", "W2:undefined", "GS:priority", "GS:candidates", "GS:l1_unchanged", "GS:catalog_counts",
 )

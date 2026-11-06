@@ -29,7 +29,8 @@ from stage5.utils.split_identity import ArtifactCoverage, IdentityError, file_sh
 # diagnose-s519 private geometry record of every fixed epoch (guarded by its
 # generation-time coverage, bound to the run's checkpoint hash and to a
 # trainer-kept evaluation). A missing run or record enters as incomplete and
-# makes the candidates that need it undetermined; nothing is zero-filled.
+# makes the candidates that need it undetermined; nothing is zero-filled. A run
+# directory under an unexpected name stops the comparison (report 170.4 C-4).
 # The rules are stage5.s519.comparison (verified by A-CMP before any real
 # result). Output: a private JSON with everything, and an aggregate-only
 # shared JSON that passes the privacy check. Presentation is minimal.
@@ -176,8 +177,18 @@ def _shared_view(outcome: dict[str, Any]) -> dict[str, Any]:
         "final")})
 
 
+def check_run_root(run_root: Path) -> None:
+    """Only the 27 logical run directories may be there: a missing one is an incomplete run, an unknown one is not
+    something to skip quietly. What a named directory holds is checked by load_run (preset, seed, split)."""
+    expected = {logical_run_id(p, s) for p in cmp.PRESETS for s in cmp.SEEDS}
+    unknown = [p.name for p in run_root.iterdir() if p.is_dir() and p.name not in expected] if run_root.is_dir() else []
+    if unknown:
+        raise ComparisonStop(f"{len(unknown)} unknown run director(ies) under the run root")
+
+
 def run_comparison(args: argparse.Namespace) -> int:
     ctx = geo.load_context(args, coverage_path=None)
+    check_run_root(Path(args.run_root))
     results = {p: {s: load_run(ctx, Path(args.run_root), Path(args.geometry_private_dir), p, s,
                                ctx.contract.manifest.sha256)
                    for s in cmp.SEEDS} for p in cmp.PRESETS}

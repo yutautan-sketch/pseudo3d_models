@@ -3,8 +3,8 @@
 | メタ情報 | 内容 |
 | --- | --- |
 | 作成日 | 2026-10-18（JST） |
-| 最終更新日 | 2026-10-21（JST） |
-| 版 | 8（報告書§37 Q4d-1：遠隔FPの定義をV-INF-4へ反映、参照版の同期。版7は参照版の同期。版6でV-INF-3のV2記載漏れ・追加検証の位置づけ・V-PROV-1の参照節を訂正） |
+| 最終更新日 | 2026-11-05（JST） |
+| 版 | 9（報告書§146：ユーザーのJ1（A案）の採用により、V2のGPU勾配比較をL-1からG-R・G-Pへ改訂。V1はL-1を維持）。版8（報告書§37 Q4d-1：遠隔FPの定義をV-INF-4へ反映、参照版の同期。版7は参照版の同期。版6でV-INF-3のV2記載漏れ・追加検証の位置づけ・V-PROV-1の参照節を訂正） |
 | 状態 | **仕様確定、未実行**。ユーザーがS4-1〜S4-7の推奨案を全て採用。正本はPolicy §7.3 |
 | 作成・更新 | 原案版2：専用静的監査チャット。本版：S5-19-0本チャット |
 | 根拠 | Policy（2026-10-18）§3.1〜3.6・§5・§6.1〜6.2・§7.1（I-1〜I-9、M-1）。調査管理書§9.5（S6-4の行）。静的監査報告§5.3・§8.4（B1〜B4）・§33・§36〜静的監査報告書§38。R-3計画書版7（判定規則L-1、同梱references/r3）。採用済みS6-2（同梱Policy §7.2） |
@@ -20,7 +20,7 @@
 ## 0. 要約
 
 - 本番の実装（adapter・context module・動画単位の学習・推論・評価）を検証する項目を、**V0（静的）→V1（CPU合成）→V2（GPU合成）→V3（限定した実データ）**の4段階に分けて一覧にした（§3）。
-- 合格基準は、**決定的な量は完全一致**、**forwardの浮動小数（logits・loss）は事前に固定した許容差**、**勾配はR-3で採用した揺らぎ基準（L-1）**とする。L-1は「同じ初期state・同じfixtureでの勾配の反復差」から定めた規則なので、**その条件で比べる勾配にだけ使う**（更新後のparameterの差には使わない）（§2）。
+- 合格基準は、**決定的な量は完全一致**、**forwardの浮動小数（logits・loss）は事前に固定した許容差**、**勾配はV1のCPU stubではR-3で採用した揺らぎ基準（L-1）、V2のGPU比較ではG-R・G-P**とする（版9、§7.1a）。どちらも「同じ初期state・同じfixture」で比べる勾配にだけ使う（更新後のparameterの差には使わない）（§2）。
 - R-3で測っていない**C1と位置3・4**を、checkpointの正しさ・容量の両面で必ず検証する（V-GRAD-4、V-CAP-1）。
 - **R-4**は、本番の動画単位推論ができた後のV3の項目（V-INF-2）として組み込む。
 - 各段階を通過しなければ次の段階へ進まない（§4）。
@@ -33,7 +33,8 @@
 | --- | --- |
 | 【確定】検証の方針 | 決定的なindex・map・labelは完全一致、浮動小数のlogit・probability・gradientはdtype別に事前に固定した許容差。CPU合成→承認後にGPU合成→限定したprivate実機、の順。C0の旧学習と新しい動画単位のsamplingは更新の契約が違うので、学習過程全体の一致は求めない。初回のcontext勾配0と、W2の更新後を分ける。M=1等でQ/Kの非0勾配を無条件に求めない（調査管理書§9.5のS6-4の行） |
 | 【既存実測】R-3 | 固定入力・固定初期stateで、forward（loss・logits）は2回の実行で差0だった（別入力・別実行まで決定性を保証するものではない）。勾配は、checkpointなしの反復でも全体で約5e-5揺らいだ（custom opのbackwardの`atomicAdd`が原因の候補）。checkpointあり／なしの差は揺らぎと同じ範囲。checkpointの外に保持した特徴リストをclosureで再使用する負例は、全体で1.81の差を生んだ。custom opはCUDA専用 |
-| 【確定】L-1 | 勾配の全体の基準は`T = min(2e-4, max(1e-5, 2×noise_total))`、`noise_total`はcheckpointなし3回・3組の差の最大、`noise_total > 1e-4`なら判定不能。parameterごとは≤1e-3（Policy §1、計画書版7 §7.4）。**同じ初期state・同じfixtureでの勾配の比較のために定めた規則** |
+| 【確定】L-1（R-3、V1のCPU stub） | 勾配の全体の基準は`T = min(2e-4, max(1e-5, 2×noise_total))`、`noise_total`はcheckpointなし3回・3組の差の最大、`noise_total > 1e-4`なら判定不能。parameterごとは≤1e-3（Policy §1、計画書版7 §7.4）。**同じ初期state・同じfixtureでの勾配の比較のために定めた規則** |
+| 【確定】G-R・G-P（V2のGPU比較） | 版9でL-1から改訂（Policy §1・§7.3、§7.1a）。旧runの結果は読み替えない |
 | 【確定】範囲の留保 | R-3はC0とC2の位置1・2だけを測った。C1・位置3・4は最終実装で確かめる（I-7） |
 | 【確定】resumeの範囲（採用済みS6-2、Policy §7.2） | resumeはepoch完了の境界だけ。epoch途中のresumeは初回の範囲外 |
 
@@ -47,7 +48,8 @@
 | F（forward） | logits | 最大絶対差 ≤ 1e-5 |
 | F（forward） | loss | 相対差 ≤ 1e-6 |
 | F（forward） | 集約後の確率（float64の平均→float32） | 最大絶対差 ≤ 1e-5 |
-| G（勾配） | **同じ初期state・同じfixture**での勾配の比較 | L-1：全体は条件ごとのT以内、parameterごと≤1e-3、照合の手順（key・shape・`None`と0・有限性・参照normが0）。揺らぎは比較の直前に同じfixtureで3回測る |
+| G（勾配）：V1のCPU stub | **同じ初期state・同じfixture**での勾配の比較 | L-1：全体は条件ごとのT以内、parameterごと≤1e-3、照合の手順（key・shape・`None`と0・有限性・参照normが0）。揺らぎは比較の直前に同じfixtureで3回測る |
+| G（勾配）：V2のGPU比較 | **同じ初期state・同じfixture**での勾配の比較 | G-R・G-P・H1（§7.1a）。V-GRAD-3のG-Rは許容差内の一致 |
 | Z（構造上0） | zero-init直後の最初のbackwardで、**fusion最終層（`conv2`）より上流のcontext経路のloss勾配**：fusion `conv1`、tokenizer、C2 block（MHA・LN・FFN） | 厳密に0。fusion `conv2`自身の勾配は含めない。AdamWのweight decayだけによるparameterの変化も含めない |
 | L（最終label） | 2つの経路の最終label | §2.1で分けて報告する |
 | C（容量） | peak reserved | 計画書版7 §8の`margin_effective ≥ M_safe`（総メモリの10%） |
@@ -96,7 +98,7 @@ forwardの許容差（1e-5・1e-6）は、R-3計画書のG-parity・G-ckptと同
 | --- | --- | --- | --- | --- |
 | V-ADP-1 | C0がI-1どおり既存`segmentor.forward`を使用し、C0経路と既存forwardのlogitsが一致 | V2 | F | R-3のG-parity |
 | V-ADP-2 | 4位置（1〜4）すべてで、取得地点・再開地点が定義どおり（shape、点の対応、位置4ではSA3をFP1の前に取得） | V1（shapeの記録）、V2 | E | Policy §4.1・§7.1 |
-| V-ADP-3 | 特徴リストの所有の誤りの検出（監査上の補正K6）。**リストの所有と寿命を定めた負例fixture**で行う：区間Aの関数が、最初の呼出しで作った特徴リスト（または`p`・`f`）をwindowのstate objectに保持し、再計算の時に新しく作らずにそのリストを再利用し、FP1の段階呼出しでそのリストを書き換える（位置3・4）。正常な対照（毎回新しいリストを作り、コピーで処理する実装）が先にG基準で一致すること。検出は、R-3のG-negと同じ基準（全体 ≥ 1e-3、logitsの差 > 1e-5、意図した`CheckpointError`）。検出できなければfixtureはinconclusive、無関係な例外は成功としない。**区間Aがencoderから毎回新しいリストを作る正しい実装では、コピーを省いただけでは同じ故障は起きない**ので、「FP1が区間Aに含まれる」ことだけを負例の十分条件にしない | V2 | R-3のG-negと同じ | 静的監査報告書§2.3・静的監査報告書§38 K6、R-3 |
+| V-ADP-3 | 特徴リストの所有の誤りの検出（監査上の補正K6）。**リストの所有と寿命を定めた負例fixture**で行う：区間Aの関数が、最初の呼出しで作った特徴リスト（または`p`・`f`）をwindowのstate objectに保持し、再計算の時に新しく作らずにそのリストを再利用し、FP1の段階呼出しでそのリストを書き換える（位置3・4）。正常な対照（毎回新しいリストを作り、コピーで処理する実装）が先にG-R・G-Pで成立すること。検出は§7.1aのとおり（G-R：全体のfail、または意図した`CheckpointError`。G-P：閾値以上の差、logitsの差 > 1e-5、または意図した`CheckpointError`）。検出できなければfixtureはinconclusive、無関係な例外は成功としない。**区間Aがencoderから毎回新しいリストを作る正しい実装では、コピーを省いただけでは同じ故障は起きない**ので、「FP1が区間Aに含まれる」ことだけを負例の十分条件にしない | V2 | G-R・G-P（§7.1a） | 静的監査報告書§2.3・静的監査報告書§38 K6、R-3 |
 | V-ADP-4 | 小window：`N_w`が255・767で、custom opの前に停止（内部0点と少近傍を区別して記録）。768で通常どおり動く | V1（停止）、V2（768） | S・F | J-1 |
 | V-ADP-5（必須） | 位置4のsourceの取り違えの検出（C1-4/C2-4）：SA3 sourceの直接照合に加え、SA3の代わりにFP1の出力からtokenを作る誤りを入れた負例で、非0のfusionのfixtureでのlogitsが、正しい実装の参照と区別できること。検出する対象（tokenの取得元の誤り）を明記して設計する | V2 | 参照とのlogitsの差 > 1e-5 | 静的監査報告書§38 K6 |
 
@@ -105,16 +107,16 @@ forwardの許容差（1e-5・1e-6）は、R-3計画書のG-parity・G-ckptと同
 | ID | 内容 | 段階 | 基準 | 根拠 |
 | --- | --- | --- | --- | --- |
 | V-GRAD-1 | zero-init直後の最初のbackwardで、fusion `conv2`より上流のcontext経路（fusion `conv1`・tokenizer・C2 block）のloss勾配が厳密に0。backboneの勾配は、**有効な教師点を含む非退化のfixtureで、全体のnormが0でない**こと（全parameterの非0は求めない） | V2 | Z | Policy §5.4、B3、静的監査報告書§38.3 |
-| V-GRAD-2 | W2の更新後：非対称な入力・有効な教師点・M≥2のfixtureで、context経路の勾配が参照計算（checkpointなし）と一致。`grad=None`・値0・weight decayだけによるparameterの変化を区別して記録 | V2 | G | B3 |
-| V-GRAD-3 | 位置4の3経路：同じforward点で、SA3への3つの枝（SA4経由、FP1のskip、token経由）を1つずつ切り分けた勾配の和が、全体と一致。zero-init時にtoken枝の非0は求めない | V2 | G | B3 |
-| V-GRAD-4 | **全9条件**で、checkpoint（C0は全経路、C1・C2は区間A）あり／なしの勾配が一致。各条件で揺らぎを3回測ってTを決める。**C1と位置3・4はR-3で未測定** | V2 | G | I-7、R-3 |
+| V-GRAD-2 | W2の更新後：非対称な入力・有効な教師点・M≥2のfixtureで、context経路の勾配が参照計算（checkpointなし）と一致。`grad=None`・値0・weight decayだけによるparameterの変化を区別して記録。全parameterの比較は数値の差を記録とし、構造の不一致はfail、非有限値・実行異常はerrorとする（全parameterのW1は維持） | V2 | G-R・G-P | B3 |
+| V-GRAD-3 | 位置4の3経路：同じforward点で、SA3への3つの枝（SA4経由、FP1のskip、token経由）を1つずつ切り分けた勾配の和が、全体と一致。zero-init時にtoken枝の非0は求めない | V2 | G-R（許容差1e-6以内）・G-P | B3 |
+| V-GRAD-4 | **全9条件**で、checkpoint（C0は全経路、C1・C2は区間A）あり／なしの勾配が一致。各条件でG-RとG-Pを測る。**C1と位置3・4はR-3で未測定** | V2 | G-R・G-P | I-7、R-3 |
 | V-GRAD-5 | 非有限値（loss・logits・勾配）は比較の前にerrorで停止 | V1・V2 | S | R-3 G2 |
 
 ### 3.4 動画・context・mask（Policy §6.1、B1・B4）
 
 | ID | 内容 | 段階 | 基準 | 根拠 |
 | --- | --- | --- | --- | --- |
-| V-VID-1 | 動画の分離：動画Aを固定し、動画Bだけの特徴・window数を変えても、Aのlogitsが一致（F）、AだけのS_Aに対する勾配が一致（G）。Bを含むgroup分母・合算勾配の変化と区別。入れ替え（順序同変性）だけでは合格としない | V1（stub）、V2 | F・G | B4 |
+| V-VID-1 | 動画の分離：動画Aを固定し、動画Bだけの特徴・window数を変えても、Aのlogitsが一致（F）、AだけのS_Aに対する勾配が一致（G）。Bを含むgroup分母・合算勾配の変化と区別。入れ替え（順序同変性）だけでは合格としない | V1（stub）、V2 | F・G（V1はL-1、V2はG-R・G-P） | B4 |
 | V-VID-2 | M=0：非空windowのない動画を、動画identityを持つ空のwindow listとして訪問し、softmaxを実行せず、予測点0・loss寄与0・Z=0として記録。全動画が空の場合は停止して診断 | V1 | E | Policy §6.1、B1 |
 | V-VID-3 | M=1：通常の演算とfusionを行い、バイパスしない | V1・V2 | E（経路）、F | Policy §6 |
 | V-VID-4 | 実在maskがshapeから作られ、点入力を固定して`valid_mask`・labelsだけを変えてもlogitsが変わらない（loss・勾配の一致は求めない） | V1・V2 | F（差0を期待） | I-3 |
@@ -141,7 +143,7 @@ forwardの許容差（1e-5・1e-6）は、R-3計画書のG-parity・G-ckptと同
 | ID | 内容 | 段階 | 基準 | 根拠 |
 | --- | --- | --- | --- | --- |
 | V-SR-1 | **CPUの決定的なstub**（backwardの揺らぎがない）で、epoch完了の境界で保存→読込みして続けたrunと、中断しないrunを比べる：model・optimizer・counter・履歴・`best_score`・データ順（動画順・更新group）が、次の数epochにわたって完全に一致 | V1 | E | Policy §7.2.5 |
-| V-SR-2 | GPU（PointNeXt本体）で、epoch完了の境界の保存→読込みの直後について、(a) model・optimizer・counter・sampler・RNGの状態が保存時と完全一致、(b) 同じ入力でのforwardのlogits・lossが一致、(c) 次の1回のbackwardの勾配が、保存しなかったmodel（同じparameter）での勾配と一致（同じ初期state・同じfixtureなので、L-1を使える）。**複数回更新した後のparameterの差は、合否の項目に含めない** | V2 | (a) E、(b) F、(c) G | Policy §7.2.5、静的監査報告書§38 K3 |
+| V-SR-2 | GPU（PointNeXt本体）で、epoch完了の境界の保存→読込みの直後について、(a) model・optimizer・counter・sampler・RNGの状態が保存時と完全一致、(b) 同じ入力でのforwardのlogits・lossが一致、(c) 次の1回のbackwardの勾配が、保存しなかったmodel（同じparameter）での勾配と一致（両側checkpointありのG-R・G-P）。**複数回更新した後のparameterの差は、合否の項目に含めない** | V2 | (a) E、(b) F、(c) G-R・G-P | Policy §7.2.5、静的監査報告書§38 K3 |
 | V-SR-3 | resumeの拒否：(a) 構造のhash（`s519.active_sha256`）が違う（同じweight key/shapeでもradius/nsampleが違うcaseを含む）、(b) **構造は同じで学習契約が違う**（例：class weight、K、lr、seed、splitのidentity）、(c) 読み戻したoptimizerの設定が学習契約と違う、(d) epoch完了の境界でないcheckpoint、のそれぞれ、およびnum_workers変更で停止。出力先・ログ表示の冗長さだけの変更は許可 | V1 | S | Policy §7.2、静的監査報告書§38 K1・K2 |
 
 ### 3.8 推論・評価（R-4を含む）
@@ -229,10 +231,27 @@ forwardの許容差（1e-5・1e-6）は、R-3計画書のG-parity・G-ckptと同
 ### 7.1 数値比較の確定契約
 
 - forwardのloss相対差は`abs(loss-loss_ref)/abs(loss_ref)`。参照0なら比較側も厳密に0。有限な不一致と、入力・出力にNaN/Infがあるerrorを分離する。
-- Gは全parameterを固定順に連結した勾配の相対L2差。3回のcheckpointなし反復の3組からnoise_totalを求め、L-1のTを同じ条件・初期state・fixtureごとに計算する。R-3の数値Tを本番実装へそのまま流用しない。
-- parameter別基準はR-3計画版7を継承：参照norm≥1e-12なら相対L2差≤1e-3、参照norm<1e-12なら比較側norm<1e-10。全体参照norm0の場合は比較側全体normも厳密に0を要求する。両方Noneは一致、片側だけNoneは0tensorと同一扱いせず不一致。非有限値は先に停止する。
+- V1のCPU stubのG：全parameterを固定順に連結した勾配の相対L2差。3回のcheckpointなし反復の3組からnoise_totalを求め、L-1のTを同じ条件・初期state・fixtureごとに計算する。R-3の数値Tを本番実装へそのまま流用しない。
+- V1のCPU stubのparameter別基準はR-3計画版7を継承：参照norm≥1e-12なら相対L2差≤1e-3、参照norm<1e-12なら比較側norm<1e-10。全体参照norm0の場合は比較側全体normも厳密に0を要求する。両方Noneは一致、片側だけNoneは0tensorと同一扱いせず不一致。非有限値は先に停止する。
 - 比較器自体に既知の全体／parameter別摂動を与え、不一致を検出することを確認する。片側None／反対側0の比較器自己検査を追加する（R-3自己検査に欠けていたケース）。
 - Zは実装で有効なcontext経路のloss勾配tensorが厳密に0かを検査する。Noneを自動的に0へ変換しない。無効moduleの不在と、有効経路の断線を区別する。conv2自身とweight decayのparameter変化はZ対象外。
+
+### 7.1a V2のGPU勾配比較の契約（版9）
+
+適用はV2でG比較を使う6型41条件（V-GRAD-4、V-GRAD-2、V-GRAD-3、V-VID-1、V-ADP-3、V-SR-2(c)）である。手順、測定条件、記録の契約の詳細は[統合仕様](stage5_s5_19_4e_3_integration_spec_and_plan.md)のA2〜A6・B6を規範とする。
+
+| 項目 | 契約 |
+| --- | --- |
+| G-R | D1（`cudnn.deterministic=True`、`benchmark=False`）と参照backwardで比較する。key→片側`None`→dtype・shape→有限性→完全一致の順に判定する。完全一致はpass、相対差≤1e-6かつ極小parameterの差のnorm<1e-10はneeds_review、それ以外はfail。V-GRAD-3は全体と各channelの相対差≤1e-6でpass |
+| G-P | 本番経路で、R・Qの揺らぎの最大を`noise`、閾値を`max(1e-3,10×noise)`とする。正常比較が閾値未満（D_P2）で、必須負例の差が閾値以上（D_P1）であること。D_P2の不成立はinconclusive |
+| H1 | 参照と本番の差の最大≤1e-3を前提とする。超過と未定義はinconclusive、構造の不一致・非有限値はerror、参照の欠損・不一致は未判定のinconclusive |
+| W2・H4 | W2はgateとせず記録する。H4（比>1.5）はcaseの状態を変えず`review_required`に出し、受入時に管理側が明示的に確認する |
+| B_TOLの余裕 | 合否はB_TOL（1e-6）で決める。1e-7超は`review_required`に出す |
+| 必須負例 | 410件（G-Rの負例とG-Pの負例）。参考16件（V-GRAD-2のG-PのN1・N2、入力1e-3）は検出の数に入れない |
+| `noise_total>1e-4` | V2では判定不能の理由にしない |
+| 最終状態 | error ＞ fail ＞ inconclusive ＞ needs_review ＞ pass |
+
+G-Rの一致は参照経路についての結果で、本番経路の数値の正しさまでは保証しない。検出は検証した負例・fixture・seedに限る。`all_required_pass=true`はS19-4e-3の受入を意味しない。
 
 ### 7.2 検証の範囲・適用条件
 
@@ -290,3 +309,5 @@ S6-4は別run ID・別保存先とし、R-3の結果を上書きしない。検�
 | 7 | 2026-10-21 | 報告書§10 R2-4に従い、参照の定義を資源計画版5・実施計画版6へ同期。検証項目・基準の変更なし |
 
 | 8 | 2026-10-23 | 報告書§37のQ4d-1を反映：V-INF-4の領域診断に、遠隔FP（P0の`gt_frame_far`＋`gt_absent_frame`の点数）と、4区分の総和＝総FP、遠隔FPの和、C0=0の分岐、分類不能（`gt_scale_undefined`）の併記を照合対象として追加。参照版を資源計画版6・実施計画版7へ同期。ID数43・基準の変更なし |
+
+| 9 | 2026-11-05 | 報告書§146：ユーザーのJ1（A案）の採用と、§145のJ2〜J8により、V2のGPU勾配比較をL-1からG-R・G-Pへ改訂（§0・§1・§2・§3.2〜3.4・§3.7・§7.1・§7.1a）。V1のCPU stubはL-1のまま。ID数43・catalog・F/E/Z/L/C/Sの基準は変更なし。旧runの結果は読み替えない。新しい基準でのV2は未実行 |

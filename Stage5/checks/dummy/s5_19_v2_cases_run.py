@@ -1,11 +1,11 @@
 """S5-19 S19-4e-3: V2 cases that save / resume, infer and measure capacity on the GPU with the real PointNeXt-S
-(matrix 3.7 V-SR-2, 3.8 V-INF-1 / V-INF-3, 3.9 V-CAP-1 / V-CAP-2). Synthetic inputs only."""
+(matrix 3.7 V-SR-2, 3.8 V-INF-1 / V-INF-3, 3.9 V-CAP-1 / V-CAP-2). Synthetic inputs only.
+
+V-SR-2 is measured by the G targets (s5_19_v2_g_path); its cases are fixed from the saved records (matrix 7.1a)."""
 
 from __future__ import annotations
 
-import json
 import math
-import random
 import time
 from typing import Any
 
@@ -14,12 +14,14 @@ import torch
 
 import s5_19_v1_fixtures as fx
 import s5_19_v2_fixtures as gx
+import s5_19_v2_g_path as gp
 import s5_19_verify_common as vc
-from s5_19_v1_support import Registry, combine, from_comparator, g_compare, result, verdict
+from s5_19_v1_support import Registry, combine, from_comparator, result, verdict
+from s5_19_v2_g_path import _raw_rng, _same_raw_rng, _saved_matches_raw  # noqa: F401  (for the frozen record script)
 
 REGISTRY = Registry()
 case = REGISTRY.case
-SEED = 42
+SEED = gp.SR2_SEED
 
 
 def _gpu_setup() -> dict[str, Any]:
@@ -29,122 +31,17 @@ def _gpu_setup() -> dict[str, Any]:
 # ---- V-SR-2 ------------------------------------------------------------------------------------------------
 
 
-def _sr2_setup():
-    shared = _gpu_setup()
-    root = fx.work_dir("v2_sr2")
-    shared.update(root=root, run=gx.GpuRun(root / "inputs"))
-    return shared
 
 
-def _raw_rng() -> dict[str, Any]:
-    """The live global RNG states (Python, NumPy, torch CPU / CUDA), not their saved form."""
-    return {"python": random.getstate(), "numpy": np.random.get_state(),
-            "torch_cpu": torch.get_rng_state().clone(), "torch_cuda": [s.clone() for s in torch.cuda.get_rng_state_all()]}
 
 
-def _same_raw_rng(a, b) -> dict[str, bool]:
-    return {"python": a["python"] == b["python"],
-            "numpy": a["numpy"][0] == b["numpy"][0] and np.array_equal(a["numpy"][1], b["numpy"][1])
-            and tuple(a["numpy"][2:]) == tuple(b["numpy"][2:]),
-            "torch_cpu": torch.equal(a["torch_cpu"], b["torch_cpu"]),
-            "torch_cuda": len(a["torch_cuda"]) == len(b["torch_cuda"])
-            and all(torch.equal(x, y) for x, y in zip(a["torch_cuda"], b["torch_cuda"]))}
 
 
-def _saved_matches_raw(saved, raw) -> dict[str, bool]:
-    """stage5.s519.runtime.capture_rng's record against the live states it was taken from."""
-    version, internal, gauss = raw["python"]
-    name, keys, pos, has_gauss, cached = raw["numpy"]
-    return {"python": saved["python"]["version"] == version and list(saved["python"]["internal"]) == list(internal)
-            and saved["python"]["gauss"] == gauss,
-            "numpy": saved["numpy"]["name"] == name and saved["numpy"]["pos"] == pos
-            and saved["numpy"]["has_gauss"] == has_gauss and saved["numpy"]["cached_gaussian"] == cached
-            and np.array_equal(saved["numpy"]["keys"].numpy().astype(np.uint32), keys),
-            "torch_cpu": torch.equal(saved["torch_cpu"], raw["torch_cpu"]),
-            "torch_cuda": len(saved["torch_cuda"]) == len(raw["torch_cuda"])
-            and all(torch.equal(x, y) for x, y in zip(saved["torch_cuda"], raw["torch_cuda"]))}
 
 
-@case("V-SR-2", setup=_sr2_setup)
-def sr_2(shared, preset):
-    """Save at the epoch-1 boundary (training CLI on the GPU), resume, and compare with the model that was NOT saved
-    (its state captured when the checkpoint payload was built): (a) state E, (b) forward F, (c) next backward G
-    (L-1 from three checkpoint-free repeats on the unsaved model). Parameter differences after several updates are
-    not part of the criterion (matrix K3)."""
-    import train_stage5_s5_19 as cli
-    from stage5.s519.run_state import resume_run
-
-    device, srun = shared["device"], shared["run"]
-    out = shared["root"] / preset
-    captured: dict[str, Any] = {}
-    original_payload, original_record = cli.checkpoint_payload, cli.s519_epoch_record
-
-    def capture_record(**kwargs):
-        # The live states at the save boundary (report 51.2-R2): RNG right before it is recorded, the sampler object.
-        captured["raw_rng"] = _raw_rng()
-        record = original_record(**kwargs)
-        sampler, epoch = kwargs["sampler"], kwargs["epoch"]
-        captured["sampler_state"] = sampler.state_dict(next_epoch=epoch + 1)
-        captured["epoch_record"] = sampler.epoch_record(epoch)
-        captured["next_order"] = sampler.order(epoch + 1)
-        return record
-
-    def capture_payload(**kwargs):
-        payload = original_payload(**kwargs)
-        captured["model"] = {k: v.detach().to("cpu").clone() for k, v in kwargs["model"].state_dict().items()}
-        captured["optimizer"] = gx.deep_state(kwargs["optimizer"].state_dict())
-        captured["saved_rng"] = gx.deep_state(payload["s519"]["rng"])
-        captured["saved_sampler"] = dict(payload["s519"]["sampler"])
-        captured["counters"] = dict(payload["s519"]["counters"])
-        return payload
-
-    with fx.patched(cli, "s519_epoch_record", capture_record), fx.patched(cli, "checkpoint_payload", capture_payload):
-        code = srun.main(preset, SEED, "new", 1, out)
-    if code != 0 or "model" not in captured or "raw_rng" not in captured:
-        return result("error", ["fixture_run_failed"], exit_code=code)
-    run = fx.run_dir(out, preset, SEED)
-    checkpoint = fx.load_checkpoint(run.epoch_dir(1) / "checkpoint.pt")
-    info = json.loads(run.run_json.read_text(encoding="utf-8"))
-    resumed = resume_run(run=run, identity=srun.identity(preset, SEED, out),
-                         requested_active_sha256=info["active_sha256"],
-                         requested_contract=checkpoint["s519"]["training_contract"],
-                         requested_settings=info["settings"], make_optimizer=fx.make_optimizer, num_videos=2,
-                         index_fingerprint=srun.inputs()["base_index_fingerprint"], device=device)
-    # (a) immediately after the resume (the RNG is restored last): nothing else has run yet.
-    after_resume = _raw_rng()
-    saved_vs_live = _saved_matches_raw(captured["saved_rng"], captured["raw_rng"])
-    resumed_vs_live = _same_raw_rng(after_resume, captured["raw_rng"])
-    state_checks = {
-        "model": fx.states_equal({k: v.detach().to("cpu") for k, v in resumed.model.state_dict().items()},
-                                 captured["model"]),
-        "optimizer": fx.states_equal(gx.to_cpu(resumed.optimizer.state_dict()), captured["optimizer"]),
-        "counters": resumed.counters == captured["counters"],
-        "sampler_saved_equals_live": captured["saved_sampler"] == captured["sampler_state"],
-        "sampler_state": resumed.next_epoch == 2
-        and resumed.sampler.state_dict(next_epoch=resumed.next_epoch) == captured["sampler_state"],
-        "sampler_epoch_record": resumed.sampler.epoch_record(1) == captured["epoch_record"],
-        "sampler_next_order": resumed.sampler.order(2) == captured["next_order"],
-        **{f"rng_saved_equals_live_{k}": v for k, v in saved_vs_live.items()},
-        **{f"rng_resumed_equals_live_{k}": v for k, v in resumed_vs_live.items()},
-    }
-    unsaved = gx.build_gpu(preset, device)
-    unsaved.load_state_dict({k: v.to(device) for k, v in captured["model"].items()}, strict=True)
-    unsaved.train()
-    resumed.model.train()
-    batch = gx.gpu_video((6000, 5000), gx.S_INPUT + 15, device)
-    with torch.no_grad():
-        a = gx.video_pass(unsaved, batch, use_checkpoint=False, backward=False)
-        b = gx.video_pass(resumed.model, batch, use_checkpoint=False, backward=False)
-    snap = gx.snapshot(unsaved)
-    repeats = [gx.restored_pass(unsaved, snap, batch, use_checkpoint=False) for _ in range(3)]
-    after = gx.video_pass(resumed.model, batch, use_checkpoint=True)
-    return combine({"a_state_E": verdict(state_checks),
-                    "b_forward_F": from_comparator("forward", vc.compare_forward(a["logits"], b["logits"], a["s"],
-                                                                                 b["s"])),
-                    "c_next_backward_G": g_compare(repeats[0]["grads"], after["grads"],
-                                                   [r["grads"] for r in repeats],
-                                                   comparison_path="resumed model, checkpoint (M-1) vs the unsaved "
-                                                                   "model checkpoint-free")})
+@case("V-SR-2")
+def sr_2(_shared, condition):
+    return gp.finalize_case("V-SR-2", condition)
 
 
 # ---- V-INF-1 / V-INF-3 -------------------------------------------------------------------------------------

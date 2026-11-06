@@ -1,5 +1,8 @@
 """S5-19 S19-4e-3: V2 cases on the real PointNeXt-S (GPU): zero-init identity, adapter positions, negative fixtures,
-gradients and checkpointing, video separation (matrix 3.1 V-INIT-4, 3.2, 3.3, 3.4). Synthetic point clouds only."""
+gradients and checkpointing, video separation (matrix 3.1 V-INIT-4, 3.2, 3.3, 3.4). Synthetic point clouds only.
+
+The G comparisons of V-ADP-3, V-GRAD-2, V-GRAD-3, V-GRAD-4 and V-VID-1 are measured by the G targets
+(s5_19_v2_g_path); their cases are fixed from the saved records, without the GPU (matrix 7.1a)."""
 
 from __future__ import annotations
 
@@ -11,8 +14,10 @@ import torch
 
 import s5_19_v1_fixtures as fx
 import s5_19_v2_fixtures as gx
+import s5_19_v2_g_path as gp
 import s5_19_verify_common as vc
-from s5_19_v1_support import (Registry, combine, from_comparator, g_compare, result, stop_code, stops, verdict)
+from s5_19_v1_support import (Registry, combine, from_comparator, result, stop_code, stops, verdict)
+from s5_19_v2_g_path import StaleListRegionA  # noqa: F401  (its place before step 2b; the frozen record script)
 
 REGISTRY = Registry()
 case = REGISTRY.case
@@ -33,8 +38,6 @@ def _norm(grads, prefix: str) -> float:
                                if n.startswith(prefix) and g is not None))
 
 
-def _subset(grads, prefix: str):
-    return OrderedDict((n, g) for n, g in grads.items() if n.startswith(prefix))
 
 
 def _capture_encode(adapter):
@@ -167,86 +170,11 @@ def adp_4(shared, condition):
 # ---- V-ADP-3 (FX-NEG-LIST) ---------------------------------------------------------------------------------
 
 
-class StaleListRegionA:
-    """Negative fixture (matrix 3.2 V-ADP-3): region A keeps the encoder lists of its FIRST call in the window state
-    and reuses them at the recomputation instead of building new ones, and the FP1 stage call writes into that list
-    (as PointNextDecoder.forward does). Positions 3 / 4 only. Verification code; never used elsewhere."""
-
-    def __init__(self, adapter) -> None:
-        self.adapter = adapter
-        self.states: dict[int, tuple[list, list]] = {}
-        self.calls = 0
-
-    def __call__(self, position, pos, x):
-        from stage5.s519.adapter import SLOT_SA1, SLOT_SA2, SLOT_SA3, SLOT_STEM, check_position
-
-        check_position(position)
-        self.calls += 1
-        key = id(x)  # checkpoint hands the same input object to the recomputation
-        if key not in self.states:
-            self.states[key] = self.adapter.encode(pos, x)
-        p, f = self.states[key]
-        sa3 = f[SLOT_SA3]
-        fp1 = self.adapter.fp_stage(1, p, f)
-        f[SLOT_SA3] = fp1  # the shared list is overwritten
-        rest = (p[SLOT_SA1], p[SLOT_SA2], p[SLOT_SA3], f[SLOT_STEM], f[SLOT_SA1], f[SLOT_SA2])
-        return ((fp1,) if position == 3 else (sa3, fp1)) + rest
 
 
-@case("V-ADP-3", setup=_gpu_setup)
-def adp_3(shared, preset):
-    from torch.utils.checkpoint import CheckpointError
-
-    device = shared["device"]
-    model = gx.build_gpu(preset, device).train()
-    gx.set_g_fixture(model)
-    video = gx.gpu_video(gx.S_VIDEO, gx.S_INPUT + 1, device)
-    snap = gx.snapshot(model)
-    repeats = [gx.restored_pass(model, snap, video, use_checkpoint=False) for _ in range(3)]
-    reference = repeats[0]
-    control = gx.restored_pass(model, snap, video, use_checkpoint=True)
-    control_g = g_compare(reference["grads"], control["grads"], [r["grads"] for r in repeats],
-                          comparison_path="correct region A (new lists per call), checkpointed")
-    control_f = vc.compare_forward(reference["logits"], control["logits"], reference["s"], control["s"])
-    if control_g["status"] != "pass" or control_f["status"] != "pass":
-        return result("inconclusive", ["normal_control_not_matching"], control_gradient=control_g["values"],
-                      control_forward=control_f)
-    gx.restore(model, snap)
-    negative = StaleListRegionA(model.adapter)
-    model.adapter.region_a = negative
-    phase, detection = "forward", None
-    try:
-        from stage5.s519.loss import video_loss
-
-        model.zero_grad(set_to_none=True)
-        logits = model.forward_video(video, use_checkpoint=True)
-        loss = video_loss(logits, video)
-        forward_calls = negative.calls
-        phase = "backward"
-        loss.s_v.backward()
-        grads = gx.named_grads(model)
-    except CheckpointError as error:
-        if phase == "backward" and negative.calls > len(video):
-            detection = {"criterion": 3, "message": str(error)[:300], "calls": negative.calls}
-        else:
-            return result("error", [f"checkpoint_error_not_attributable:{phase}"], calls=negative.calls)
-    except Exception as error:  # noqa: BLE001 - an unrelated exception is never a detection
-        return result("error", [f"unexpected:{type(error).__name__}:{str(error)[:200]}"], phase=phase)
-    finally:
-        del model.adapter.region_a
-    if detection is None:
-        neg_logits = [t.detach().to("cpu") for t in logits]
-        total = vc.compare_gradients(reference["grads"], grads, vc.T_MAX).get("grad_total_rel")
-        logit_diff = max(float((a - b).abs().max()) for a, b in zip(reference["logits"], neg_logits))
-        if total is not None and total >= 1e-3:
-            detection = {"criterion": 1, "grad_total_rel": total}
-        elif logit_diff > 1e-5:
-            detection = {"criterion": 2, "logits_max_abs": logit_diff}
-        else:
-            return result("inconclusive", ["negative_not_detected"], grad_total_rel=total, logits_max_abs=logit_diff,
-                          forward_calls=forward_calls, calls=negative.calls,
-                          threshold=control_g["values"]["threshold"])
-    return result("pass", [], detected=detection, control_threshold=control_g["values"]["threshold"])
+@case("V-ADP-3")
+def adp_3(_shared, condition):
+    return gp.finalize_case("V-ADP-3", condition)
 
 
 # ---- V-ADP-5 (FX-NEG-SRC) ----------------------------------------------------------------------------------
@@ -332,118 +260,19 @@ def grad_1(shared, preset):
                                                 conv2_norm=_norm(out["grads"], "s519_context.fusion.conv2."))})
 
 
-@case("V-GRAD-2", setup=_gpu_setup)
-def grad_2(shared, preset):
-    device = shared["device"]
-    model = gx.build_gpu(preset, device).train()
-    gx.set_g_fixture(model)
-    video = gx.gpu_video(gx.S_VIDEO, gx.S_INPUT + 2, device)
-    snap = gx.snapshot(model)
-    repeats = [gx.restored_pass(model, snap, video, use_checkpoint=False) for _ in range(3)]
-    checked = gx.restored_pass(model, snap, video, use_checkpoint=True)
-    all_g = g_compare(repeats[0]["grads"], checked["grads"], [r["grads"] for r in repeats],
-                      comparison_path="checkpoint (region A) vs checkpoint-free reference")
-    context_g = g_compare(_subset(repeats[0]["grads"], "s519_context."), _subset(checked["grads"], "s519_context."),
-                          [_subset(r["grads"], "s519_context.") for r in repeats],
-                          comparison_path="context path only, checkpoint vs checkpoint-free")
-    # One AdamW step from the checkpointed gradients: tell grad None, an all-zero grad (weight decay only) and a
-    # gradient update apart for the context parameters (recorded; None and zero must behave as stated).
-    gx.restore(model, snap)
-    for name, parameter in model.named_parameters():
-        g = checked["grads"][name]
-        parameter.grad = None if g is None else g.to(device)
-    before = {n: p.detach().to("cpu").clone() for n, p in model.named_parameters() if n.startswith("s519_context.")}
-    optimizer = fx.make_optimizer(model)
-    optimizer.step()
-    from stage5.s519.config import fixed_training_contract
-
-    lr, wd = (fixed_training_contract()["optimizer"][k] for k in ("lr", "weight_decay"))
-    classes = {"grad_none": [], "grad_zero_decay_only": [], "grad_update": []}
-    consistent = True
-    parameters = dict(model.named_parameters())
-    for name, old in before.items():
-        new = parameters[name].detach().to("cpu")
-        g = checked["grads"][name]
-        if g is None:
-            classes["grad_none"].append(name)
-            consistent &= torch.equal(new, old)
-        elif not bool((g != 0).any()):
-            classes["grad_zero_decay_only"].append(name)
-            consistent &= bool(torch.allclose(new, old * (1 - lr * wd), rtol=1e-6, atol=0.0))
-        else:
-            classes["grad_update"].append(name)
-    return combine({"all_gradients_G": all_g, "context_gradients_G": context_g,
-                    "update_classes": verdict({"none_and_zero_behave_as_recorded": consistent},
-                                              counts={k: len(v) for k, v in classes.items()},
-                                              examples={k: v[:3] for k, v in classes.items()})})
+@case("V-GRAD-2")
+def grad_2(_shared, condition):
+    return gp.finalize_case("V-GRAD-2", condition)
 
 
-@case("V-GRAD-3", setup=_gpu_setup)
-def grad_3(shared, preset):
-    """Position 4: the three branches out of SA3 (SA4, FP1 skip, token) separated by detaching the others; their
-    gradients with respect to the SA3 feature add up to the full one (G)."""
-    from stage5.s519.adapter import SLOT_SA1, SLOT_SA2, SLOT_SA3, SLOT_STEM, exists_mask
-    from stage5.s519.loss import video_loss
-
-    device = shared["device"]
-    model = gx.build_gpu(preset, device).train()
-    gx.set_g_fixture(model)
-    batch = gx.gpu_video(gx.S_SINGLE, gx.S_INPUT + 1, device)[0]
-    adapter, context = model.adapter, model.s519_context
-    encoder, fp1_stage = model.pointnext.encoder, model.pointnext.decoder.decoder[-1][0]
-    with torch.no_grad():
-        pos, x = adapter.prepare(batch)
-        p, f = adapter.encode(pos, x)
-    rest = (p[SLOT_SA1], p[SLOT_SA2], p[SLOT_SA3], f[SLOT_STEM].detach(), f[SLOT_SA1].detach(), f[SLOT_SA2].detach())
-
-    def staged(active, *, leaf=None):
-        sa3 = f[SLOT_SA3].detach().clone().requires_grad_(True) if leaf is None else leaf
-        branch = {name: (sa3 if name in active else sa3.detach()) for name in ("sa4", "skip", "token")}
-        p5, f5 = encoder.encoder[4]([p[SLOT_SA3], branch["sa4"]])
-        fp1 = fp1_stage([p[SLOT_SA3], branch["skip"]], [p5, f5])
-        token = context.tokenizer(branch["token"], exists_mask(branch["token"]))
-        fused = context.fusion(fp1, context.mix(token.unsqueeze(0))[0])
-        logits = adapter.resume(4, fused, pos, rest)
-        return sa3, logits
-
-    def gradient(active):
-        model.zero_grad(set_to_none=True)
-        sa3, logits = staged(active)
-        loss = video_loss([logits], [batch]).s_v
-        (g,) = torch.autograd.grad(loss, [sa3])
-        return OrderedDict([("sa3", g.detach().to("cpu"))]), logits.detach().to("cpu")
-
-    everything = ("sa4", "skip", "token")
-    repeats = [gradient(everything)[0] for _ in range(3)]
-    total, manual_logits = gradient(everything)
-    parts = {name: gradient((name,))[0]["sa3"] for name in everything}
-    summed = OrderedDict([("sa3", parts["sa4"] + parts["skip"] + parts["token"])])
-    with torch.no_grad():
-        production = model.forward_video([batch], use_checkpoint=False)
-    reference = vc.compare_forward([t.detach().to("cpu") for t in production], [manual_logits])
-    return combine({"manual_staging_equals_forward_video": from_comparator("forward", reference),
-                    "branches_add_up_G": g_compare(total, summed, repeats,
-                                                   comparison_path="sum of the three single-branch gradients vs all "
-                                                                   "branches (no checkpoint)"),
-                    "branch_norms": result("pass", [], **{f"{k}_norm": float(v.double().norm())
-                                                          for k, v in parts.items()},
-                                           note="a zero token branch is not required at zero-init")})
+@case("V-GRAD-3")
+def grad_3(_shared, condition):
+    return gp.finalize_case("V-GRAD-3", condition)
 
 
-@case("V-GRAD-4", setup=_gpu_setup)
-def grad_4(shared, preset):
-    device = shared["device"]
-    model = gx.build_gpu(preset, device).train()
-    gx.set_g_fixture(model)
-    video = gx.gpu_video(gx.S_VIDEO, gx.S_INPUT + 1, device)
-    snap = gx.snapshot(model)
-    repeats = [gx.restored_pass(model, snap, video, use_checkpoint=False) for _ in range(3)]
-    checked = gx.restored_pass(model, snap, video, use_checkpoint=True)
-    region = "the whole window path" if preset == "C0" else "region A"
-    return combine({"forward_and_loss": from_comparator("forward", vc.compare_forward(
-                        repeats[0]["logits"], checked["logits"], repeats[0]["s"], checked["s"])),
-                    "gradient_G": g_compare(repeats[0]["grads"], checked["grads"], [r["grads"] for r in repeats],
-                                            comparison_path=f"checkpoint ({region}) vs checkpoint-free")})
+@case("V-GRAD-4")
+def grad_4(_shared, condition):
+    return gp.finalize_case("V-GRAD-4", condition)
 
 
 @case("V-GRAD-5", setup=_gpu_setup)
@@ -472,41 +301,9 @@ def grad_5(shared, _condition):
 # ---- V-VID -------------------------------------------------------------------------------------------------
 
 
-@case("V-VID-1", setup=_gpu_setup)
-def vid_1(shared, preset):
-    from stage5.s519.loss import video_loss
-
-    device = shared["device"]
-    model = gx.build_gpu(preset, device).train()
-    gx.set_g_fixture(model)
-    video_a = gx.gpu_video((9000, 12000), gx.S_INPUT + 11, device)
-    variants = {"B1": gx.gpu_video((6000, 8000, 7000), gx.S_INPUT + 12, device),
-                "B2": gx.gpu_video((15000,), gx.S_INPUT + 13, device)}
-    snap = gx.snapshot(model)
-
-    def visit(video_b, video=video_a, *, use_checkpoint=True):
-        gx.restore(model, snap)
-        model.zero_grad(set_to_none=True)
-        loss_b = video_loss(model.forward_video(video_b, use_checkpoint=use_checkpoint), video_b)
-        logits_a = model.forward_video(video, use_checkpoint=use_checkpoint)
-        loss_a = video_loss(logits_a, video)
-        names, params = zip(*model.named_parameters())
-        grads = torch.autograd.grad(loss_a.s_v, list(params), allow_unused=True)
-        out = ([t.detach().to("cpu") for t in logits_a],
-               OrderedDict((n, None if g is None else g.detach().to("cpu")) for n, g in zip(names, grads)),
-               loss_a.z_v + loss_b.z_v)
-        del loss_b, logits_a, loss_a, grads
-        return out
-
-    repeats = [visit(variants["B1"], use_checkpoint=False)[1] for _ in range(3)]
-    first, other = visit(variants["B1"]), visit(variants["B2"])
-    changed_a = [dict(video_a[0], features=video_a[0]["features"] + 0.5), video_a[1]]
-    sensitive = vc.compare_forward(first[0], visit(variants["B1"], changed_a)[0])["status"] == "fail"
-    return combine({"forward_F": from_comparator("forward", vc.compare_forward(first[0], other[0])),
-                    "gradient_G": g_compare(first[1], other[1], repeats,
-                                            comparison_path="checkpoint (M-1), A after B1 vs A after B2"),
-                    "sensitivity": verdict({"changing_A_changes_A": sensitive}),
-                    "group_denominator": verdict({"group_Z_differs_with_B": first[2] != other[2]})})
+@case("V-VID-1")
+def vid_1(_shared, condition):
+    return gp.finalize_case("V-VID-1", condition)
 
 
 class _Counter:

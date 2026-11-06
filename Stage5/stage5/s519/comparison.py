@@ -11,9 +11,10 @@ from typing import Any, Mapping, Sequence
 #
 # Input: results[preset][seed] = run result (see RUN_RESULT_KEYS):
 #   complete        the run's completion record (run_complete) exists
-#   parameters      added parameter count (0 for C0)
+#   parameters      parameter count, used only to order candidates. The CLI passes the measured TOTAL: over the common
+#                   backbone, totals and added counts order the presets alike, so the tie-break is the same
 #   epochs[e]       e = 1..20: "ap" (pooled, every epoch); at the fixed epochs also
-#                   "recall_at_fpr" {"0.01","0.05","0.10"}, "dice", "recall", "tp0",
+#                   "recall_at_fpr" {"0.01","0.05","0.10"}, "dice", "recall", "tp0", "gt_positive_videos",
 #                   "per_video_ap" {video: value|None}, "per_video_dice" {video: value|None}
 #   geometry[e]     fixed epochs only (P0 of the validation table): "presence_precision",
 #                   "presence_recall", "remote_fp", "abs_error" {video: |relative error| or None}
@@ -46,6 +47,8 @@ DEGRADATION_RUN = 3
 DEGRADATION_EARLIER = 3
 SAME_LEVEL_Q = 0.0025
 C2_EXTRA_Q = 0.0025
+POSITIONS_DIFFER_NOTE = ("The C1 and C2 representatives sit at different positions: this compares whole configurations "
+                         "(method + position), not the method alone.")
 
 # Remote FP (Policy 6.4), fixed by Q4d-1 (report 37.3): P0 FP POINT counts of gt_frame_far + gt_absent_frame.
 # gt_near is reported as "FP near GT" and gt_scale_undefined (unclassifiable) is not added; both are reported
@@ -166,8 +169,13 @@ def improvement(a, b, epoch: int) -> dict[str, Any]:
 
 
 def _macro_on_common(a, b, epoch: int, field: str) -> dict[str, Any]:
-    """Macro over the videos defined in all six runs; each excluded video keeps which side / seed was undefined."""
+    """Macro over the videos defined in all six runs; each excluded video keeps which side / seed was undefined. Tables
+    covering different videos are an input inconsistency, apart from a legitimate undefined value (report 170.4 C-3)."""
     keys = set(a[SEEDS[0]]["epochs"][epoch][field])
+    for seed in SEEDS:
+        for side in (a, b):
+            if set(side[seed]["epochs"][epoch][field]) != keys:
+                raise ComparisonInputError(f"{field} tables cover different videos")
     excluded: dict[Any, list[str]] = {}
     for v in sorted(keys):
         reasons = [f"{name} seed {s}" for name, side in (("candidate", a), ("base", b)) for s in SEEDS
@@ -241,12 +249,59 @@ def geometry_median(a, b, epoch: int) -> dict[str, Any]:
     return result
 
 
+def frame_presence(a, b, epoch: int, key: str) -> dict[str, Any]:
+    """Frame presence Recall / Precision (Policy 6.4, report 170 K1). Per seed: defined for the base and legitimately
+    undefined (None) for the candidate is a lost definition, a failure of this item. Both undefined, undefined for the
+    base only, an absent key or a non-finite value is undetermined, never 0 and never a loss. A loss and an
+    undetermined seed together stay undetermined with the failure kept. Otherwise the 3-seed mean against the floor."""
+    lost, unknown = [], []
+    for seed in SEEDS:
+        ga, gb = a[seed]["geometry"][epoch], b[seed]["geometry"][epoch]
+        if key not in ga or key not in gb:
+            unknown.append(seed)
+        elif ga[key] is None and gb[key] is not None and _defined(gb[key]):
+            lost.append(seed)
+        elif ga[key] is None or gb[key] is None or not _defined(ga[key], gb[key]):
+            unknown.append(seed)
+    comparison = seed_comparison(a, b, epoch, key, "geometry")
+    comparison.update(lost_seeds=lost, undetermined_seeds=unknown)
+    if unknown:
+        ok = None
+    elif lost:
+        ok = False
+    else:
+        ok = comparison["mean_diff"] >= FRAME_FLOOR
+    return {"ok": ok, "lost": bool(lost), "comparison": comparison}
+
+
+def tp0_counts(a, b, epoch: int) -> dict[str, Any]:
+    """TP0 with its denominator per seed and side (Policy 6.4, report 170.4 C-2). A count outside 0..denominator or
+    denominators that differ are an input inconsistency: the GT-positive videos of the fixed set are one number. An
+    absent value stays undefined, never 0. `defined` is True when every count and denominator is present."""
+    sides = (("candidate", a), ("base", b))
+    tp0 = {name: [side[s]["epochs"][epoch].get("tp0") for s in SEEDS] for name, side in sides}
+    denominators = {name: [side[s]["epochs"][epoch].get("gt_positive_videos") for s in SEEDS] for name, side in sides}
+    every = [*tp0["candidate"], *tp0["base"], *denominators["candidate"], *denominators["base"]]
+    for value in every:
+        if value is not None and (type(value) is not int or value < 0):
+            raise ComparisonInputError("a TP0 count or denominator is not a non-negative integer")
+    present = {v for v in [*denominators["candidate"], *denominators["base"]] if v is not None}
+    if len(present) > 1:
+        raise ComparisonInputError("the TP0 denominators differ between runs of one fixed evaluation set")
+    for name in tp0:
+        for count, denominator in zip(tp0[name], denominators[name]):
+            if count is not None and denominator is not None and count > denominator:
+                raise ComparisonInputError("a TP0 count exceeds its denominator")
+    return {"tp0": tp0, "denominators": denominators, "defined": all(v is not None for v in every)}
+
+
 def non_deterioration(a, b, epoch: int) -> dict[str, Any]:
     """Policy 6.4 non-deterioration at one fixed epoch, checked only once every required value is defined
     (Policy 6.6: evaluation first). Status: undetermined (a required value undefined; failed known checks are
-    still listed) / deteriorated / ok. A P0 video defined for the base but undefined for the candidate is a
-    defined failure (Policy 6.4), not an undefined value."""
+    still listed) / deteriorated / ok. A P0 video, or a frame presence value, defined for the base but undefined for
+    the candidate is a defined failure (Policy 6.4), not an undefined value."""
     checks: dict[str, Any] = {}
+    known_failures: list[str] = []
     comparisons = {key: seed_comparison(a, b, epoch, key) for key in ("dice", "recall", "precision")}
     dice = comparisons["dice"]["mean_diff"]
     checks["pooled_dice"] = None if dice is None else dice >= DICE_FLOOR
@@ -255,17 +310,19 @@ def non_deterioration(a, b, epoch: int) -> dict[str, Any]:
     recall = comparisons["recall"]["mean_diff"]
     checks["point_recall"] = None if recall is None else recall >= POINT_RECALL_FLOOR
     # Point Precision is a required report item, never a rejection condition on its own (Policy 6.4).
-    tp0 = [(a[s]["epochs"][epoch]["tp0"], b[s]["epochs"][epoch]["tp0"]) for s in SEEDS]
-    if all(type(x) is int and type(y) is int for x, y in tp0):
+    counts = tp0_counts(a, b, epoch)
+    tp0 = list(zip(counts["tp0"]["candidate"], counts["tp0"]["base"]))
+    if counts["defined"]:
         checks["tp0"] = (_mean([x for x, _ in tp0]) <= _mean([y for _, y in tp0])
                          and all(x - y <= TP0_PER_SEED_MAX_INCREASE for x, y in tp0))
     else:
         checks["tp0"] = None
-    frame_cmp = {key: seed_comparison(a, b, epoch, key, "geometry")
-                 for key in ("presence_recall", "presence_precision")}
-    frame = {key: value["mean_diff"] for key, value in frame_cmp.items()}
-    for key, value in frame.items():
-        checks[f"frame_{key}"] = None if value is None else value >= FRAME_FLOOR
+    frame_results = {key: frame_presence(a, b, epoch, key) for key in ("presence_recall", "presence_precision")}
+    frame_cmp = {key: value["comparison"] for key, value in frame_results.items()}
+    for key, value in frame_results.items():
+        checks[f"frame_{key}"] = value["ok"]
+        if value["lost"] and value["ok"] is None:   # lost in one seed, undetermined in another: the failure is kept
+            known_failures.append(f"frame_{key}")
     fp = [(a[s]["geometry"][epoch]["remote_fp"], b[s]["geometry"][epoch]["remote_fp"]) for s in SEEDS]
     if all(type(x) is int and type(y) is int for x, y in fp):
         base = _mean([y for _, y in fp])
@@ -275,12 +332,12 @@ def non_deterioration(a, b, epoch: int) -> dict[str, Any]:
         checks["remote_fp"] = None
     geometry = geometry_median(a, b, epoch)
     checks["p0_geometry"] = {"not_deteriorated": True, "deteriorated": False}.get(geometry["status"])
-    failed = sorted(k for k, v in checks.items() if v is False)
+    failed = sorted({*(k for k, v in checks.items() if v is False), *known_failures})
     undefined = sorted(k for k, v in checks.items() if v is None)
     status = "undetermined" if undefined else ("deteriorated" if failed else "ok")
     fp_classes = {side: [x[side_i]["geometry"][epoch].get("fp_classes") for x in ((a[s], b[s]) for s in SEEDS)]
                   for side_i, side in enumerate(("candidate", "base"))}
-    tp0_cmp = {"candidate": [x for x, _ in tp0], "base": [y for _, y in tp0],
+    tp0_cmp = {"candidate": [x for x, _ in tp0], "base": [y for _, y in tp0], "denominators": counts["denominators"],
                "diffs": [x - y for x, y in tp0] if checks["tp0"] is not None else None}
     if tp0_cmp["diffs"] is not None:
         tp0_cmp["diff_stats"] = seed_stats(tp0_cmp["diffs"])
@@ -458,6 +515,15 @@ def c2_extra_effect(c2: str, c1: str, results) -> dict[str, Any]:
             "undefined_vs_c1": {e: v["undefined"] for e, v in nd.items() if v["undefined"]}, "status": status}
 
 
+def representative_positions(c1: Mapping[str, Any] | None, c2: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Policy 6.5. True / False only when both representatives exist; None means not applicable, not "same position"."""
+    if c1 is None or c2 is None:
+        return {"representative_positions_differ": None, "representative_positions_note": None}
+    differ = c1["preset"][-1] != c2["preset"][-1]
+    return {"representative_positions_differ": differ,
+            "representative_positions_note": POSITIONS_DIFFER_NOTE if differ else None}
+
+
 def final_selection(judgements: Mapping[str, dict[str, Any]], results) -> dict[str, Any]:
     """No final winner while any candidate is undetermined (missing / undefined) or held; otherwise C1 / C2
     representatives and the C2-preference rule; no adoptable candidate keeps C0."""
@@ -470,19 +536,22 @@ def final_selection(judgements: Mapping[str, dict[str, Any]], results) -> dict[s
     adoptable = [j for j in judgements.values() if j["state"] == "adoptable"]
     c1 = representative([j for j in adoptable if j["preset"].startswith("C1-")])
     c2 = representative([j for j in adoptable if j["preset"].startswith("C2-")])
+    positions = representative_positions(c1, c2)
     if c1 is None and c2 is None:
-        return {"status": "selected", "selection": "C0", "reason": "no context met the adoption criteria"}
+        return {"status": "selected", "selection": "C0", "reason": "no context met the adoption criteria", **positions}
     if c1 is not None and c2 is not None:
         effect = c2_extra_effect(c2["preset"], c1["preset"], results)
         if effect["status"] == "undetermined":
             return {"status": "undetermined", "reason": "the C2 extra effect over C1 is not established",
-                    "c1_representative": c1["preset"], "c2_representative": c2["preset"], "c2_extra_effect": effect}
+                    "c1_representative": c1["preset"], "c2_representative": c2["preset"], "c2_extra_effect": effect,
+                    **positions}
         choice = c2["preset"] if effect["status"] == "satisfied" else c1["preset"]
         return {"status": "selected", "selection": choice, "c1_representative": c1["preset"],
-                "c2_representative": c2["preset"], "c2_extra_effect": effect}
+                "c2_representative": c2["preset"], "c2_extra_effect": effect, **positions}
     only = c1 or c2
     return {"status": "selected", "selection": only["preset"],
-            "c1_representative": c1["preset"] if c1 else None, "c2_representative": c2["preset"] if c2 else None}
+            "c1_representative": c1["preset"] if c1 else None, "c2_representative": c2["preset"] if c2 else None,
+            **positions}
 
 
 def compare_all(results) -> dict[str, Any]:

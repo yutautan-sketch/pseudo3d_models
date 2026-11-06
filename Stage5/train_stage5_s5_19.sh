@@ -4,11 +4,13 @@
 # comparison (Policy 7.5.2, stage5_s5_19_execution_schedule.csv).
 #
 #   PRESET=C0 SEED=42 RUN_ROOT=/path bash train_stage5_s5_19.sh                    (dry_run: print only)
-#   PRESET=C0 SEED=42 RUN_ROOT=/path MODE=new    STOP_AFTER_EPOCH=1  CONFIRM=1 bash train_stage5_s5_19.sh
-#   PRESET=C0 SEED=42 RUN_ROOT=/path MODE=resume STOP_AFTER_EPOCH=20 CONFIRM=1 bash train_stage5_s5_19.sh
+#   PRESET=C0 SEED=42 RUN_ROOT=/path MODE=new    STOP_AFTER_EPOCH=1  INPUT_CHECK_RECORD=/path APPROVED_PINS_SHA256=<from the approval> CONFIRM=1 bash train_stage5_s5_19.sh
+#   PRESET=C0 SEED=42 RUN_ROOT=/path MODE=resume STOP_AFTER_EPOCH=20 INPUT_CHECK_RECORD=/path APPROVED_PINS_SHA256=<from the approval> CONFIRM=1 bash train_stage5_s5_19.sh
 #
 # Every input below is fixed; the only choices are the preset, the seed, new /
-# resume, the epoch to stop after, the run root and the log verbosity. Any
+# resume, the epoch to stop after, the run root, the input_check record
+# (checks/real_h5/check_stage5_s5_19_inputs.sh), the pins digest fixed by the
+# approval record (never computed here) and the log verbosity. Any
 # mode other than dry_run needs CONFIRM=1 and its own approval (formal runs
 # start only after V0-V3 and the start approval). The child starts with env -i.
 # ------------------------------------------------------------
@@ -32,6 +34,8 @@ MODE="${MODE:-dry_run}"
 STOP_AFTER_EPOCH="${STOP_AFTER_EPOCH:-}"
 VERBOSITY="${VERBOSITY:-normal}"
 CONFIRM="${CONFIRM:-0}"
+INPUT_CHECK_RECORD="${INPUT_CHECK_RECORD:-}"
+APPROVED_PINS_SHA256="${APPROVED_PINS_SHA256:-}"
 
 case "${MODE}" in dry_run|new|resume) ;; *) echo "MODE must be dry_run, new or resume" >&2; exit 1 ;; esac
 case "${SEED}" in 42|100|200) ;; *) echo "SEED must be 42, 100 or 200" >&2; exit 1 ;; esac
@@ -43,7 +47,9 @@ cmd=("${PYTHON}" "${SCRIPT_DIR}/train_stage5_s5_19.py"
   --preset "${PRESET}" --seed "${SEED}" --mode "${MODE}" --stop_after_epoch "${STOP_AFTER_EPOCH}"
   --output_root "${RUN_ROOT}" --train_list "${TRAIN_LIST}" --val_list "${VAL_LIST}"
   --sanity_list "${SANITY_LIST}" --split_manifest "${SPLIT_MANIFEST_PIN}"
-  --init_artifact "${INIT_ARTIFACT}" --device cuda --verbosity "${VERBOSITY}")
+  --init_artifact "${INIT_ARTIFACT}" --input_check_record "${INPUT_CHECK_RECORD}"
+  --approved_pins_sha256 "${APPROVED_PINS_SHA256}"
+  --device cuda --verbosity "${VERBOSITY}")
 
 echo "S5-19 run s519_${PRESET}_seed${SEED}, mode ${MODE}, stop after epoch ${STOP_AFTER_EPOCH:-<unset>}"
 printf '  %q' "${cmd[@]}"; echo
@@ -52,6 +58,8 @@ if [[ "${MODE}" == "dry_run" ]]; then
   exit 0
 fi
 [[ -n "${STOP_AFTER_EPOCH}" ]] || { echo "Set STOP_AFTER_EPOCH (1 for the first segment, 20 otherwise)" >&2; exit 1; }
+[[ -n "${INPUT_CHECK_RECORD}" ]] || { echo "Set INPUT_CHECK_RECORD (the record of a passed input_check)" >&2; exit 1; }
+[[ -n "${APPROVED_PINS_SHA256}" ]] || { echo "Set APPROVED_PINS_SHA256 (the pins digest fixed by the approval)" >&2; exit 1; }
 if [[ "${CONFIRM}" != "1" ]]; then
   echo "MODE=${MODE} starts real work and needs CONFIRM=1 (and its own approval)." >&2
   exit 1

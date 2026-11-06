@@ -42,7 +42,8 @@ S_SINGLE = (20000,)
 # FX-GPU-L (R-3 plan 5.1, table "L"): 15 windows per video, two videos in one update group.
 L_VIDEO = (181628,) + (163161,) * 7 + (163160,) * 7
 L_SEEDS = (S_INPUT + 4, S_INPUT + 5)
-V2_FILES = ("s5_19_v2_fixtures.py", "s5_19_v2_cases_model.py", "s5_19_v2_cases_run.py", "check_dummy_s5_19_v2.py",
+V2_FILES = ("s5_19_v2_fixtures.py", "s5_19_v2_cases_model.py", "s5_19_v2_cases_run.py", "s5_19_v2_g_path.py",
+            "check_dummy_s5_19_v2.py",
             "s5_19_v1_fixtures.py", "s5_19_v1_support.py")
 
 
@@ -222,7 +223,8 @@ class GpuRun(fx.SyntheticRun):
         from stage5.s519.state import load_initial_artifact
 
         load = functools.partial(load_initial_artifact, expected_sha256=self.artifact_sha256)
-        with fx.patched(cli, "_inputs", self.inputs), fx.patched(cli, "load_initial_artifact", load):
+        with fx.patched(cli, "_inputs", self.inputs), fx.patched(cli, "_input_check", self.input_check), \
+                fx.patched(cli, "load_initial_artifact", load):
             return cli.main(self.argv(preset, seed, mode, stop, output_root, verbosity))
 
 

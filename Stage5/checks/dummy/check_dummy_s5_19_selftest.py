@@ -148,6 +148,7 @@ def run_cases() -> dict[str, tuple[bool, str]]:
     zero = OrderedDict((k, torch.zeros_like(v)) for k, v in ref.items())
     comparator_results = [vc.compare_gradients(zero, ref, vc.T_MAX), vc.compare_forward(logits, logits, 0.0, 1e-30)]
     _bookkeeping_cases(case, comparator_results)
+    _g_rule_cases(case)
     return out
 
 
@@ -266,6 +267,235 @@ def _bookkeeping_cases(case, comparator_results: list[dict]) -> None:
              and back[0]["values"]["grad_total_rel"] is None and back[1]["values"]["loss_rel"] is None
              and s["status_counts"]["fail"] == 2, err or str(s))
     case("R:catalog_covers_43_ids", vc.covered_verification_ids() == set(vc.MATRIX_IDS) and len(vc.MATRIX_IDS) == 43)
+
+
+def _g_rule_cases(case) -> None:
+    """The V2 G rules (matrix 7.1a; integration spec A2, A3.2, A5.3 and the boundaries of A2.5)."""
+    import torch
+
+    def t(*v):
+        return torch.tensor(v, dtype=torch.float32)
+
+    def d(*v):
+        return torch.tensor(v, dtype=torch.float64)
+
+    expected = ["a.w", "a.b", "c.w"]
+    groups = {"a.w": "A", "a.b": "A", "c.w": "C"}
+    base = OrderedDict([("a.w", t(1.0, 2.0)), ("a.b", t(3.0)), ("c.w", t(4.0, 5.0))])
+
+    def mod(**changes):
+        out = OrderedDict((k, v.clone()) for k, v in base.items())
+        out.update(changes)
+        return out
+
+    def exact(ref, other):
+        return vc.compare_exact(ref, other, expected, groups)
+
+    # G-R, in the order of A2.2.
+    r = exact(base, OrderedDict(list(base.items())[:2]))
+    case("GR:keys_fail", r["status"] == "fail" and r["structural"] == ["grad_keys"], str(r))
+    same_missing = OrderedDict(list(base.items())[:2])
+    case("GR:same_missing_key_fail", exact(same_missing, same_missing)["status"] == "fail")
+    r = exact(base, mod(**{"a.b": None}))
+    case("GR:none_vs_tensor_fail", r["status"] == "fail" and r["structural"] == ["none_vs_tensor"], str(r))
+    r = exact(mod(**{"a.b": None}), mod(**{"a.b": torch.zeros(1)}))
+    case("GR:none_vs_zero_tensor_fail", r["structural"] == ["none_vs_tensor"], str(r))
+    r = exact(base, mod(**{"a.b": t(3.0).double()}))
+    case("GR:dtype_fail", r["status"] == "fail" and r["structural"] == ["grad_dtype"], str(r))
+    r = exact(base, mod(**{"a.b": t(3.0, 3.0)}))
+    case("GR:shape_fail", r["status"] == "fail" and r["structural"] == ["grad_shape"], str(r))
+    r = exact(base, mod(**{"a.b": t(float("nan"))}))
+    case("GR:non_finite_error", r["status"] == "error" and r["numeric"] == ["grad_non_finite"], str(r))
+    none_all = OrderedDict((k, None) for k in base)
+    r = exact(none_all, none_all)
+    case("GR:empty_comparison_error", r["status"] == "error" and r["structural"] == ["empty_comparison"], str(r))
+    c_none = mod(**{"c.w": None})
+    r = exact(c_none, c_none)
+    case("GR:empty_group_error", r["status"] == "error" and r["structural"] == ["empty_group"], str(r))
+    case("GR:identical_pass", exact(base, mod())["status"] == "pass")
+    case("GR:signed_zero_equal", exact(mod(**{"a.b": t(0.0)}), mod(**{"a.b": t(-0.0)}))["status"] == "pass")
+    both_none = mod(**{"a.b": None})
+    r = exact(both_none, mod(**{"a.b": None}))
+    case("GR:both_none_recorded", r["status"] == "pass" and r["excluded_both_none"] == ["a.b"], str(r))
+    tiny = mod(**{"a.b": t(0.0)})
+    r = exact(tiny, mod(**{"a.b": t(1e-11)}))
+    case("GR:tiny_within_needs_review", r["status"] == "needs_review" and "a.b" in r["tiny"], str(r))
+    r = exact(tiny, mod(**{"a.b": t(1e-9)}))
+    case("GR:tiny_beyond_fail", r["status"] == "fail" and "near_zero_mismatch" in r["numeric"], str(r))
+    r = exact(mod(**{"a.b": t(1e-11)}), mod(**{"a.b": t(1.1e-11)}))
+    case("GR:not_tiny_uses_relative", r["status"] == "fail" and "a.b" not in r["tiny"]
+         and "param:a.b" in r["failing_units"], str(r))
+    r = exact(base, mod(**{"a.w": t(1.0 + 1e-7, 2.0)}))
+    case("GR:rounding_needs_review", r["status"] == "needs_review" and r["numeric"] == [], str(r))
+    r = exact(base, mod(**{"a.w": t(1.01, 2.0)}))
+    case("GR:clear_fail", r["status"] == "fail" and "param:a.w" in r["failing_units"]
+         and "exact_rule" in r["numeric"] and r["structural"] == [], str(r))
+    zero_group = mod(**{"c.w": t(0.0, 0.0)})
+    r = exact(zero_group, mod(**{"c.w": t(1e-3, 0.0)}))
+    case("GR:zero_reference_group_fail", r["status"] == "fail" and "zero_reference_mismatch" in r["structural"]
+         and r["units"]["C"] is None, str(r))
+    # 1 / 1e6 is the double literal 1e-6: exactly at R_REVIEW and B_TOL.
+    one = ["x"]
+    r = vc.compare_exact({"x": d(1e6)}, {"x": d(1e6 + 1)}, one, {"x": "A"})
+    case("GR:at_r_review_needs_review", r["status"] == "needs_review" and r["units"]["whole"] == vc.R_REVIEW, str(r))
+    r = vc.compare_exact({"x": d(1e6)}, {"x": d(1e6 + 2)}, one, {"x": "A"})
+    case("GR:above_r_review_fail", r["status"] == "fail", str(r))
+
+    # V-GRAD-3 branch sum: within B_TOL, not exact equality.
+    sa = {"sa3": torch.ones(1, 4, 5, dtype=torch.float64)}
+    case("GB:identical_pass", vc.compare_branch_sum(sa, {"sa3": sa["sa3"].clone()})["status"] == "pass")
+    case("GB:rounding_pass", vc.compare_branch_sum(sa, {"sa3": sa["sa3"] * (1 + 1e-8)})["status"] == "pass")
+    local = sa["sa3"].clone()
+    local[:, 2, :] += 1e-3
+    r = vc.compare_branch_sum(sa, {"sa3": local})
+    case("GB:channel_local_fail", r["status"] == "fail" and "channel:2" in r["failing_units"]
+         and r["numeric"] == ["branch_sum"], str(r))
+    r = vc.compare_branch_sum(sa, {"other": sa["sa3"]})
+    case("GB:keys_fail", r["status"] == "fail" and r["structural"] == ["grad_keys"], str(r))
+    r = vc.compare_branch_sum({"sa3": None}, {"sa3": None})
+    case("GB:both_none_error", r["status"] == "error" and r["structural"] == ["empty_comparison"], str(r))
+    r = vc.compare_branch_sum(sa, {"sa3": None})
+    case("GB:one_none_fail", r["status"] == "fail" and r["structural"] == ["none_vs_tensor"], str(r))
+    r = vc.compare_branch_sum(sa, {"sa3": sa["sa3"].float()})
+    case("GB:dtype_fail", r["status"] == "fail" and r["structural"] == ["grad_dtype"], str(r))
+    r = vc.compare_branch_sum(sa, {"sa3": torch.ones(1, 4, 6, dtype=torch.float64)})
+    case("GB:shape_fail", r["status"] == "fail" and r["structural"] == ["grad_shape"], str(r))
+    bad = sa["sa3"].clone()
+    bad[0, 0, 0] = float("inf")
+    case("GB:non_finite_error", vc.compare_branch_sum(sa, {"sa3": bad})["status"] == "error")
+    zeros = torch.zeros(1, 2, 1, dtype=torch.float64)
+    r = vc.compare_branch_sum({"sa3": zeros}, {"sa3": zeros + 1e-3})
+    case("GB:zero_whole_fail", r["status"] == "fail" and r["units"]["whole"] is None
+         and "zero_reference_mismatch" in r["structural"], str(r))
+    case("GB:zero_both_pass", vc.compare_branch_sum({"sa3": zeros}, {"sa3": zeros.clone()})["units"]["whole"] == 0.0)
+    a = torch.tensor([[[1.0], [0.0]]], dtype=torch.float64)
+    b = torch.tensor([[[1.0], [1e-9]]], dtype=torch.float64)
+    r = vc.compare_branch_sum({"sa3": a}, {"sa3": b})
+    case("GB:zero_channel_fail", r["status"] == "fail" and r["units"]["channel:1"] is None
+         and r["failing_units"] == ["channel:1"] and "zero_reference_mismatch" in r["structural"], str(r))
+    single = torch.full((1, 1, 1), 1e6, dtype=torch.float64)
+    r = vc.compare_branch_sum({"sa3": single}, {"sa3": single + 1})
+    case("GB:at_b_tol_pass", r["status"] == "pass" and r["units"]["whole"] == vc.B_TOL, str(r))
+    case("GB:above_b_tol_fail", vc.compare_branch_sum({"sa3": single}, {"sa3": single + 2})["status"] == "fail")
+
+    # G-P.
+    case("GP:rel_defined", vc.rel_pair({"x": d(2.0)}, {"x": d(3.0)}, ["x"]) == {"value": 0.5, "kind": "defined"})
+    case("GP:rel_both_zero", vc.rel_pair({"x": t(0.0)}, {"x": t(0.0)}, ["x"]) == {"value": 0.0, "kind": "both_zero"})
+    case("GP:rel_undefined", vc.rel_pair({"x": t(0.0)}, {"x": t(1.0)}, ["x"]) == {"value": None, "kind": "undefined"})
+    case("GP:rel_structural", vc.rel_pair({"x": t(1.0)}, {"x": None}, ["x"])["kind"] == "structural"
+         and vc.rel_pair({"x": t(1.0)}, {}, ["x"])["reason"] == "grad_keys")
+    case("GP:rel_non_finite", vc.rel_pair({"x": t(1.0)}, {"x": t(float("inf"))}, ["x"])["kind"] == "non_finite")
+    case("GP:rel_empty", vc.rel_pair({"x": None}, {"x": None}, ["x"])["kind"] == "empty")
+    r = vc.noise_of([{"x": d(1.0)}, {"x": d(1.5)}, {"x": d(1.25)}], ["x"])
+    case("GP:noise_largest_pair", r["state"] == "defined" and r["value"] == 0.5 and len(r["pairs"]) == 3, str(r))
+    case("GP:noise_undefined", vc.noise_of([{"x": t(0.0)}, {"x": t(1.0)}, {"x": t(0.0)}], ["x"])["state"] == "undefined")
+    case("GP:noise_error", vc.noise_of([{"x": t(1.0)}, {"x": None}, {"x": t(1.0)}], ["x"])["state"] == "error")
+    case("GP:threshold", vc.dp_threshold(1e-5) == vc.DP_FLOOR and vc.dp_threshold(2e-4) == 10.0 * 2e-4)
+    case("GP:d_p1_boundary", (vc.d_p1_met(0.999e-3, 1e-3), vc.d_p1_met(1e-3, 1e-3), vc.d_p1_met(1.001e-3, 1e-3),
+                              vc.d_p1_met(None, 1e-3), vc.d_p1_met(1.0, None)) == (False, True, True, False, False))
+    case("GP:d_p2_boundary", (vc.d_p2_met(0.999e-3, 1e-3), vc.d_p2_met(1e-3, 1e-3), vc.d_p2_met(1.001e-3, 1e-3))
+         == (True, False, False))
+    case("GP:no_k_gp", "K_GP" not in vc.G_CANDIDATES and not hasattr(vc, "K_GP"))
+    r = vc.auxiliary_ratios(2e-3, 3e-3, 1e-3)
+    case("GP:auxiliary_record", abs(r["realised_over_threshold"] - 2.0) < 1e-12
+         and abs(r["d_p1_over_threshold"] - 3.0) < 1e-12
+         and vc.auxiliary_ratios(None, 1.0, None) == {"realised_over_threshold": None, "d_p1_over_threshold": None})
+
+    # Detection tests, record-only negatives, effective size, N3, logits.
+    held = {"a": True}
+    case("GD:error_first", vc.classify_detection(error="x", prerequisites={"a": False}, evidence=True)
+         == {"detection_test": "error", "reason": "x"})
+    case("GD:not_evaluated", vc.classify_detection(error=None, prerequisites={"a": None, "b": True}, evidence=True)
+         == {"detection_test": "not_evaluated", "reason": ["a"]})
+    case("GD:detected_missed", vc.classify_detection(error=None, prerequisites=held, evidence=True)["detection_test"]
+         == "detected" and vc.classify_detection(error=None, prerequisites=held, evidence=False)["detection_test"]
+         == "missed")
+    effect = vc.record_only_effect
+    case("GD:record_only_table",
+         (effect({"detection_test": "detected"}), effect({"detection_test": "missed"}),
+          effect({"detection_test": "not_evaluated", "reason": ["realised_change_nonzero"]}),
+          effect({"detection_test": "not_evaluated", "reason": ["realised_change_nonzero", "d_p2"]}),
+          effect({"detection_test": "not_evaluated", "reason": ["d_p2"]}),
+          effect({"detection_test": "error", "reason": "x"}), effect({}))
+         == ("ignored", "ignored", "ignored", "measurement_invalid", "measurement_invalid", "error",
+             "measurement_invalid"))
+    size = 1e-3
+    case("GD:effective_boundary",
+         (vc.effective_ok(0.9 * size, size), vc.effective_ok(1.1 * size, size), vc.effective_ok(0.89 * size, size),
+          vc.effective_ok(1.11 * size, size), vc.effective_ok(None, size), vc.effective_ok(float("inf"), size))
+         == (True, True, False, False, False, False))
+    case("GD:logits_boundary", (vc.logits_detected(0.5e-5), vc.logits_detected(vc.LOGITS_TOL),
+                                vc.logits_detected(2e-5)) == (False, False, True))
+
+    def n3(**changes):
+        args = dict(comparison_outcome="numeric_fail", normal_control=True, attributed=True, realised_n3=1e-2,
+                    realised_n3c=1e-5)
+        args.update(changes)
+        return vc.n3_detection(**args)
+
+    case("GN:detected", n3()["detection_test"] == "detected")
+    case("GN:ratio_boundary", (n3(realised_n3=1.0, realised_n3c=0.01)["detection_test"],
+                               n3(realised_n3=0.99, realised_n3c=0.01)["detection_test"]) == ("detected", "missed"))
+    case("GN:n3c_zero", n3(realised_n3c=0.0)["detection_test"] == "detected" and n3(realised_n3c=0.0)["ratio_met"])
+    r = n3(realised_n3c=None)
+    case("GN:n3c_undefined", r["detection_test"] == "not_evaluated" and r["ratio_met"] is None
+         and "realised_change_defined" in r["reason"], str(r))
+    r = n3(realised_n3=None)
+    case("GN:n3_undefined", r["detection_test"] == "not_evaluated" and r["ratio_met"] is None, str(r))
+    r = n3(realised_n3=0.0, realised_n3c=0.0)
+    case("GN:n3_zero", r["detection_test"] == "not_evaluated" and r["reason"] == ["realised_change_nonzero"], str(r))
+    case("GN:prerequisites", n3(normal_control=False)["detection_test"] == "not_evaluated"
+         and n3(attributed=False)["detection_test"] == "not_evaluated")
+    case("GN:comparison_error", n3(comparison_outcome="error")["detection_test"] == "error")
+    case("GN:not_failing_is_missed", n3(comparison_outcome="pass")["detection_test"] == "missed")
+
+    # H1: just below, equal to and just above the limit; the states that are not an unmet H1.
+    def at(value):
+        return {"value": value, "kind": "defined"}
+
+    limit = vc.H1_LIMIT
+    r = [vc.h1_unit([at(0.0), at(v)]) for v in (0.999e-3, limit, 1.001e-3)]
+    case("H1:boundary", [x["met"] for x in r] == [True, True, False] and r[1]["max"] == limit, str(r))
+    r = vc.h1_unit([at(0.0), {"value": None, "kind": "reference_norm_zero"}])
+    case("H1:undefined_not_met", r == {"state": "judged", "max": None, "undefined": True, "met": False}, str(r))
+    case("H1:both_zero_met", vc.h1_unit([{"value": 0.0, "kind": "both_zero"}])["met"] is True)
+    case("H1:structural_error", vc.h1_unit([at(0.0), {"value": None, "kind": "structural"}]) == {"state": "error"})
+    case("H1:non_finite_error", vc.h1_unit([{"value": None, "kind": "non_finite"}]) == {"state": "error"})
+    case("H1:distance", vc.g_distance({"x": d(2.0)}, {"x": d(3.0)}, ["x"]) == {"value": 0.5, "kind": "defined"}
+         and vc.g_distance({"x": d(2.0)}, {"x": None}, ["x"])["kind"] == "structural"
+         and vc.g_distance({"x": d(0.0)}, {"x": d(1.0)}, ["x"]) == {"value": None, "kind": "reference_norm_zero"}
+         and vc.g_distance({"x": d(float("inf"))}, {"x": d(1.0)}, ["x"])["kind"] == "non_finite")
+
+    # W2 / H4: a record, with the ratio and the sample size.
+    units = {"whole": ["w"]}
+    same = [{"w": t(1.0, 1.0)} for _ in range(3)]
+    row = vc.w2_rows({"w": t(1.0, 1.0)}, same, units)["whole"]
+    case("W2:within_zero_equal", (row["state"], row["ratio"], row["h4_review"], row["n_production"])
+         == ("met", None, False, 3), str(row))
+    row = vc.w2_rows({"w": t(1.0, 1.1)}, same, units)["whole"]
+    case("W2:within_zero_differs", (row["state"], row["h4_review"]) == ("not_met_needs_investigation", True), str(row))
+    spread = [{"w": t(1.0, 1.0)}, {"w": t(1.0, 1.001)}, {"w": t(1.0, 1.002)}]
+    row = vc.w2_rows({"w": t(1.0, 1.001)}, spread, units)["whole"]
+    case("W2:normal_ratio", row["state"] == "met" and row["h4_review"] is False and row["ratio"] is not None, str(row))
+    row = vc.w2_rows({"w": t(1.0, 1.1)}, spread, units)["whole"]
+    case("W2:h4_review", (row["state"], row["h4_review"]) == ("not_met_needs_investigation", True), str(row))
+    row = vc.w2_rows({"w": t(0.0, 0.0)}, spread, units)["whole"]
+    case("W2:undefined", (row["state"], row["ratio"], row["h4_review"]) == ("undefined", None, None), str(row))
+
+    # Priority, the fixed values, and what must not move.
+    case("GS:priority", vc.worst_status(["needs_review", "inconclusive", "fail", "pass"]) == "fail"
+         and vc.worst_status(["fail", "error"]) == "error"
+         and vc.worst_status(["needs_review", "inconclusive"]) == "inconclusive"
+         and vc.worst_status(["pass", "needs_review"]) == "needs_review")
+    case("GS:candidates", vc.G_CANDIDATES == {
+        "R_REVIEW": 1e-6, "B_TOL": 1e-6, "DP_FACTOR": 10.0, "DP_FLOOR": 1e-3, "H1_LIMIT": 1e-3, "N3_RATIO": 100.0,
+        "NEAR_ZERO_REF": 1e-12, "NEAR_ZERO_DIFF": 1e-10, "LOGITS_TOL": 1e-5, "N12_SIZE_GP_REQUIRED": 1e-2,
+        "N12_SIZE_GP_RECORD": 1e-3} and vc.G_RULES_VERSION == "9" and vc.W2_FACTOR == 1.5
+        and vc.G_EFFECTIVE_RANGE == (0.9, 1.1) and vc.B_MARGIN_REVIEW == 1e-7)
+    case("GS:l1_unchanged", (vc.T_MIN, vc.T_MAX, vc.NOISE_INCONCLUSIVE, vc.TOL_PARAM_REL, vc.NEAR_ZERO_OTHER)
+         == (1e-5, 2e-4, 1e-4, 1e-3, 1e-10))
+    case("GS:catalog_counts", len(vc.expected_cases("V1")) == 229 and len(vc.expected_cases("V2")) == 122
+         and sum(len(vc.V2_CASES[v]) for v in ("V-GRAD-4", "V-GRAD-2", "V-GRAD-3", "V-VID-1", "V-ADP-3", "V-SR-2")) == 41)
 
 
 def main() -> int:

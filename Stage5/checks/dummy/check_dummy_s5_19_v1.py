@@ -52,6 +52,7 @@ CODE_FILES = ("train_stage5_s5_19.py", "train_stage5_s5_19.sh", "infer_stage5_s5
               "stage5/utils/frame_windows.py", "stage5/evaluation/threshold_free.py",
               "stage5/evaluation/provenance.py", "stage5/evaluation/roles.py", "stage5/evaluation/shared_schema.py",
               "stage5/geometry/metrics.py", "stage5/geometry/frame_geometry.py",
+              "train_stage5.sh",  # where the teacher rules of stage5/s519/input_check.py are extracted from
               "external/PointNeXt/openpoints/models/backbone/pointnext.py")
 
 

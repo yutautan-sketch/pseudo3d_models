@@ -20,6 +20,7 @@ from stage5.s519.config import active_record, build_training_contract, requested
 from stage5.s519.errors import S519Error  # noqa: E402
 from stage5.s519.evaluation import predict_split, split_metrics  # noqa: E402
 from stage5.s519.init import initial_state_hashes  # noqa: E402
+from stage5.s519.input_check import verify_entry, verify_history  # noqa: E402
 from stage5.s519.model import build_initial_model  # noqa: E402
 from stage5.s519.presets import ARM_ORDER, check_run_seed  # noqa: E402
 from stage5.s519.records import RunIdentity, SplitInput, write_evaluation_directory  # noqa: E402
@@ -50,6 +51,11 @@ from stage5.utils.split_identity import file_sha256  # noqa: E402
 # M-1 checkpointing is fixed on. The split / seal contract and the role
 # allow-lists are checked before any H5 is opened.
 #
+# Entry order, in every mode (report 157 R2, 159.3): seal / role checks -> check A
+# (the input_check record, with the SHA-256 of all 162 files read again as bytes;
+# no H5 is interpreted) -> check B (resume only: the fingerprint of every earlier
+# attempt of the run) -> the training Datasets -> attempt_start.
+#
 # New start: build the preset -> strict initial-artifact load -> seed the
 # global RNG -> AdamW (+ contract check). Resume: the latest complete epoch of
 # the run is verified and restored in the Policy 7.2.5 order (stage5.s519.
@@ -76,6 +82,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--split_manifest", required=True, help="approved pin name")
     parser.add_argument("--split_contract_pins", default=None)
     parser.add_argument("--init_artifact", required=True)
+    parser.add_argument("--input_check_record", required=True,
+                        help="the record written by checks/real_h5/check_stage5_s5_19_inputs.sh")
+    parser.add_argument("--approved_pins_sha256", required=True,
+                        help="SHA-256 of the whole pins file, as fixed by the approval record")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--verbosity", default="normal", choices=("normal", "quiet"))
     return parser.parse_args(argv)
@@ -107,6 +117,16 @@ def _inputs(args: argparse.Namespace) -> dict[str, Any]:
         "sanity_list_sha256": file_sha256(args.sanity_list),
         "base_index_fingerprint": ordered_index_fingerprint(roles.list_identities(train_paths, label="train_core")),
     }
+
+
+def _input_check(args: argparse.Namespace, inputs: dict[str, Any]) -> dict[str, Any]:
+    """Check A: this launch's inputs are the ones input_check passed, by content. After the seal / role checks of
+    _inputs, before anything else; a separate function so that a synthetic run replaces it as it replaces _inputs."""
+    return verify_entry(args.input_check_record, approved_pins_sha256=args.approved_pins_sha256,
+                        train_paths=inputs["train_paths"], val_paths=inputs["val_paths"],
+                        split_manifest_sha256=inputs["split_manifest_sha256"],
+                        train_identity_sha256=inputs["train_identity_sha256"],
+                        validation_identity_sha256=inputs["validation_identity_sha256"])
 
 
 def _make_optimizer(contract: dict[str, Any]):
@@ -209,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     if device.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA was requested but is not available")
     inputs = _inputs(args)
+    input_check = _input_check(args, inputs)
 
     # Structure and contract requested by this launch (compared with the saved ones at resume).
     model = build_initial_model(args.preset, run_seed)
@@ -228,6 +249,8 @@ def main(argv: list[str] | None = None) -> int:
                 "split_manifest_sha256": inputs["split_manifest_sha256"]}
     settings = {"output_dir": str(Path(args.output_root).resolve()), "verbosity": args.verbosity}
     make_optimizer = _make_optimizer(contract["training_contract"])
+    if args.mode == "resume":
+        verify_history(run.ledger, input_check)  # check B: before the Datasets, in every resume kind
 
     train_dataset = make_s519_dataset(inputs["train_paths"])
     val_dataset = make_s519_dataset(inputs["val_paths"])
@@ -294,7 +317,7 @@ def main(argv: list[str] | None = None) -> int:
                        "next_epoch": None, "stop_after_epoch": TOTAL_EPOCHS, "resumed_from_epoch": TOTAL_EPOCHS,
                        "active_sha256": identity["active_sha256"],
                        "training_contract_sha256": identity["training_contract_sha256"],
-                       "git": code_record()["git"]})
+                       "input_check": input_check, "git": code_record()["git"]})
             try:
                 _finalize(run, identity, args.preset, run_seed, attempt)
             except BaseException as error:
@@ -326,7 +349,8 @@ def main(argv: list[str] | None = None) -> int:
     run.event({"event": "attempt_start", "attempt_id": attempt, "mode": mode, "next_epoch": next_epoch,
                "stop_after_epoch": args.stop_after_epoch, "resumed_from_epoch": resumed_from,
                "active_sha256": identity["active_sha256"],
-               "training_contract_sha256": identity["training_contract_sha256"], "git": code_record()["git"]})
+               "training_contract_sha256": identity["training_contract_sha256"],
+               "input_check": input_check, "git": code_record()["git"]})
     run_identity = RunIdentity(run_id, attempt, args.preset, run_seed, identity["active_sha256"],
                                identity["training_contract_sha256"], inputs["split_manifest"],
                                inputs["split_manifest_sha256"], inputs["train_identity_sha256"],

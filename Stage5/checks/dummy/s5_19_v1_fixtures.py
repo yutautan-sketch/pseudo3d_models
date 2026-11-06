@@ -401,8 +401,10 @@ class SyntheticRun:
     """Synthetic train_core / validation / sanity videos, list files, an initial artifact and a CLI launcher.
 
     train_core: one M = 1 video and one M = 2 video (both supervised); validation: one M = 2 video; sanity: the
-    M = 1 train video. The split contract, the role allow-lists and the fixed artifact hash are the only parts
-    replaced (train_stage5_s5_19._inputs and the expected artifact hash); they are V3 / real-data concerns."""
+    M = 1 train video. The split contract, the role allow-lists, the input_check record and the fixed artifact hash
+    are the only parts replaced (train_stage5_s5_19._inputs, ._input_check and the expected artifact hash); they are
+    V3 / real-data concerns. The comparison with earlier attempts (check B) is not replaced: every attempt carries
+    the same synthetic values of the new contract."""
 
     def __init__(self, root: Path, *, train_specs: Sequence[tuple[int, str]] = ((8, "mixed"), (24, "mixed")),
                  val_specs: Sequence[tuple[int, str]] = ((24, "mixed"),)) -> None:
@@ -432,12 +434,19 @@ class SyntheticRun:
             "base_index_fingerprint": ordered_index_fingerprint(roles.list_identities(self.train, label="train_core")),
         }
 
+    def input_check(self, _args=None, _inputs=None) -> dict[str, Any]:
+        return {"record_sha256": _sha("s5_19 synthetic input_check record"),
+                "input_content_fingerprint": _sha("s5_19 synthetic input content"),
+                "pins_sha256": _sha("s5_19 synthetic pins"), "recompute_seconds": 0.0}
+
     def argv(self, preset: str, seed: int, mode: str, stop: int, output_root: Path,
              verbosity: str = "quiet") -> list[str]:
         return ["--preset", preset, "--seed", str(seed), "--mode", mode, "--stop_after_epoch", str(stop),
                 "--output_root", str(output_root), "--train_list", str(self.lists["train"]),
                 "--val_list", str(self.lists["val"]), "--sanity_list", str(self.lists["sanity"]),
                 "--split_manifest", "synthetic_s5_19_v1", "--init_artifact", str(self.artifact),
+                "--input_check_record", str(self.root / "data" / "synthetic_input_check_not_read.json"),
+                "--approved_pins_sha256", _sha("s5_19 synthetic pins"),
                 "--device", "cpu", "--verbosity", verbosity]
 
     def main(self, preset: str, seed: int, mode: str, stop: int, output_root: Path, *,
@@ -447,7 +456,8 @@ class SyntheticRun:
         from stage5.s519.state import load_initial_artifact
 
         load = functools.partial(load_initial_artifact, expected_sha256=self.artifact_sha256)
-        with patched(cli, "_inputs", self.inputs), patched(cli, "load_initial_artifact", load):
+        with patched(cli, "_inputs", self.inputs), patched(cli, "_input_check", self.input_check), \
+                patched(cli, "load_initial_artifact", load):
             return cli.main(self.argv(preset, seed, mode, stop, output_root, verbosity))
 
     def identity(self, preset: str, seed: int, output_root: Path) -> dict[str, Any]:

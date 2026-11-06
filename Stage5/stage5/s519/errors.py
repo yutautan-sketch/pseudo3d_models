@@ -80,6 +80,15 @@ ERROR_CODES: frozenset[str] = frozenset(
         "resume_state_invalid",
         "resource_ram_low",
         "resource_disk_low",
+        # S5-19 input_check record at the training entry (report 157 R2, 159.3)
+        "input_check_record_invalid",
+        "input_check_pins_invalid",
+        "input_check_expected_mismatch",
+        "input_check_rules_mismatch",
+        "input_check_contract_mismatch",
+        "input_check_set_mismatch",
+        "input_content_changed",
+        "input_check_history_broken",
     }
 )
 

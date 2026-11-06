@@ -6,6 +6,9 @@ One process runs ONE verification ID (matrix 4). Modes:
     gate-v1 --summary PATH     V0 -> V1 -> V2 (matrix 4): the V1 run next to the summary is summarised again from
                                its results / invocations, its recorded sources must equal the current files, and
                                collection complete + every required case passed must hold; exit 0 only then
+    targets-g / run-g --target T   the G targets (matrix 7.1a): one process, one line of g_records.jsonl. The six G
+                               types are then fixed from those records by `run`, without the GPU, and checked again
+                               by `summarize` (integration spec B6)
 
 Reads no private data and no checkpoint other than the ones it writes. The launcher refuses to start without
 CONFIRM_S5_19_V2=1 (GPU use is a separate approval).
@@ -32,12 +35,15 @@ for _path in (str(STAGE5), str(HERE)):
         sys.path.insert(0, _path)
 
 import check_dummy_s5_19_v1 as v1  # noqa: E402  (stage-independent helpers only)
+import s5_19_v2_g_path as gp  # noqa: E402
 import s5_19_verify_common as vc  # noqa: E402
 
 STAGE = "V2"
 HARNESS_FILES = v1.HARNESS_FILES + ("checks/dummy/check_dummy_s5_19_v2.py", "checks/dummy/check_dummy_s5_19_v2.sh",
                                     "checks/dummy/s5_19_v2_fixtures.py", "checks/dummy/s5_19_v2_cases_model.py",
-                                    "checks/dummy/s5_19_v2_cases_run.py")
+                                    "checks/dummy/s5_19_v2_cases_run.py", "checks/dummy/s5_19_v2_g_path.py",
+                                    "checks/dummy/s5_19_v2_reference_backward.py",
+                                    "checks/dummy/check_dummy_s5_19_v2_g_selftest.py")
 CODE_FILES = v1.CODE_FILES + ("infer_stage5.py", "stage5/utils/feature_normalization.py", "stage5/utils/h5_io.py")
 
 
@@ -99,6 +105,7 @@ def mode_run(verification_id: str) -> int:
         raise SystemExit(f"{verification_id} is not a V2 verification ID")
     stream = v1._results_stream()
     srcs = sources()
+    gp.ACTIVE["sources"] = srcs
     statuses: list[str] = []
     try:
         entry = registry().get(verification_id)
@@ -118,7 +125,8 @@ def mode_run(verification_id: str) -> int:
         fx.reset_content()
         fx.seed_verification_rng()
         try:
-            gx.require_cuda()
+            if verification_id not in gp.TYPES:     # a G case is fixed from the saved records, without the GPU
+                gx.require_cuda()
             shared = setup() if setup is not None else None
         except Exception as error:  # noqa: BLE001 - no GPU, a stub in the process, or a broken fixture
             setup_failure = v1._failure(error, "setup")
@@ -219,12 +227,17 @@ def mode_gate_v1(summary_path: Path) -> int:
     return 0 if record["status"] == "pass" else 1
 
 
+def mode_run_g(target: str) -> int:
+    return gp.run_target(target, v1._run_id(), sources())
+
+
 def mode_summarize(results: Path, invocations: Path) -> int:
-    summary = vc.summarize(results, invocations, run_id=v1._run_id(), stage=STAGE, sources=sources())
+    srcs = sources()
+    summary = vc.summarize(results, invocations, run_id=v1._run_id(), stage=STAGE, sources=srcs)
+    summary = gp.recheck_summary(summary, results, os.environ.get(gp.RECORDS_ENV), os.environ.get(gp.INVOCATIONS_ENV),
+                                 v1._run_id(), srcs)
     print(json.dumps(summary, indent=2, sort_keys=True, allow_nan=False))
-    if not summary["collection_complete"]:
-        return 2
-    return 0 if summary["all_required_pass"] else 4
+    return gp.summary_exit(summary)
 
 
 def mode_coverage() -> int:
@@ -250,6 +263,8 @@ def main(argv: list[str] | None = None) -> int:
     summarize.add_argument("--results", required=True)
     summarize.add_argument("--invocations", required=True)
     sub.add_parser("gate-v1").add_argument("--summary", required=True)
+    sub.add_parser("targets-g")
+    sub.add_parser("run-g").add_argument("--target", required=True)
     sub.add_parser("coverage")
     args = parser.parse_args(argv)
     if args.mode == "ids":
@@ -266,6 +281,11 @@ def main(argv: list[str] | None = None) -> int:
         return mode_summarize(Path(args.results), Path(args.invocations))
     if args.mode == "gate-v1":
         return mode_gate_v1(Path(args.summary))
+    if args.mode == "targets-g":
+        print("\n".join(gp.TARGETS))
+        return 0
+    if args.mode == "run-g":
+        return mode_run_g(args.target)
     return mode_coverage()
 
 
