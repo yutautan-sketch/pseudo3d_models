@@ -107,6 +107,7 @@
 - [S19-5（V0）監査資料](s5-19/stage5_s5_19_v0_audit_package.md): 全体静的監査のための変更一覧、Policy・検証仕様との対応、fixture・期待ID・出力形式、実行済みrunとsource、後続残作業、V0-1〜5の回答と反映、外部依存、最終固定の範囲の区分。版10。[source候補](s5-19/stage5_s5_19_v0_source_candidate.sha256)は固定前の値（2026-11-06）。
 - [V0残事項の計画](s5-19/stage5_s5_19_v0_remaining_plan.md): 下書きの結果とsource hashの対応付け、P1/P2の入口からの合成確認の範囲、window集計の入力来歴、D-14／15の測定方法、V0の残監査範囲。版12（報告書§210：(1)〜(5)すべて受入、V0静的監査通過／最終固定作業待ち）。
 - [V0残範囲の静的照合](s5-19/stage5_s5_19_v0_static_review.md): 残事項(5)。`errors.py`、`evaluation_records.py`、推論CLI、学習launcher、diagnose-s519、`stage5/geometry/*`の変更の有無、43 IDとcatalogの対応、V1の一部の本体、Policy §1〜2・§7.3の照合。差異R5-1〜6と回答、照合済み・既存証拠に依拠・後続工程の3区分による全対象の整理（§8）。版6（報告書§210で(5)完了、R5-6解消）。
+- [S19-6の実行手順](s5-19/stage5_s5_19_s19_6_run.sh)と[照合スクリプト](s5-19/stage5_s5_19_s19_6_check.py): 正式S19-6（CPU合成：selftest→A-CMP→4e-4自己検査→V1→回帰）を、段階ごとのgate（HEAD不変、clean、候補98件、J-1環境）と今回のrunの照合つきで実行する外側の手順。`Stage5/`の外に置き、固定sourceは変えない。報告書§219（2026-11-08）。
 - [S5-19 並行作業報告](s5-19/stage5_s5_19_parallel_work_report.md): 再監査待ちの間の調査（Policyとの照合、`openpoints`の依存、H4の集計、資源計画）と下書き（P1/P2、window不一致、E4の手順）、ユーザー判断J-1〜J-12、差異D-01〜D-19。受入ではない。統合は本体報告書§183（2026-11-06）。
 
 - [S5-17共有JSON](../../research/stage5/s5-17/README.md)：S17-4/S17-5と補完集計の共有結果6件
