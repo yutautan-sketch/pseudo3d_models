@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-08 JST |
-| 版 | 216（§216：修正済みJ-1の実行結果） |
+| 版 | 217（§217：文書commitとJ-1の結果、正式S19-6の手順） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | §216：修正済みJ-1（§215.3）は文書commitの前に実行され、clean検査で設計どおり停止（exit=1）。正式S19-6は未開始。文書commitの後に同じJ-1を別のログ名で実行する。GPU検証（V2）、実V3、P1/P2実読取り・実E1〜E4・正式学習は未承認。S19-4受入、H4の留保、再推論前の必須確認、旧結果、internal_test封印を維持する。 |
+| 状態 | §217：文書commit `f668d3d`（文書4件だけ、clean）とJ-1（§216.2、exit=0、98件一致、環境は§215.1と同じ）を照合し、正式S19-6の開始条件を充足。正式S19-6の手順を提出（本節の文書commitの後に実行、未実行）。GPU検証（V2）、実V3、P1/P2実読取り・実E1〜E4・正式学習は未承認。S19-4受入、H4の留保、再推論前の必須確認、旧結果、internal_test封印を維持する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -523,6 +523,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 214 | 2026-11-08 | §214に§213の同期と修正済みJ-1の手順を報告。文書のcommitを依頼。J-1・S19-6は未実行 |
 | 215 | 2026-11-08 | §215にJ-1の実機記録の結果を報告（環境は想定どおり、本体cleanは未充足）。dirtyで止まるJ-1に修正し、文書commitの後の再実行を依頼 |
 | 216 | 2026-11-08 | §216に修正済みJ-1の実行結果を報告（clean検査で停止、exit=1）。文書commitの後の再実行を依頼 |
+| 217 | 2026-11-08 | §217に文書commit（`f668d3d`）とJ-1の結果を記録し、開始条件の充足を報告。正式S19-6の手順を提出（未実行） |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -8769,5 +8770,115 @@ echo "== done"
 ```
 
 **期待：** §215.3と同じ（HEADが文書commitの後のrevision、`clean: yes`、98件`OK`、外部・Python・torch・`openpoints`・native拡張が§215.1と同じ、`exit=0`）。
+
+GPU検証（V2）、実V3、P1/P2の実読取り、実E1〜E4、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、再推論の前の必須確認、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 217. 文書commitとJ-1の結果、正式S19-6の実行手順（2026-11-08 JST）
+
+ユーザーが文書4件をcommitし、その後に§216.2のJ-1を実行した。本チャットは2つのログを静的に照合した。実データ、GPU演算、学習は使っていない。
+
+### 217.1 文書commit
+
+ログ`.tmp/log_261108_s216_commit.log`（SHA-256 `7285ec69921a19b052cbeef4621de4a25726e4008872d454dc394fdc70188801`）、`exit=0`。
+
+| 項目 | 記録 | 判定 |
+| --- | --- | --- |
+| commit前のHEAD | `75b794d0a261695127c13ce1cefe1253e400d1bf` | 固定source revision |
+| commit前の変更 | 文書4件だけ（完全一致の検査で`yes`） | 想定どおり |
+| commit | `f668d3d9030a5dcc50d64bbafac82f9a69fe1f22`（親`75b794d`）、「S5-19: record J-1 environment and clean-check runs (report 213-216)」 | 中身は文書4件だけ |
+| 固定revisionからの`Stage5/`の差 | なし | 一致 |
+| commit後の`git status` | 空、`clean: yes` | 一致 |
+
+### 217.2 J-1（§216.2）
+
+ログ`.tmp/log_261108_s216_j1.log`（SHA-256 `31f33079788e8c46150b933b405760d271d3b27b206eb294e94ad544cd5b413e`）、`exit=0`。
+
+| 項目 | 記録 | 判定 |
+| --- | --- | --- |
+| 実行時revision（HEAD） | `f668d3d9030a5dcc50d64bbafac82f9a69fe1f22` | 文書commitの後 |
+| 固定revisionとの関係、`Stage5/`の差 | 祖先、差なし | 一致 |
+| `git status` | 空、`clean: yes` | 一致 |
+| source候補 | 98件すべて`OK` | 一致 |
+| PointNeXt | `b7ec10fd…`、pointer `db31e0d…`、差は` M openpoints`、`?? openpoints_failed_submodule/`、`?? weight/` | §215.1と同じ |
+| OpenPoints | `c237b59d…`、tree `42834d41…`、`status`は空 | §215.1と同じ |
+| Python、torch | 3.11.15、2.7.1+cu128（CUDA build 12.8）、環境のsite-packages | §215.1と同じ |
+| `openpoints`の解決先 | `Stage5/external/PointNeXt/openpoints/__init__.py` | §215.1と同じ |
+| native拡張 | `…/site-packages/pointnet2_batch_cuda.cpython-311-x86_64-linux-gnu.so`、`b5be00ae…293d` | §215.1と同じ |
+
+**判断：** §213.3の開始条件（文書のみのcommit、実行時revisionと固定source revisionの記録、本体clean、98件一致、修正済みJ-1の成功と記録の対応付け）はすべて満たされた。§215の記録（`exit=0`、dirty）と§216の記録（clean検査で停止、`exit=1`）は保持する。
+
+### 217.3 正式S19-6の手順（§213.3で承認済みの範囲）
+
+本節とその同期（報告書、管理書）は文書の変更なので、**先に文書commit（§217.4の1）を行い、cleanな状態から始める。** 1つのprocessで5段階を順に実行する。各段階の前に、次の4点を確かめる。
+
+- 固定revisionがHEADの祖先であること
+- 両者の間で`Stage5/`の差がないこと
+- 本体がcleanであること
+- 候補98件が一致すること
+
+段階の終了codeが0でなければ、後続を実行しないで止まる。A-CMPとV1は、`summary.json`の収集完了と必須合格も確かめる。自動再実行、期待値の緩和、環境の変更はしない。
+
+| 順 | 段階 | launcher | 期待 |
+| --- | --- | --- | --- |
+| 1 | selftest | `checks/dummy/check_dummy_s5_19_selftest.sh` | exit 0 |
+| 2 | A-CMP | `checks/dummy/check_dummy_s5_19_acmp.sh` | 67件、`collection_complete`と`all_required_pass`が`true`、exit 0 |
+| 3 | 4e-4自己検査 | `checks/dummy/check_dummy_s5_19_4e4_selftests.sh` | 388件（261＋127）全pass、exit 0 |
+| 4 | V1 | `checks/dummy/check_dummy_s5_19_v1.sh` | 229件、`collection_complete`と`all_required_pass`が`true`、exit 0 |
+| 5 | 回帰 | `checks/dummy/check_dummy_s5_19_regression.sh` | 10件すべてexit 0 |
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_261108_s217_s196.log
+bash -euo pipefail -c '
+FIXED=75b794d0a261695127c13ce1cefe1253e400d1bf
+LIST=../docs/stage5/s5-19/stage5_s5_19_v0_source_candidate.sha256
+V=../.tmp/s5_19_verify
+gate() {
+  echo "== gate before $1: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "HEAD $(git --no-optional-locks rev-parse HEAD)"
+  git --no-optional-locks merge-base --is-ancestor "${FIXED}" HEAD; echo "fixed is an ancestor: yes"
+  test -z "$(git --no-optional-locks diff --name-only "${FIXED}" HEAD -- .)"; echo "Stage5 diff from fixed: none"
+  S="$(git --no-optional-locks status --porcelain --untracked-files=all)"; printf "%s\n" "${S}"; test -z "${S}"; echo "clean: yes"
+  test "$(sha256sum -c "${LIST}" | grep -c ": OK$")" = 98; echo "candidates: 98 OK"
+}
+summary() {
+  D="$(ls -1d "$1"/*/ | tail -n 1)"; echo "summary ${D}summary.json"
+  grep -o "\"\(expected_cases\|received_cases\|collection_complete\|all_required_pass\)\": [a-z0-9]*" "${D}summary.json"
+  grep -q "\"collection_complete\": true" "${D}summary.json"
+  grep -q "\"all_required_pass\": true" "${D}summary.json"; echo "summary: collected and all required passed"
+}
+stage() {
+  N="$1"; shift
+  gate "${N}"
+  echo "== stage ${N}: start"
+  rc=0; "$@" || rc=$?
+  echo "== stage ${N}: exit=${rc}"
+  if [ "${rc}" != 0 ]; then echo "STOP: ${N} exit=${rc}; later stages not run"; exit "${rc}"; fi
+}
+stage selftest bash checks/dummy/check_dummy_s5_19_selftest.sh
+stage acmp bash checks/dummy/check_dummy_s5_19_acmp.sh; summary "${V}/acmp_runs"
+stage 4e4 bash checks/dummy/check_dummy_s5_19_4e4_selftests.sh
+stage v1 bash checks/dummy/check_dummy_s5_19_v1.sh; summary "${V}/v1_runs"
+stage regression bash checks/dummy/check_dummy_s5_19_regression.sh
+gate end
+echo "== all five stages exit 0"
+' > "${L}" 2>&1; rc=$?; echo "exit=${rc}" >> "${L}"; tail -n 3 "${L}"
+```
+
+**期待：** 5段階すべてexit 0、各gateで`clean: yes`と`candidates: 98 OK`、A-CMPとV1のsummaryで`collected and all required passed`、最後に`== all five stages exit 0`と`exit=0`。
+
+**受領後の照合（本チャット）：** 各runディレクトリ（`.tmp/s5_19_verify/`の`acmp_runs`、`cpu_4e4`、`v1_runs`、`regression_runs`の新しいもの）の記録を読み、次を確かめて報告する。
+
+- 件数、収集、必須合格、`not_passed`
+- 各結果行の`sources`が候補一覧（A-CMP 75、4e-4 93、V1 74）の値と一致すること
+- 回帰の10件
+- 印字されたSHA-256
+
+S19-6の完了は、正式結果の受領後に別途判断する。
+
+### 217.4 次の工程
+
+1. **文書のcommit（ユーザー）：** 報告書と管理書の2件です（本節と同期）。commitの後にcleanであること。
+2. **§217.3の実行（ユーザー）**と、本チャットによる照合。
 
 GPU検証（V2）、実V3、P1/P2の実読取り、実E1〜E4、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、再推論の前の必須確認、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
