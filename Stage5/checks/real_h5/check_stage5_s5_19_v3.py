@@ -71,19 +71,16 @@ KB, MB = 1024, 1024 * 1024
 LIMITS = {"selftest": rc.Limits(1800.0, 200 * MB), "E1": rc.Limits(600.0, 100 * KB),
           "E2": rc.Limits(600.0, 100 * KB), "E3": rc.Limits(3600.0, 1 * MB)}
 SHARED_BYTES = 1229 * KB  # plan 6.7: one total for the one shared directory of a run, not a limit per stage
-SOURCE_FILES = (
+import check_dummy_s5_19_v2 as _v2  # noqa: E402  (the list of source names; no torch)
+
+# V3 records everything V2 records (the whole S5-19 package and the code list of V1, report 181 V0-2) and what is its own. That the
+# V1 and V2 gates check their own lists is not a reason to shorten this one: V3's record is what ties a V3 result to its source.
+SOURCE_FILES = tuple(dict.fromkeys((
     "checks/real_h5/check_stage5_s5_19_v3.py", "checks/real_h5/check_stage5_s5_19_v3.sh",
     "checks/real_h5/s5_19_real_common.py", "checks/real_h5/s5_19_real_pins.json",
     "checks/real_h5/check_stage5_s5_19_video_scale.py", "checks/dummy/check_dummy_s5_19_v3_selftest.py",
     "checks/dummy/s5_19_real_read_guard.py",
-    "checks/dummy/s5_19_verify_common.py", "checks/dummy/s5_19_v2_g_path.py", "checks/dummy/check_dummy_s5_19_v2.py",
-    "stage5/s519/input_check.py", "stage5/s519/state.py", "stage5/s519/model.py", "stage5/s519/init.py",
-    "stage5/s519/evaluation.py", "stage5/s519/video_data.py", "stage5/s519/errors.py", "stage5/s519/config.py",
-    "stage5/evaluation/provenance.py", "stage5/evaluation/roles.py", "stage5/utils/split_contract.py",
-    "stage5/utils/split_identity.py", "stage5/utils/frame_windows.py", "stage5/utils/h5_io.py",
-    "stage5/utils/feature_normalization.py", "stage5/models/pointnext_s_segmentor.py", "stage5/models/model_factory.py",
-    "evaluate_stage5.py", "infer_stage5.py", "external/PointNeXt/openpoints/models/backbone/pointnext.py",
-)
+    "checks/dummy/check_dummy_s5_19_v2_g_selftest.py", *_v2.source_names())))
 
 
 @dataclass
@@ -628,7 +625,8 @@ GATE_NAMES = frozenset({
 GATE_PART = rc.fields({"status": rc.member("pass", "fail"), "checks": rc.mapping_of(GATE_NAMES, rc.boolean),
                        "run_id": GATE_RUN_ID})
 GATE_RECORD = rc.fields({
-    "schema": rc.member("s5_19_v3_gate_v1"), "selftest_passed": rc.boolean, "v1": rc.maybe(GATE_PART),
+    "schema": rc.member("s5_19_v3_gate_v1"), "selftest_passed": rc.boolean, "sources_present": rc.boolean,
+    "v1": rc.maybe(GATE_PART),
     "v2": rc.maybe(GATE_PART), "gpu_preflight_recorded": rc.maybe(rc.boolean),
     "pins": rc.maybe(rc.fields({"status": rc.member("pass", "fail"), "checks": rc.mapping_of(GATE_NAMES, rc.boolean),
                                 "pins_sha256": rc.maybe(rc.sha256_value)})), "passed": rc.boolean})
@@ -709,13 +707,14 @@ def run_gates(cfg: Config, private_run: Path, *, v1_summary: Path, v2_summary: P
                                limits=cfg.limits["selftest"], expect_outcome=False)
         selftest_passed = outcome.code is None
     record: dict[str, Any] = {"schema": "s5_19_v3_gate_v1", "selftest_passed": selftest_passed, "v1": None, "v2": None,
+                              "sources_present": "missing" not in sources(cfg).values(),
                               "pins": None, "gpu_preflight_recorded": None, "passed": False}
     if not selftest_passed:
         return record
     record["v1"] = gate_v1(v1_summary)
     record["v2"] = gate_v2(v2_summary, current_hash=cfg.current_hash)
     record["pins"] = gate_pins(cfg, v1_summary=v1_summary, v2_summary=v2_summary)
-    passed = all(record[part]["status"] == "pass" for part in ("v1", "v2", "pins"))
+    passed = record["sources_present"] and all(record[part]["status"] == "pass" for part in ("v1", "v2", "pins"))
     if passed and cfg.gpu_preflight_argv:
         target = private_run / "gpu_preflight_DO_NOT_SHARE.txt"
         try:

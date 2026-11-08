@@ -283,6 +283,9 @@ def summarize(results: Path, invocations: Path, *, run_id: str, stage: str,
               sources: Mapping[str, str]) -> dict[str, Any]:
     """Collection (structure, every expected case exactly once) and pass (every required case passed) apart."""
     values, problems = read_lines(results)
+    absent = sum(1 for digest in sources.values() if digest == "missing")
+    if absent:
+        problems.append(f"sources_missing:{absent}")   # a listed file that does not exist cannot be fixed by its hash
     valid_lines: list[bool] = []
     for number, value in enumerate(values, start=1):
         line_problems = validate_record(value, number, run_id=run_id, stage=stage, sources=sources)
@@ -887,7 +890,7 @@ SELFTEST_CASES = (
     "G:negative_noise_error", "G:non_finite_noise_error", "G:threshold_nan_error", "G:threshold_out_of_range_error",
     "E:loss_equivalence_pass", "E:loss_equivalence_fail", "E:not_float64_error",
     "E:shape_broadcastable_mismatch", "E:shape_non_broadcastable_mismatch",
-    "R:summary_missing_case", "R:summary_duplicate_case", "R:summary_unknown_case", "R:summary_exit_code_mismatch",
+    "R:summary_missing_case", "R:summary_refuses_a_missing_source", "R:summary_duplicate_case", "R:summary_unknown_case", "R:summary_exit_code_mismatch",
     "R:summary_not_run_is_not_pass", "R:catalog_covers_43_ids",
     "R:summary_unknown_status", "R:summary_missing_status", "R:summary_missing_field", "R:summary_field_type",
     "R:summary_line_range_bool", "R:summary_line_range_negative", "R:summary_line_range_reversed",

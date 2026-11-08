@@ -4,7 +4,7 @@
 | --- | --- |
 | 作成日 | 2026-11-06 JST |
 | 最終更新日 | 2026-11-06 JST |
-| 版 | 7（§179の受入を反映） |
+| 版 | 11（§185の回答とV0-R1、V0-R2の修正を反映。§186） |
 | 担当 | S5-19実装チャット |
 | 根拠 | 報告書§176（再監査・CPU実行承認）、§174（実装監査）、§172（計画受入・実装承認）、§170（計画監査・K1〜K4回答）、§168.4（計画の依頼）、§9.3・§11.3・§36.5（期待case）、§37.1・§39.3（比較の監査）、Policy §6.3〜6.6・§7.5.1 |
 | 状態 | **版2を§172で受入れ。§3の実装、C-1〜C-5の修正、構文・静的確認まで完了し、§174の修正まで反映し、§176で静的確認上の解消を確認（報告書§177）。A-CMPの開発時CPU実行（run `20261106T072516Z`、67件全pass）を含めて§179で4e-5を受入れた。これはS19-6の正式な判定ではなく、実データへの適用やV3の成立を示さない。** |
@@ -43,7 +43,7 @@
 | C-5 | `final`は両代表を返すが、位置の違いを明示しない | Policy §6.5「最良C1と最良C2の位置が違えば、方式＋位置を含む構成全体の比較と明示」 | 両代表があれば同位置／異位置を真偽値で出力する。**代表が片方しかなければnull（適用外）とし、falseと混同しない。** 異位置なら、方式だけの優劣と読めないことの説明を固定文で出力する |
 | C-6 | 比較CLIはwindow不一致を読まない。値は`metrics.json`にある［コード`evaluation.py:417`］ | Policy §6.5は表示を求めるが採否に使わない。§9.3の入力schema案には含まれていた | **比較CLIへの追加は延期する。省略ではなく必須報告事項である。** 最終報告の工程で集計する。担当・成果物・完了条件は管理書「S19-11の必須報告」に記載（K4） |
 
-補足：`parameters`は、`comparison.py`の説明では追加parameter数だが、CLIが実際に渡して出力する値は**総数**（`measured.total`）である。共通backboneのもとでは総数の順序と追加数の順序が同じなので、tie-breakの結果は変わらない。この前提を明記して、説明の文言だけを実装時に直す（値は総数のまま）。
+補足（§183で訂正）：`parameters`にCLIが渡す`measured.total`は、`module_parameter_counts`が`s519_context`だけを数えるので、**追加parameter数そのものである**（C0は0）。版2〜8の「総数」は誤りだった。`comparison.py`のコメントも§184で直し、§185で承認された（D-12）。判定には影響しない。
 
 ### 2.1 K1の規則（§170.3）
 
@@ -154,7 +154,7 @@
 | 8 | `condition_number` | parameterが同数なら条件番号が小さい方 |
 | 9 | `c2_extra_effect` | 4条件すべて満たしてC2を選ぶ。**両代表が同位置なら位置の違いは偽（C-5）** |
 | 9 | `c2_not_satisfied_prefers_c1` | ΔQ、epoch数、seed数、C1に対する非悪化のそれぞれが欠けるとC1を選ぶ。**両代表が異位置なら真で、方式だけの優劣と読めない説明が出力される（C-5）** |
-| 9 | `c2_undetermined_vs_c1` | 数値条件は満たすがC1に対する非悪化が未定義なら`undetermined`（§37.1-R3） |
+| 9 | `c2_undetermined_vs_c1` | 数値条件は満たすがC1に対する非悪化が未定義なら`undetermined`（§37.1-R3）。**あるepochが失敗、別のepochが未定義でも`undetermined`で、失敗は保持する。数値条件が不成立なら`not_satisfied`のまま（J-3）** |
 | 9 | `no_adoptable_c1` | 採用可能なC1がなければ追加効果を要求せずC2を選ぶ。**位置の違いはnull（適用外）で、falseではない（C-5）** |
 | 10 | `held_blocks_final` | 保留があれば、他に採用候補があっても確定しない |
 | 10 | `none_keeps_c0` | 全候補が不採用（判定不能なし）でC0を保持する。判定不能とは区別する |
@@ -166,7 +166,7 @@
 
 | case | 入力と期待結果 |
 | --- | --- |
-| `identity_mismatch` | `run.json`のpreset、seed、split hashの不一致で停止。**未知名のrunディレクトリで停止する（C-4）。`load_run`の差替えでなく、実際の合成ディレクトリ一覧に対して確認する。** 期待する名前の欠落は停止せず未完了 |
+| `identity_mismatch` | `run.json`のpreset、seed、split hashの不一致で停止。**未知名のrunディレクトリで停止する（C-4）。`load_run`の差替えでなく、実際の合成ディレクトリ一覧に対して確認する。** 期待する名前の欠落は停止せず未完了**同seedの学習契約、同presetの構造の不一致で停止し、欠けたrunは差異としない。コードの違いは止めず、`code_consistency`に件数を出す（J-4）。dirtyは全attemptの明示的な`dirty=True`を数え、不明は`attempts_with_unknown_dirty`に分けてcleanと読ませない（V0-R2）。別名runの拒否の確認は維持する（V0-R1）。** |
 | `checkpoint_hash_binding` | 幾何記録を改変するとcoverageのhash照合でCLIが停止する。coverageも整合させた場合（合成fixtureの操作として記録する。実データの来歴不一致を補正して通す手順にはしない）、checkpoint hash・label・生成元が異なれば、そのrunは未完了となり候補は`undetermined`。manifestのhash改変は`verify_run`で停止 |
 | `run_complete_boundary` | `run_complete`があり`attempt_end`がないrunは完了。`technical_failure`があっても`run_complete`があれば完了。`run_complete`がなければ未完了（§35.2-1） |
 | `shared_has_no_private` | 共有JSONに`private`、動画別の行、identity、pathがない。`geo.write_shared_json`の検査を通る |
@@ -185,7 +185,7 @@ V1と同じ結果管理を使う（`vc.make_record`、`stage="ACMP"`、`vc.summa
 | --- | --- |
 | 出力 | `.tmp/s5_19_verify/acmp_runs/<UTC>/`：`selftest.jsonl`、`results.jsonl`、`invocations.jsonl`、`summary.json` |
 | 判定 | `collection_complete`と`all_required_pass`を分ける。終了codeは0、4、2 |
-| source | V1と同じ範囲（`stage5/s519/*.py`、比較CLI、幾何CLI）＋A-CMPのharness＋直接の依存（`check_dummy_s5_19_v1.py`、`check_dummy_geometry_cli_guard.py`、比較CLI・幾何CLIが直接importする`stage5/geometry/`・`stage5/utils/`の9ファイル）（§174 ACMP-R2） |
+| source | V1と同じ範囲（`stage5/s519/*.py`、比較CLI、幾何CLI）＋A-CMPのharness＋`check_dummy_s5_19_v1.py`、`check_dummy_geometry_cli_guard.py`。依存の一覧はV1の`CODE_FILES`を継承する（§174 ACMP-R2、§181 V0-2） |
 | 値 | 合成の値だけなので既存の`values`を使う。動画は合成番号で、実identityを含まない |
 | 前提 | V1と同じ比較器の自己検査が失敗すれば、全caseを`not_run`にする |
 
@@ -195,7 +195,7 @@ V1と同じ結果管理を使う（`vc.make_record`、`stage="ACMP"`、`vc.summa
 | --- | --- |
 | sourceの依存 | `comparison.py`と比較CLIは既にV1・V2のsourceに含まれる［コード`check_dummy_s5_19_v1.py`］。**C-1〜C-5の修正でV1・V2のsourceは変わる**が、現行runは4e-4の変更で既に再実行が決まっているので、新たな負担はない |
 | A-CMPのharness | V1・V2のsourceに入れない。harnessの修正で前段を無効にしない |
-| 実行順（S19-6） | **selftest → A-CMP → V1 → 回帰。** A-CMPは短時間で、ここで`comparison.py`を直す場合に、V1より先に分かる |
+| 実行順（S19-6） | **selftest → A-CMP → 4e-4自己検査 → V1 → 回帰**（§181 V0-3）。A-CMPは短時間で、ここで`comparison.py`を直す場合に、V1より先に分かる |
 | 開発時の実行 | 4e-5の実装確認として1回実行する（4e-4と同じ扱い）。S19-6の正式な判定は、最終sourceで改めて行う |
 | 回帰 | `check_dummy_s5_19_regression.sh`のlistは変えない。`check_dummy_shell_syntax`が新しい`.sh`も検査する |
 | gate | V2・V3のgateにA-CMPを追加しない。Policy §7.5.1は「正式初期9epochの開始条件」としているので、**S19-6の監査とS19-9の開始承認で、最終sourceとの一致、12 ID・67 caseの収集完了と全必須pass、自己検査の成立を確認する。run IDが存在するだけでは承認しない。** 共通sourceが変わったときは、影響する検証を再確認する |
@@ -213,6 +213,8 @@ V1と同じ結果管理を使う（`vc.make_record`、`stage="ACMP"`、`vc.summa
 | 5 | S19-5（V0）以降 | — | 別途 |
 
 失敗したときは閾値も期待値も結果に合わせない。fixtureの不備なのか比較関数の不備なのかを分類して報告する。
+
+**J-3、J-4（ユーザー採用、§184で適用、§185で方針を受入。動作は未実行）：** J-3でC2対C1の判定は、数値条件の不成立 → `not_satisfied`、次に必須の未定義 → `undetermined`、次に非悪化の失敗 → `not_satisfied`の順になる。§37・§38の回答のうち、数値条件が成立し失敗と未定義が別のepochに共存する場合の優先順を§185.3で改定した。**閾値は変えないが判定の挙動は変わる。** J-4の不一致の判定はfixtureの値でだけ確認し、27 runの実測の一致は確認済みとしない。case数は変わらない。
 
 ## 9. 管理判断の結果（§170）
 

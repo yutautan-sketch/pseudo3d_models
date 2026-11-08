@@ -1504,18 +1504,20 @@ def launcher_cases(case) -> None:
 def _launcher_body(case, guard: rg.Guard) -> None:
     digest = "ab" * 32
 
-    def stub(root: Path, code: int) -> tuple[Path, Path]:
+    def stub(root: Path, code: int, torch_found: bool = True) -> tuple[Path, Path]:
         log = root / "stub_calls.jsonl"
         program = (f'import json,os,sys\nopen({str(log)!r},"a").write(json.dumps({{"argv":sys.argv[1:],"env":dict(os.environ)}})+"\\n")\n')
         recorder = root / "stub_recorder.py"
         recorder.write_text(program, encoding="utf-8")
-        script = (f'#!/bin/bash\nif [[ "${{1:-}}" == "-c" ]]; then echo /stub/torch/lib; exit 0; fi\n'
+        torch_answer = "echo /stub/torch/lib; exit 0" if torch_found else "exit 1"
+        script = (f'#!/bin/bash\nif [[ "${{1:-}}" == "-c" ]]; then {torch_answer}; fi\n'
                   f'"{sys.executable}" -I "{recorder}" "$@"\nexit {code}\n')
         return _executable(root / "python_stub.sh", script), log
 
-    def launch(script: str, env: dict[str, str], *, code: int = 0) -> tuple[int, list[dict[str, Any]], str]:
+    def launch(script: str, env: dict[str, str], *, code: int = 0,
+               torch_found: bool = True) -> tuple[int, list[dict[str, Any]], str]:
         with tempfile.TemporaryDirectory(prefix="s519_launcher_") as tmp:
-            python, log = stub(Path(tmp), code)
+            python, log = stub(Path(tmp), code, torch_found)
             done = subprocess.run(["bash", str(STAGE5 / script)], env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                                   "HOME": os.environ.get("HOME", "/tmp"), "PYTHON": str(python), **env},
                                   capture_output=True, text=True, timeout=60, check=False)
@@ -1571,7 +1573,8 @@ def _launcher_body(case, guard: rg.Guard) -> None:
     case("train_sh:dry_run_starts_nothing", status == 0 and not calls and "dry_run" in text, f"{status} {text[:200]}")
     for key in ("INPUT_CHECK_RECORD", "APPROVED_PINS_SHA256", "CONFIRM", "STOP_AFTER_EPOCH"):
         blocked("train_sh", train, train_full, key, want=1)
-    status, calls, _text = launch(train, {**train_full, "S5_19_EXTRA": "1"})
+    status, calls, _text = launch(train, {**train_full, "S5_19_EXTRA": "1", "PYTHONPATH": "/synthetic/elsewhere",
+                                          "TEACHER_EXPECTED_JSON": "/secret"})
     argv = calls[0]["argv"] if calls else []
     env = calls[0]["env"] if calls else {}
 
@@ -1581,7 +1584,16 @@ def _launcher_body(case, guard: rg.Guard) -> None:
     case("train_sh:arguments_kept", status == 0 and value_of("--input_check_record") == "/synthetic/record.json"
          and value_of("--approved_pins_sha256") == digest and value_of("--preset") == "C0" and value_of("--seed") == "42"
          and value_of("--mode") == "new" and value_of("--stop_after_epoch") == "1", str(argv))
-    case("train_sh:environment_does_not_pass", "S5_19_EXTRA" not in env and "APPROVED_PINS_SHA256" not in env, str(sorted(env)))
+    case("train_sh:environment_does_not_pass", "S5_19_EXTRA" not in env and "APPROVED_PINS_SHA256" not in env
+         and "PYTHONPATH" not in env and "TEACHER_EXPECTED_JSON" not in env, str(sorted(env)))
+    # Report 202.2 (R5-1): the library variables of V2 / V3 reach the child, set explicitly, with the torch lib first.
+    case("train_sh:library_environment", env.get("LD_LIBRARY_PATH", "").startswith("/stub/torch/lib:")
+         and bool(env.get("CONDA_PREFIX")) and env.get("CUDA_HOME") == env.get("CONDA_PREFIX")
+         and env.get("TORCH_CUDA_ARCH_LIST") == "12.0", str({k: env.get(k) for k in (
+             "LD_LIBRARY_PATH", "CONDA_PREFIX", "CUDA_HOME", "TORCH_CUDA_ARCH_LIST")}))
+    status, calls, text = launch(train, train_full, torch_found=False)
+    case("train_sh:no_torch_library_starts_nothing", status == 1 and not calls and "torch_unavailable" in text,
+         f"{status} {len(calls)} {text[:200]}")
     for code in (3, 9):
         status, _calls, _text = launch(train, train_full, code=code)
         case(f"train_sh:child_exit_{code}_reaches_the_caller", status == code, str(status))

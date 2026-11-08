@@ -3,11 +3,11 @@
 | 項目 | 内容 |
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
-| 最終更新日 | 2026-11-06 JST |
-| 版 | 180（§181：V0-1〜5管理回答、現状保存コミット） |
+| 最終更新日 | 2026-11-08 JST |
+| 版 | 211（§211：§210の同期と最終固定の準備） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | §181でV0-1〜5へ回答。現状保存のコミットを行い、V0-2のsource記録補強とV0-3の正式手順同期を実装・監査後に最終sourceを固定する。V0は未完了、S19-6以降の実行は未承認。S19-4受入、既存留保、internal_test封印を維持する。 |
+| 状態 | §211で§210の回答（R5-6の解消、(5)の完了、V0静的監査通過／最終固定作業待ち）を文書へ同期し、固定commitの準備の情報を整理した。コードは変えていない。sourceは未固定のcandidate。正式S19-6の実行、P1/P2実読取り・実E1〜E4・GPU・正式学習は未承認。S19-4受入、H4の留保、旧結果、internal_test封印を維持する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -487,6 +487,37 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 178 | 2026-11-06 | §179にS178と保存ログの監査結果を追記。4e-4・4e-5とS19-4実装段階を受入。管理書の古い進捗表の同期、S19-5への移行、後続残作業と正式検証の境界を明記 |
 | 179 | 2026-11-06 | §180にS19-5（V0）監査資料の提出を記録。§179を管理書・計画・索引へ同期。V0-1〜V0-5の判断を依頼。コード変更なし |
 | 180 | 2026-11-06 | §181にV0-1〜5への回答を追記。現状保存コミットと最終source固定を区別。source依存補強、4e-4自己検査の正式手順追加、履歴script保持、V-CAP-2のV3非追加を決定 |
+| 181 | 2026-11-06 | §182にV0-2の修正とV0-3〜5の同期を報告（監査資料版2）。構文・静的確認のみ。source集合の監査を依頼 |
+| 182 | 2026-11-06 | §183に並行作業の結果の確認と統合を記録（監査資料版3、4e-4計画版16、4e-5計画版9）。§171・§173・§182の記述を訂正。J-3、J-4は未適用。コード変更なし |
+| 183 | 2026-11-06 | §184にJ-3、J-4、D-12の適用を報告（監査資料版4、4e-5計画版10）。構文・静的確認のみ。監査を依頼 |
+| 184 | 2026-11-06 | §183.8にS182再監査結果を追記。既存§183・§184を保持し、確認時点と対象を区別。V0-2〜5の反映確認、外部依存手順・tree一致・旧集計への補足を記録。V0完了・最終固定は未承認 |
+| 185 | 2026-11-06 | §185にS182〜S184と並行作業の統合再監査を追記。J-3改定を受入、A-CMP変数衝突・dirty集計・設定変更来歴の修正を依頼。D/J事項と下書き受入条件を整理。V0完了・最終固定は保留 |
+| 186 | 2026-11-06 | §186にV0-R1〜3の修正、§185.4・§185.5の文書同期、合成確認の計画を報告（監査資料版5、4e-4計画版17、4e-5計画版11）。構文・静的確認のみ |
+| 187 | 2026-11-06 | §187に合成確認の結果を報告。A-CMP 67件、4e-4 386件はpass、V1は226 pass・3 fail。fail 3件は確認の期待値の誤りとして修正し、V1の再実行待ち |
+| 188 | 2026-11-06 | §188にV1の再実行の結果を報告（229件全pass）。§182〜§187の再監査を依頼 |
+| 189 | 2026-11-07 | §189にS186〜S188の再監査を追記。開発時の合格記録とsourceを照合。finalize-onlyの拒否方針を承認し、負例経路・Git取得失敗・文書同期をV0-R4〜6として依頼。V0完了・最終固定は保留 |
+| 190 | 2026-11-07 | §190にV0-R4〜6の修正と合成確認の計画を報告（監査資料版8、4e-4計画版18）。構文・静的確認のみ |
+| 191 | 2026-11-07 | §191に修正後の合成確認の結果を報告（source照合、`git_state`、回帰、A-CMP、4e-4、V1のすべてがpass）。§189〜§191の再監査を依頼 |
+| 192 | 2026-11-07 | §192にS190・S191の再監査を追記。V0-R4・R5を受入、合成結果とsourceを照合。V0-R6の局所的な文書同期を依頼。V0完了・最終固定は引き続き保留 |
+| 193 | 2026-11-07 | §193にV0-R6の残りの同期、下書きの結果とsource hashの対応付けの実装、V0残事項の計画版1を報告。構文確認のみ |
+| 194 | 2026-11-07 | §194に下書きの合成確認の結果を報告（3本・36件全pass、記録したsource hashは現在と一致）。計画版1の監査を依頼 |
+| 195 | 2026-11-07 | §195にS193・S194の管理監査を追記。V0-R6解消、36件・source延べ64項目の対応確認。残事項計画A案・a案を補足条件付きで採用し、限定実装・静的照合の範囲を承認 |
+| 196 | 2026-11-07 | §196にV0残事項(2)〜(4)の実装を報告（計画版3、監査資料版11）。構文・静的確認のみ。(5)は未着手 |
+| 197 | 2026-11-07 | §197に(2)〜(4)の開発時の確認の結果を報告（すべてpass、source hash一致）。§195〜§197の監査を依頼 |
+| 198 | 2026-11-07 | §198にS196〜S197の監査を追記。(2)〜(4)・下書き6ファイルを限定受入。合成結果とsource一致を確認し、親source33件・延べ119項目へ訂正。(5)継続、V0完了・固定は保留 |
+| 199 | 2026-11-07 | §199に§198の同期と件数の確認を報告（親source 33へ訂正、延べ項目数は118のまま）。(5)を継続 |
+| 200 | 2026-11-08 | §200にS199の監査を追記。管理側S198の総数119を118へ訂正し、文書同期を受入。管理書の計画版参照に軽微な同期依頼。(5)継続、V0完了・固定は保留 |
+| 201 | 2026-11-08 | §201に残事項(5)の静的照合の第1版を報告（差異5件、うち判断事項R5-1）。§200.3の管理書の版表記を修正 |
+| 202 | 2026-11-08 | §202にS201の確認結果と管理回答を追記。R5-1案1を採用し、残静的照合の範囲・区切りとR5-2〜5の扱いを指定。V0完了・固定は保留 |
+| 203 | 2026-11-08 | §203にR5-1の修正（学習launcher、4e-4の確認）と§202の同期を報告。構文・静的確認のみ。(5)は継続 |
+| 204 | 2026-11-08 | §204にR5-1の修正後の開発時の確認の結果を報告（すべてpass、source hash一致）。(5)は継続 |
+| 205 | 2026-11-08 | §205にS203・S204の監査を追記。R5-1を環境組立て・伝達の範囲で受入。A-CMP 67、4e-4 388、V1 229とsourceを照合。残静的照合を継続、V0完了・固定は保留 |
+| 206 | 2026-11-08 | §206に残事項(5)の静的照合 版3を報告（3区分の整理、R5-6）。§205.4の状態表記を同期 |
+| 207 | 2026-11-08 | §207にS206の監査とR5-6への回答を追記。照合範囲の整理を受入、案1の限定検査追加を承認。全8組合せ・独立参照・source対応を指定。追加のユーザー判断不要、V0完了・固定は保留 |
+| 208 | 2026-11-08 | §208にR5-6の検査の追加（V-KEY-1 `C2-1`、r/n/fの8組合せ）と§207.4の文書同期を報告。構文・静的確認のみ |
+| 209 | 2026-11-08 | §209にR5-6の検査を含むV1の開発時の結果を報告（229件全pass、8組合せと対照がpass、source一致）。(5)の完了の判断を依頼 |
+| 210 | 2026-11-08 | §210にS208・S209監査を追記。全8組合せ・V1 229件とsourceを確認し、R5-6・(5)を受入。V0静的監査通過、最終固定作業への移行を承認。正式実行は別途 |
+| 211 | 2026-11-08 | §211に§210の同期と最終固定の準備（作業ツリーの状態、98ファイルの追跡の内訳）を報告。コードの変更なし |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -6935,3 +6966,1474 @@ commit自身のSHAをそのcommit内に書こうとせず、commit後のSHAを�
 4. S19-6以降は各段階の実行承認を受けて進む。
 
 今回、コード変更や検証の実行は行っていない。V1・V2・A-CMP・4e-4自己検査の正式実行、P1/P2の準備読取り、E1〜E4、GPU実行、正式学習は未承認。S19-4受入、H4等の既存留保、internal_test封印を維持する。
+
+## 182. V0-2の修正とV0-3〜5の同期（2026-11-06 JST）
+
+§181を確認した。保存commitは`2e47da7`である。V0-2を修正し、V0-3〜5を管理書、4e-4計画（版15）、4e-5計画（版8）、[V0監査資料（版2）](stage5_s5_19_v0_audit_package.md)、[source候補](stage5_s5_19_v0_source_candidate.sha256)（98ファイル）へ同期した。**確認は`py_compile`、`bash -n`、ASTのimport走査だけで、検証は実行していない。** 実データは読んでいない。source集合の監査を依頼する。
+
+### 182.1 V0-2の修正（資料§7.1）
+
+| 記録 | 変更前 | 変更後 |
+| --- | --- | --- |
+| V1 | 52 | 74 |
+| V2 | 63 | 82 |
+| A-CMP | 62 | 75 |
+| V3 | 30 | 89 |
+| 4e-4（`sources.txt`） | 16 | 93 |
+
+- V1の`CODE_FILES`を1か所の正とし、V2、A-CMP、V3は継承する。追加した22件は、指摘の8件と段階間の漏れ、`external/`の`build.py`と`base_seg.py`（`runtime.SOURCE_FILES`に既にある）である。
+- V3は自身のファイル＋V2の全一覧とし、`stage5/s519/*.py`全部を含む。4e-4の`sources.txt`はlauncherがV3の定義から生成する。
+- **`missing`の拒否：** `vc.summarize`が`sources_missing:<件数>`を問題として収集不完全にする。V3は実データを開く前のgateでも拒否する（`sources_present`）。`missing`のまま固定する経路はない。
+- 変更したのはsource一覧の定義、`vc.summarize`、V3のgate、自己検査のcase（`R:summary_refuses_a_missing_source`、`parent:a_listed_source_missing_opens_nothing`）である。**比較・学習・推論の本体は変更していない。**
+
+**確認した範囲：** ASTによる、リポジトリ内で解決できるimportの推移的な走査で、修正後はV1、V2、V3の記録の外に出るファイルがない。A-CMPの外に残る`s5_19_v1_cases_*`は`v1.registry()`の中だけのimportで、A-CMPは呼ばない。
+
+**確認していない範囲：** `openpoints.*`の内部、動的なimport、データファイル、インストール済みパッケージ。資料§7の「実害はV1・V2の共通の抜けに限られる」は、§181.3に従って削除した。
+
+### 182.2 新たに分かったこと：`external/`はリポジトリのcommitで固定されない
+
+**`Stage5/external/`は`Stage5/.gitignore`で除外され、独自の`.git`を持つ。** commitはbackboneのコードを固定しない。ファイルhashで記録するのは3ファイルだけで、残りはrevisionの記録と対応させる必要がある（§181.3の外部依存の確認）。
+
+| 対象 | 今回の読取り（このworkspace） | 基準との対応 |
+| --- | --- | --- |
+| PointNeXt | `b7ec10fd8b9acdb1c3b18e557f0d3465eb919164` | 一致 |
+| OpenPoints | `c237b59d1f6ca65d66bb53abed19434a2aa09eee`、変更なし | 一致 |
+| pointer | `openpoints`は` M` | 基準の「pointer `db31e0d`とtree同一」と整合。treeの同一性は今回確かめていない |
+| 未追跡 | `openpoints_failed_submodule/`、`weight/` | importの経路に入るかは調べていない |
+
+**提案：** S19-6以降の各段階の前に、資料§1.1のコマンドでrevisionを実機で確認し、記録する。自動照合は実装しない（§181.3）。判断を依頼する。
+
+### 182.3 同期の内容
+
+| ID | 反映 |
+| --- | --- |
+| V0-1 | 保存commitと最終固定を分けて記載した。候補はcandidateのまま |
+| V0-3 | S19-6の順序を selftest→A-CMP→4e-4自己検査→V1→回帰 に更新した（管理書、4e-4計画§9、4e-5計画§7）。独立の結果として管理する |
+| V0-4 | 履歴と現役の依存を分けて記載した |
+| V0-5 | V-CAP-2をV3へ追加せず、任意枠を今回選ばないことを記載した（管理書、4e-4計画§1、資料§7） |
+| §181.3 | 資料§8を「新規ファイルなら常に無影響」としない表現へ改めた |
+
+### 182.4 開発時の結果との関係
+
+修正でA-CMP run（62ファイル中4）と4e-4 run（16ファイル中3）の記録と現在のsourceに差が出た。**差はsource定義と自己検査で、受入は当時のsourceに対して維持される。** 正式な検証はS19-6以降である。修正した定義そのものの動作は、最終sourceの実行で初めて確認される。
+
+### 182.5 次の依頼と境界
+
+更新差分とsource集合の監査、全体静的監査の残指摘の提示を依頼する。解消後に別commitで最終revisionとhash集合を固定する。P1・P2のscriptは未実装である。
+
+V1・V2・A-CMP・4e-4自己検査の正式実行、P1/P2の準備読取り、E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 183. 並行作業の結果の確認と統合（2026-11-06 JST）
+
+再監査待ちの間に別チャットで行った調査と下書きの結果（[並行作業報告](stage5_s5_19_parallel_work_report.md)版4）を確認し、統合した。**本節のコード変更はない。** 並行作業の結果は受入でも正式な検証でもない。再監査の材料として提出する。
+
+### 183.1 本チャットで独立に確認したこと
+
+並行作業報告をそのまま転記せず、次を確かめた。読み取りと集計だけで、検証は実行していない。
+
+| 対象 | 結果 |
+| --- | --- |
+| source候補 | 98件すべて`sha256sum -c`でOK。§182の提出時から変わっていない |
+| 実機ログ `.tmp/log_261106_parallel_selfchecks.log` | SHA-256 `3c6adda9…`が一致（3,563 byte）。3本ともexit 0、17＋3＋16＝36 case、failed 0。Traceback、warningなし |
+| 下書き6ファイル | SHA-256が報告と一致。`py_compile`、`bash -n`成功。更新時刻はログ（09:08 UTC）より前で、ログと現在のsourceは矛盾しない。ただしログにhashはない |
+| 下書きの記録との交差 | 新規6ファイルはどのsource記録にも入らず、`stage5/s519/`は21ファイルのまま |
+| P2の順序 | `verify_checkpoint`、`verify_run_contract`の後に`torch.load`する。pinsへ書く経路はない（hashのみ） |
+| H4の集計 | `summary.json`から再計算し、54行、ID別26・21・4・2・1、unit別32・7・5・5・3・1・1、経路Q 34・R 20、比の最小1.51・中央値1.75・最大3.77が一致 |
+| tree | `db31e0d`と`HEAD`の差分は空 |
+| `openpoints_failed_submodule/`、`weight/` | Pythonファイル0件 |
+| native拡張 | `subsample.py:8`のimport、`.gitignore:22`の`build/`、`build/`内の`.so`を確認 |
+| D-03、D-08、D-09、D-12、D-18 | コードで確認し、報告のとおり |
+
+**確かめていないこと：** A2の62／187 moduleの数の再計算、A1の全行の照合、D-系のその他、下書きscriptの全行。**コード監査の代わりにならない。**
+
+### 183.2 これまでの報告の訂正
+
+| 箇所 | 誤り | 正しい内容 |
+| --- | --- | --- |
+| §171.2、§173.1、4e-5計画（版2〜8）、`comparison.py`のコメント | `parameters`の値を「総数」と書いた。**§170.4は総数か追加数かを誤記しないよう求めていた** | `measured.total`は`module_parameter_counts`が`s519_context`だけを数える**追加parameter数そのもの**である（C0は0）。判定には影響しない。計画は訂正した。コメントの修正はコードの変更なので未適用（D-12） |
+| §182.1 | 「`build.py`と`base_seg.py`（`runtime.SOURCE_FILES`に既にある）」 | `runtime.SOURCE_FILES`にあるのは`base_seg.py`と`pointnext.py`で、`build.py`はない（D-18） |
+| §182.2 | treeの同一性は確かめていない | 同一である（tree `42834d41…`、差分なし） |
+| §182.2 | 未追跡のものがimport経路に入るかは調べていない | 入らない |
+
+### 183.3 並行作業の結果
+
+| 作業 | 結果 | 状態 |
+| --- | --- | --- |
+| Policyとコードの照合 | 数値、preset、初期化、loss、更新、評価、採否の式に矛盾は見つからず、記録の不足と優先順の疑問を一覧にした。**未読の範囲がある**（並行作業報告§1.3） | 全体監査の代わりではない |
+| `openpoints.*`の依存 | 到達62／187 module。hashの対象は3ファイルで、残りはrevisionに依存。**native拡張の`pointnet2_batch_cuda`はhashでもrevisionでも固定されない** | 静的確認。実機の読込み先は未確認 |
+| H4の集計 | 条件別、unit別に集計した。**原因は未確定のままで、§155の判断は変わらない** | 参考 |
+| 記録と資源計画 | 理論量は一致。起動時間とpeak RSSは今の記録から取れない。V2の合成測定は実データの保証に使わない | 見比べのみ |
+| P1/P2の下書き | script、launcher、合成の確認。合成16 case pass | **未受入。実読取りとlauncherは未実行** |
+| window不一致の下書き | 集計script、合成17 case、実際の`split_metrics`との結合3 case pass | **未受入。実結果には未適用** |
+| E4の上限 | 合計サイズの確認手順と見積りの式まで。値は決めない | 未実行 |
+
+合成の確認で通っていない経路（launcher、実processの`worker_main`、既定の契約解決とcheckpoint読込みなど）は並行作業報告§6.4にある。P1/P2は実読取りで初めて通る経路があるので、失敗しても自動で再実行しない。
+
+### 183.4 ユーザーの判断（結果の伝達）
+
+J-1〜J-12は、並行作業中にユーザーが推奨を採用した（並行作業報告§9）。Policyは変更していない。
+
+| ID | 内容 | 反映 |
+| --- | --- | --- |
+| J-1 | 外部依存（revision 2つ、`openpoints`の解決先、native拡張のpathとSHA-256）を、S19-6以降の各段階の前に実機で確認し記録する | 監査資料§1.1、§9、管理書 |
+| J-2 | 正式な段階はcommit済みでdirtyでない状態で始め、`git_dirty`を受入で確認する | 監査資料§9、管理書 |
+| **J-3** | C2対C1で、数値条件を満たし、あるepochが`deteriorated`、別のepochが`undetermined`なら`undetermined`とする。数値条件が不成立なら`not_satisfied`のまま | **未適用。** §183.5 |
+| **J-4** | 比較CLIで同seedの`training_contract_sha256`、同presetの`active_sha256`の一致を確認して不一致で停止し、コードの一致は共有JSONに要約する | **未適用。** §183.5 |
+| J-5〜J-7 | P1はhashのみ、provenanceは複製しない、過去のhashは実行承認で固定して渡す | 下書きと4e-4計画に反映 |
+| J-8 | 下書きの合成の確認は独立に管理し、V0-3の順序、43 ID、A-CMPに混ぜない | 管理書 |
+| J-9 | window不一致の共有は集計のみで、動画別の行はprivateのみ | 下書きに反映 |
+| J-10 | E4の`R_hash`を測らず、合計サイズから保守的に実行承認で上限を決める | 並行作業報告§6.3 |
+| J-11 | 並行作業の補助の実行の追認 | 記録のみ |
+| J-12 | 退化の開始時点、補助bestなどの表は比較CLIを変えず、S19-11の集計scriptで作る | 残作業 |
+
+### 183.5 判断をお願いする点
+
+**J-3、J-4の適用の時期。** どちらも`comparison.py`と比較CLIを変えるので、source候補の再生成と監査が必要である。§182の提出後の変更になる。
+
+**提案：再監査の前に適用し、§182の差分とまとめて一度に監査する。** 別々に監査すると同じファイルを二度見ることになる。修正案は並行作業報告§9.2にあり、未適用で`py_compile`も未実施である。J-3は§37・§38で受入済みの扱い（既知の値で成否が決まるものは`not_satisfied`）の一部を変えるので、管理側の確認を明示して受けたい。J-4は、A-CMPの合成runが条件を満たすかを確認する必要がある。
+
+**同時に直すか判断してほしい差異：** D-12（コメントの誤り）は同じファイルなので一緒に直すことを提案する。
+
+### 183.6 差異の一覧（並行作業報告§7、すべて未修正）
+
+| 重要度（暫定） | ID | 内容 | 扱いの提案 |
+| --- | --- | --- | --- |
+| 中 | D-01、D-07 | native拡張と`external/`のrevisionがrunの記録にない | J-1の手順で対応。コード変更なし |
+| 中 | D-02 | 比較CLIが27 run間の契約・構造・コードの一致を見ない | J-4 |
+| 中（疑問） | D-03 | C2対C1の、失敗と未定義の優先 | J-3 |
+| 中 | D-08、D-09 | runの`source_sha256`は34ファイルで範囲が狭い。V3にdirtyの確認がない | J-2の手順で対応。コード変更なし |
+| 低 | D-04、D-13、D-14、D-15 | 変更設定の来歴、LR、起動時間、peak RSSの記録 | 全体監査で判断。`runtime.py`、学習CLIの変更はsource全体に及ぶ |
+| 低 | D-05、D-06 | 退化の記録、共有の表 | J-12 |
+| 低 | D-10、D-11 | 4e-4計画の文言 | **本節で計画を修正した** |
+| 低 | D-12 | `comparison.py`のコメントの誤り | §183.5 |
+| 低 | D-16、D-19 | GBとGiBの混在、資料§3の節の省略 | 全体監査で判断 |
+| 低 | D-17 | `git status`の副作用 | **資料§1.1を修正した** |
+| 低 | D-18 | §182の記述 | **§183.2で訂正した** |
+| 低 | **D-20**（統合時に確認） | 4e-4計画§4.2、§7は完全な記録に`bound_to`の生値を挙げるが、`make_record`にも`input_check`にもない | 計画に注記した。読まない現行の実装で問題ないかを全体監査で確認してほしい |
+
+### 183.7 同期した文書と次の工程
+
+監査資料（版3）、4e-4計画（版16）、4e-5計画（版9）、管理書、`FILES.md`（並行作業報告の記載のみ。下書き6ファイルは受入後に追加）を更新した。`Stage5/`のファイルは本節で変更していない。
+
+**下書きと並行作業報告は未コミットである。** `prov.git_state`の`dirty`はcommitまで真になる。正式な段階の前にcommitが要る（J-2）。
+
+次は、§183.5の判断、J-3・J-4の適用（判断された場合）、§182と合わせた再監査、全体静的監査の残指摘の解消、別commitでの最終固定である。開発時のA-CMP・4e-4 runはV0-2の修正前のsourceに対するもので、修正後の定義はまだ実行していない。
+
+V1・V2・A-CMP・4e-4自己検査の正式実行、P1/P2の準備読取り、E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+### 183.8 管理回答：S182と更新文書の再監査結果（2026-11-06 JST）
+
+**記録の対象・時点：** 本項は、管理チャットが先に回答したS182時点の再監査結果を収録する。追記時には並行作業の統合を記した既存§183とJ-3／J-4適用の§184が存在するため、両節を保持してここへ追記した。以下のhash照合・構文確認はS182監査時点のものであり、§183の並行作業全体や§184の新しいコード差分を監査・承認した記録ではない。
+
+#### 183.8.1 確認結果
+
+S182、更新された監査資料・計画・管理書、関連するsource定義・集計・gateのコード差分を確認した。**V0-2のsource記録補強とV0-3〜5の同期は妥当と判断する。** S182時点の候補98ファイルのhashは全件一致し、変更Python 7ファイルのAST構文確認、4e-4 CPU launcherの`bash -n`、`git diff --check`に問題はなかった。検証スクリプトの実行はしていない。
+
+#### 183.8.2 最終固定前の補足
+
+| 項目 | 管理回答 |
+| --- | --- |
+| 外部依存の確認手順 | 手動確認案は採用可能。ただしrevisionだけでは未コミット変更を検出できないため、PointNeXt側の`status --short`も記録する。OpenPoints側の状態確認も維持する。未追跡ディレクトリについては実際のimport先への影響を正式実行前に確認・記録する |
+| OpenPointsのtree一致 | 管理側でも`c237b59…`のHEADと`db31e0d`のtreeを読み取り、両者が`42834d4120c6bd7ba8d767651cbd83acc92af9d8`で一致することを確認した。S182時点の資料の「今回未確認」は更新可能。実機でも対象revision・作業ツリーの対応を確認する |
+| 監査資料§2の旧集計 | 保存commit前の「未追跡22件」等が残っていたため、現時点へ再集計するか、過去時点の集計であることを明記する。保存commit後の作業ツリーと混同しない |
+
+上記はS182への回答である。既存§183.1〜2ではtree一致や未追跡ディレクトリ等について追加調査・訂正が報告されているため、次の統合監査ではその対応を照合し、既に解消した確認を重複要求しない。ただし今回の追記だけで、並行作業の全所見・下書き・§184の修正を受け入れたとは扱わない。
+
+#### 183.8.3 判定と次工程
+
+**V0全体の完了と最終source固定は、まだ承認しない。** 今回確認したのはS182の更新差分であり、全体静的監査と補足事項の確認が残る。§184までの新しい変更を含めて、対象source候補と文書の整合を改めて確認する必要がある。
+
+S19-4の受入、H4等の既存留保、internal_test封印を維持する。正式CPU・GPU検証、P1/P2の準備読取り、実E1〜E4、正式学習への新たな実行承認は与えていない。本追記は報告書だけの変更であり、コード・source候補を変更していない。
+
+## 184. J-3、J-4の適用（2026-11-06 JST）
+
+ユーザーの判断（§183.5）に基づき、J-3とJ-4を適用した。**確認は`py_compile`と未使用import・未定義名の簡易検査だけで、修正もcaseも実行していない。** 実データは読んでいない。§182、§183とまとめて再監査を依頼する。
+
+### 184.1 修正
+
+| ID | ファイル | 修正 |
+| --- | --- | --- |
+| **J-3** | `stage5/s519/comparison.py`の`c2_extra_effect` | 数値条件の不成立 → `not_satisfied`、次に未定義 → `undetermined`、次に失敗 → `not_satisfied`の順にした。**数値条件を満たし、あるepochが失敗、別のepochが未定義の場合だけ、`not_satisfied`から`undetermined`に変わる。** 失敗は`non_deterioration_vs_c1`に残る |
+| **J-4** | `compare_stage5_s5_19_runs.py` | `check_run_consistency`：同seedの`training_contract_sha256`、同presetの`active_sha256`の不一致で停止し、欠けたrunは差異としない。`code_summary`：`attempt_start`の`git`から、attempt数、異なるheadの数、dirtyの数、revisionのないattempt数を共有JSONの`code_consistency`へ出す。件数だけで判定はしない |
+| D-12 | `comparison.py`のコメント | `parameters`を追加parameter数と正した。**§183.5で提案し、明示の回答はなかったが、同じファイルで判定に影響しないので合わせて直した。** 不要なら戻す |
+
+閾値、catalog、12 ID・67 case、Policyは変更していない。§9.2の修正案からの差は、件数の項目名を確定したことだけである。
+
+### 184.2 追加した確認（case数は変わらない）
+
+| case | 追加した内容 |
+| --- | --- |
+| `A-CMP-9:c2_undetermined_vs_c1` | epoch 5が失敗、epoch 10が未定義で`undetermined`、失敗の保持、数値条件が不成立なら`not_satisfied` |
+| `A-CMP-12:identity_mismatch` | seedの間で契約が違うのは正常、同seedの契約の不一致と同presetの構造の不一致で停止し共有JSONなし、欠けたrunは差異としない、コードの違いは止めず件数を出す、実ファイルのrunが確認に必要な値を持つ |
+
+§183.5の懸念（A-CMPの合成runが条件を満たすか）は、次のように扱った。fixtureの表は`identity`を持たないので確認の対象外で、既存のcaseは影響を受けない。実ファイルの経路はrunが1本なので不一致が起きない。**J-4の不一致の判定はfixtureの値でだけ確認する。実ファイルのrunの間で値が期待どおり一致することは、正式な学習のrunで初めて確かめられる。** `build_training_contract`がpresetを含まず、`active_record`がseedを含まないことはコードで確認した。
+
+### 184.3 source候補
+
+98ファイルの集合は変わらない。hashが変わったのは`checks/dummy/s5_19_acmp_cases.py`、`checks/dummy/s5_19_acmp_cases_cli.py`、`compare_stage5_s5_19_runs.py`、`stage5/s519/comparison.py`の4件で、source候補と監査資料の付録を再生成した。**candidateであり固定ではない。**
+
+### 184.4 次の工程と未確定の事項
+
+- 再監査：§182のsource集合、§183の統合、本節の修正。**J-3は§37・§38で受入済みの扱いの一部を変えるので、確認をお願いする。**
+- 全体静的監査の残指摘の解消の後、別commitで最終revisionとhash集合を固定する。
+- **V0-2、J-3、J-4の修正後の定義は一度も実行していない。** 開発時のA-CMP・4e-4 runはいずれも修正前のsourceに対するものである。
+
+V1・V2・A-CMP・4e-4自己検査の正式実行、P1/P2の準備読取り、E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 185. 管理回答：S182〜S184・並行作業を含む統合再監査（2026-11-06 JST）
+
+### 185.1 対象・確認方法・総合判定
+
+S182のsource補強、既存S183（S183.8の限定監査を含む）、S184のJ-3／J-4、並行作業報告、V0監査資料・候補一覧、4e-4／4e-5計画・管理書、および関連する変更コードと新規下書き6ファイルを照合した。並行作業のD-01〜20とJ-1〜12は、以下の回答で扱いを整理する。
+
+**J-3の改定とJ-4の方針は受け入れる。ただしコード修正と文書同期が必要であり、V0完了・最終source固定は承認しない。** 下書き6ファイルの正式受入も保留する。今回の静的監査は本体の全経路を実行して保証するものではなく、並行作業報告§1.3・§13の未確認範囲を解消済みとは扱わない。
+
+今回の確認結果：
+
+- 変更・新規Python 16ファイルのAST構文確認、shell 2ファイルの`bash -n`、`git diff --check`に問題なし。
+- 現在のsource候補98ファイルは全件SHA-256一致。候補の整合確認であり、固定・動作合格ではない。
+- `.tmp/log_261106_parallel_selfchecks.log`は3,563 bytes、SHA-256 `3c6adda95f97e013848890a86946668b2fa9510246b400d3610e63d34c982f5a`。17＋3＋16＝36 caseのpassと3コマンドのexit=0を確認した。ただし実行時source hashがログにないため、現在の下書きへの厳密な帰属は未確定。
+- 管理側では検査スクリプトの動作実行、GPU・実データ読取り・学習を実施していない。旧A-CMP／4e-4の合格をS182・S184の変更後の合格へ読み替えない。
+
+### 185.2 最終固定前に修正する事項
+
+| ID | 重要度 | 確認結果・必要な対応 |
+| --- | --- | --- |
+| V0-R1 | 高 | `s5_19_acmp_cases_cli.py::_identity_mismatch`で、別名runの終了コードを受けた`other_code`が後続の同名関数定義で上書きされ、`other_out`もコード差異確認の出力へ上書きされる。最後の`any_other_directory_stops`は関数と整数2を比較するため必ず偽となる。終了コード・出力先・fixture変更関数を別名にし、元の「別名runを拒否し共有JSONを作らない」検査と、新しいコード差異集計検査の両方を維持する。期待値を緩めない |
+| V0-R2 | 中 | `compare_stage5_s5_19_runs.py::code_summary`の`dirty_attempts`はheadがある`known`だけを数えるため、`head=None, dirty=True`を集計から落とす。dirty件数は全attemptの明示的な`dirty=True`を数え、revision欠落と独立に報告する。dirty不明をcleanと解釈させないよう、不明件数または明確な説明も付ける。head不明＋dirty真、dirty不明を含む合成確認を追加する。件数を自動採否に使わないJ-4の方針は維持 |
+| V0-R3 | 中 | D-04をコードでも確認した。`train_stage5_s5_19.py`の通常resumeでは`changed_settings`が表示だけでquiet時に残らず、epoch 1完了前の再開始では`check_resume_settings`の戻り値を捨てる。Policy §7.2.5の変更来歴として不足する。許容された設定変更をattemptへ永続記録する最小修正を行い、新規開始・通常resume・epoch 1前の再開始で確認する。finalize-onlyも含め各経路の記録要否を明示し、未定義変数を生じさせない。表示verbosityに依存しないことを確認する |
+
+修正後は影響するsource hash・候補一覧・監査資料を同期する。case数を維持するか追加するかは実際の変更に合わせて明記し、修正前の合格ログで代用しない。V0-R3は学習計算方式の変更を求めるものではなく、既存契約の来歴を満たす限定修正である。
+
+### 185.3 J-3／J-4と既存判断への回答
+
+**J-3はユーザー採用を受け、管理側でも改定を受け入れる。** C2対C1の判定は「数値条件が不成立なら`not_satisfied` → それ以外で必須未定義があれば`undetermined` → それ以外で非悪化条件が失敗なら`not_satisfied`」とする。失敗epochの情報は保持する。S184の実装と追加caseはこの順序に対応している。S37・S38の従来回答のうち、数値条件成立かつ別epochの失敗・未定義が共存する場合の優先順位を、本回答で改定する。閾値は変えないが判定挙動は変わるため、「意味は不変」とは記載せず、現行管理書・計画の該当説明を同期する。
+
+**J-4の同seed学習契約・同preset構造hashの照合を受け入れる。** 欠落runを契約不一致そのものと扱わないこと、コード差異を件数として管理判断に渡すことも妥当。ただしV0-R1／R2修正前の実装一式は受け入れない。fixtureによる確認と実ファイル経路の確認を区別し、27 runの実測一致を確認済みとはしない。
+
+**D-12のコメント修正は承認する。** `parameters`／`measured.total`はcontext機構の追加parameter数であり、モデル全体のparameter数ではない。C0は追加0として扱う。管理側の従来確認に全体parameter数とする説明があれば同様に訂正し、誤った説明へ戻さない。D-18の`base_seg`・`pointnext`と`build`の区別もS183の訂正を採用する。
+
+### 185.4 並行作業の残事項の扱い
+
+| 対象 | 管理回答・完了すべき時点 |
+| --- | --- |
+| D-01／07、J-1 | 手動記録案を採用。各正式段階前に外部2 revision、双方の作業ツリー状態、OpenPoints実import先、native `.so`の実pathとhashを記録する。tree一致の既確認は維持するが、revisionだけで実機の未コミット変更・ビルド成果物を保証しない。未追跡ディレクトリも実import先との関係で扱う |
+| D-08／09、J-2 | 正式段階はcommit済み・本体cleanを開始条件とし、その証跡をrunに対応付ける運用を採用。外部依存はJ-1で別に確認。V3への自動dirty gate追加は今回必須にしない |
+| D-05／06、J-12 | metrics・補助best・退化開始時点の表はS19-11用集計で対応。比較CLIの採否条件を変更しない。後続必須報告として管理書に残す |
+| D-10／11／20、J-5〜7 | P1はhashのみ、`bound_to`を追加で読まない方針を採用。P2でprovenance全文を複製しない。過去hashは承認時に`none`または64桁を固定する。4e-4計画の「完全な記録に`bound_to`生値を含む」という残存記述は、注記だけでなく現行要件として整合するよう修正する。hash同一性を内容・役割の結合確認と呼ばない |
+| D-13 | 固定LR契約とoptimizer確認から説明する扱いでよい。epochごとの実測ログがあるようには表現しない |
+| D-14／15 | 起動・復元時間、peak RAMは未計測。S19-9の予算確認前に、launcher等の開始・復元時刻とpeak測定の方法・保存先を固定する。外部計測でもよい。epoch境界のVmRSSをpeakと呼ばず、未計測の値で資源成立を確定しない |
+| D-16／17／19 | GB／GiBの単位を換算関係を含め統一、`git --no-optional-locks`の既修正は維持、Policy対応表の省略節を補い未監査範囲を明記する。V0資料に「残項目なし」と記す前に同期する |
+| J-8／9／10／11 | 下書き検査を既存43 IDやA-CMPへ混入させず、共有は集計・動画行はprivate、E4上限は保守的bytes見積り、補助実行のユーザー追認を維持する。追加の実読取りや実行承認には拡張しない |
+
+### 185.5 新規下書き6ファイルの監査と受入条件
+
+P1/P2の分離、P1の内容非解析、P2のcheckpoint検証後の読込み、pins不変更、共有schemaによる制限は方針に沿う。window不一致の固定epoch・train sanity分離、欠測を0補完しない処理、動画行のprivate分離、および実writerとの3 caseの結合確認も確認した。ただし、下記を残すため下書きの正式受入はまだ行わない。
+
+1. **実行sourceとの対応：** 次の合成確認には実行したscriptと依存sourceのhashを結果に対応付ける。今回の36 passログは開発時の証拠として保持し、mtimeから現在sourceの合格を推定しない。
+2. **P1/P2の入口からの確認：** 現在のstage関数・fake childを用いたparent確認に加え、shell／通常worker経路と契約・checkpoint読込みの接続を、合成ファイルで確認する範囲を定義する。実privateデータを使う必要はない。これをP1/P2実読取り承認前の独立確認とし、下書き合格を実読取り承認に置き換えない。
+3. **window集計の入力来歴：** metricsとmanifestのhash照合だけでは、manifest chain・split／run契約の検証完了まで保証しない。別途検証した同一run集合から集計する手順を固定し、その検証結果と入力manifest/hashを結び付ける。ローカルh5 index集合の一致だけを同一動画群の証明にしない。J-8どおりS19-9前までの受入条件として計画化し、S19-11の報告で来歴を示す。
+
+これらの後続作業を、既存V0 source候補に暗黙に追加したとは扱わない。最終固定に含める範囲と後続独立確認の範囲を一覧で分ける。
+
+### 185.6 次工程・承認境界
+
+次はV0-R1〜3の限定修正、文書同期、変更範囲に応じた合成確認の計画・実機結果の提出、およびV0残項目の確認とする。正式な順序は **selftest → A-CMP → 4e-4 CPU自己検査 → V1 → regression** を維持する。最終source固定後の正式検証への移行は別途判断する。
+
+**本回答で承認したのはJ-3の改定、J-4等の方針と修正・準備範囲であり、V0完了や正式検証開始ではない。** 正式CPU・GPU検証、P1/P2の実読取り、実E1〜E4、正式学習の新たな実行承認は与えない。S19-4受入、H4の原因未確定、旧15 inconclusive・旧S3のW2不成立・D案全体未成立、およびinternal_test封印を維持する。
+
+## 186. V0-R1〜3の修正と文書同期（2026-11-06 JST）
+
+§185のV0-R1〜3を修正し、§185.4、§185.5の回答を文書へ反映した。**確認は`py_compile`、未使用import・未定義名の簡易検査、同じ関数内の関数定義と代入の名前の衝突の検査、`git diff --check`、`sha256sum -c`だけで、修正もcaseも実行していない。** 実データは読んでいない。
+
+### 186.1 修正
+
+| ID | ファイル | 修正 |
+| --- | --- | --- |
+| **V0-R1** | `checks/dummy/s5_19_acmp_cases_cli.py` | **§184で私が入れた不具合である。** 別名runの結果を`foreign_code`、`foreign_out`に、fixtureの変更関数を`other_revisions`に、コード差異の結果を`revisions_exit`、`revisions_out`に分けた。別名runの拒否と共有JSONなしの確認、コード差異の集計の確認を両方維持し、期待値は緩めていない。§184の後の読み直しでも見落としていた。関数定義と代入の同名の衝突は、§184・§186で変更したPython 6ファイルを静的に検査して他にない |
+| **V0-R2** | `compare_stage5_s5_19_runs.py`の`code_summary` | `dirty_attempts`は全attemptの明示的な`dirty=True`を数え、revisionの有無と独立にした。`attempts_with_unknown_dirty`を追加し、`meaning`にcleanと読まないことを書いた |
+| **V0-R3** | `train_stage5_s5_19.py` | `attempt_start`に`changed_settings`（`{設定名: {saved, requested}}`、`run.json`との差）を常に記録する。表示のverbosityに依存しない。学習の計算は変えていない |
+
+**V0-R2で見つけた点：** `git_state`（`stage5/evaluation/provenance.py`）は`git status`が失敗すると`dirty=False`を返す。そのためrevisionのない`dirty=False`も不明に数えた。`git_state`自体は評価の来歴と共有なので変更していない。revisionがあり`git status`だけが失敗した場合はcleanと区別できない。**`git_state`を直すかは判断をお願いする。**
+
+**V0-R3の各経路：**
+
+| 経路 | 記録 | 判定 |
+| --- | --- | --- |
+| 新規開始 | `{}` | 比較の対象がない |
+| 通常resume | `resume_run`の`changed_settings`から | 従来どおり |
+| epoch 1完了前の再開始 | `check_resume_settings`の戻り値から（従来は捨てていた） | 従来どおり |
+| finalize-only | **新たに`check_resume_settings`を通して記録** | **変更可能でない設定の差で停止するようになった。** CLIの`settings`は出力先とverbosityだけなので、`run.json`が書き換えられていなければ起きない。§185の依頼は記録の要否の明示で、**この停止の追加は私の判断である。** Policy §7.2.5の「resumeで変更可能なのは出力先とログ表示の冗長さだけ」に合わせた |
+
+### 186.2 追加した確認（catalogと case数は変わらない）
+
+| case | 追加した内容 |
+| --- | --- |
+| `A-CMP-12:identity_mismatch` | head不明＋dirty真、dirty不明、head不明＋dirty偽を含むattemptの件数（attempt 31、head 3、revisionなし3、dirty 2、不明3）。別名runの拒否は名前を分けて維持 |
+| `V-PROV-1:new_start`、`resume` | 新規開始と通常resumeが`{}`を記録する |
+| `V-SR-1:restart_before_first_epoch` | 再開始をverbosity normalに変え、差が記録される |
+| `V-SR-1`のfinalize 3 case | quietで出力先の差が記録される。変更可能でない設定で停止する |
+| `V-SR-3:output_dir_allowed`、`verbosity_allowed` | 差の値が記録される（前者はquiet） |
+
+### 186.3 §185の回答の反映
+
+| 対象 | 反映先 |
+| --- | --- |
+| J-3の改定の記述、J-4の範囲 | 4e-5計画版11、管理書 |
+| D-05／06、D-13、D-14／15、D-16、D-19、J-1、J-2 | 監査資料版5の§3、§8、管理書。D-17の`--no-optional-locks`は既に§1.1にある |
+| D-10／11／20、J-5〜7 | 4e-4計画版17。完全な記録の`bound_to`を要件から外した |
+| §185.5の受入条件、最終固定の範囲との区分 | 監査資料§8.1、4e-4計画 |
+
+**source候補：** 98ファイルの集合は変わらない。hashが変わったのは`checks/dummy/s5_19_acmp_cases_cli.py`、`checks/dummy/s5_19_v1_cases_train.py`、`compare_stage5_s5_19_runs.py`、`train_stage5_s5_19.py`の4件である。候補と監査資料の付録を再生成した。**candidateであり固定ではない。**
+
+**未着手の事項：** §185.5の(2)のP1/P2の入口からの確認と(3)のwindow集計の手順は、受入条件を文書にしただけで、実装していない。D-14／15の測定方法も未固定である。
+
+### 186.4 合成確認の計画（§185.6）
+
+修正は比較CLI、学習CLI、A-CMPとV1のcaseに及ぶので、最終固定の前の開発時の確認として次を実機で実行し、結果を提出する。実データ、GPU、学習は使わない。**source固定の前の実行で、正式なS19-6ではない。**
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+bash checks/dummy/check_dummy_s5_19_acmp.sh 2>&1 | tee ../.tmp/log_261106_s186_acmp.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ../.tmp/log_261106_s186_acmp.log
+bash checks/dummy/check_dummy_s5_19_4e4_selftests.sh 2>&1 | tee ../.tmp/log_261106_s186_cpu_4e4.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ../.tmp/log_261106_s186_cpu_4e4.log
+bash checks/dummy/check_dummy_s5_19_v1.sh 2>&1 | tee ../.tmp/log_261106_s186_v1.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ../.tmp/log_261106_s186_v1.log
+```
+
+A-CMP、V1の結果はそれぞれのsource記録で、4e-4は`sources.txt`で、実行時のsourceに対応する。selftestは各scriptの中で走る。V2、回帰は§185の修正の経路に当たるかを確認してから別に提案する。結果に関わらず、失敗は報告し、閾値や期待値は緩めない。
+
+### 186.5 次の工程
+
+- 上の確認の結果を提出し、§182〜§186の修正の再監査を受ける。
+- 全体静的監査の残項目の解消の後、別commitで最終revisionとhash集合を固定する。
+
+V1・V2・A-CMP・4e-4自己検査の正式実行、P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 187. V0-R1〜3の修正後の合成確認（2026-11-06 JST）
+
+§186.4の確認を実機で実行した。source固定の前の開発時の確認で、正式なS19-6ではない。実データ、GPU、学習は使っていない。
+
+### 187.1 結果
+
+| 検査 | run | 結果 | exit | 記録のsourceと現在 |
+| --- | --- | --- | --- | --- |
+| A-CMP | `20261106T155957Z` | **67 case全pass。** 収集完了 | 0 | 75ファイルすべて一致 |
+| 4e-4自己検査 | `20261106T160014Z` | **`input_check` 259、V3 selftest 127、計386 全pass** | 0 | 93ファイル中1が変更（下記の修正。この検査では実行しないV1のcase） |
+| V1 | `20261106T160210Z` | **226 pass、3 fail。** 収集完了（229件） | 4 | 74ファイル中1が変更（下記の修正） |
+
+| ログ | SHA-256 |
+| --- | --- |
+| `.tmp/log_261106_s186_acmp.log` | `52f30546244ab523d79fe8d126787fcbfe0e38c5925cedd534b63e094ffc9b3a` |
+| `.tmp/log_261106_s186_cpu_4e4.log` | `488a87f9da74e8c1b3f0e501fc336146a20a2673f789543a0993b9152cfd351e` |
+| `.tmp/log_261106_s186_v1.log` | `cd0e41ffeca23e109eddfb6f1eed6a78cd835e43b8c39b32ddb41cce2accbd0a` |
+
+各runの全行は同じsourceの記録を持ち、実行後の修正の前は作業ツリーと一致していた。V3 selftestの126→127とselftestの1行増は、§182のV0-2で追加した分である（§179のrunは修正前）。
+
+**確認できたこと：** J-3、J-4、V0-R1、V0-R2の追加確認は、A-CMPの合成の範囲でpassした。V0-R3の新規開始、通常resume、epoch 1前の再開始、`output_dir_allowed`、`verbosity_allowed`の記録と、finalizeでの停止（`other_setting_refused_at_finalize`）もV1でpassした。
+
+**確認できていないこと：** finalize-onlyの`changed_settings`の記録の値は、下記のfailのため未確認である。J-4の27 runの実測の一致は、引き続き合成では確かめられない。
+
+### 187.2 V1のfail 3件
+
+`V-SR-1`の`finalize_after_manifest`、`finalize_after_pointer_update`、`finalize_after_aux`が、§186で追加した`changes_recorded_at_finalize`だけで不合格になった。同じcaseの他の9項目はすべて真である。
+
+**原因（コードから判断、実測ではない）：** §186で私が書いた確認の期待値の誤りである。確認は`finalize_only`のattemptが2件以上あることを求めていた。しかしfixtureのbase runはepoch 19で止まるので、最初のresumeは`mode="resume"`のままepoch 20を学習し、同じattemptのfinalizeで注入の失敗を受ける（`train_stage5_s5_19.py`の通常経路）。復旧だけが`finalize_only`なので、1件しかなく、条件は常に偽になる。work fileは実行の終了時に削除され、ledgerの実際の値は確かめていない。
+
+**修正（`checks/dummy/s5_19_v1_cases_train.py`）：** 項目を2つに分け、件数の条件を完全一致に置き換えた。緩めていない。
+
+| 項目 | 条件 |
+| --- | --- |
+| `attempt_modes` | attemptのmodeが`["new", "resume", "finalize_only"]`に一致 |
+| `changes_recorded_at_each_attempt` | `changed_settings`が`[{}, 出力先の差, 出力先の差]`に一致 |
+
+実装は変更していない。**値の不一致が別にあれば、再実行で新しい項目が失敗する。** 学習CLIの修正の不合格ではないと判断した根拠はコードの読解だけなので、再実行の結果で確定する。
+
+**source候補：** 変わったのは`checks/dummy/s5_19_v1_cases_train.py`の1件で、V1、V2、V3の記録に含まれ、A-CMPには含まれない。候補と監査資料の付録を更新した（監査資料版6）。**candidateであり固定ではない。**
+
+### 187.3 再実行
+
+V1だけを再実行する。A-CMPは記録のsourceが現在と一致するので不要で、4e-4は変更したcaseを実行しないので結果は変わらないが、記録のsourceは1件異なる（S19-6で最終sourceに対して実行し直す）。回帰の10件のlistは学習・比較CLIを対象にしないので、今回は提案しない。V2はGPUを使い未承認である。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+bash checks/dummy/check_dummy_s5_19_v1.sh 2>&1 | tee ../.tmp/log_261106_s187_v1.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ../.tmp/log_261106_s187_v1.log
+```
+
+V1・V2・A-CMP・4e-4自己検査の正式実行、P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 188. V1の再実行の結果（2026-11-06 JST）
+
+§187.3の再実行を実機で行った。source固定の前の開発時の確認で、正式なS19-6ではない。実データ、GPU、学習は使っていない。
+
+### 188.1 結果
+
+| 項目 | 内容 |
+| --- | --- |
+| run | `.tmp/s5_19_verify/v1_runs/20261106T201522Z` |
+| 結果 | **229 case全pass、** 収集完了、exit=0。selftestの記録は130行 |
+| source | 全行が同じ記録を持ち、74ファイルすべて現在の作業ツリーと一致 |
+| ログ | `.tmp/log_261106_s187_v1.log`、SHA-256 `32ca2fc98d264028a814adf7b7e3d061d0a68e693b23d8d784da61f564b4d9e4` |
+| `summary.json` | SHA-256 `6a5040a1f9d6d21ce07df7f1a18a690dc376b1c82b3ba73a7f548affe3f6af3f` |
+
+V0-R3の記録の項目は、results.jsonlの`values.checks`で個別に真であることを確認した。
+
+| 経路 | case | 項目 |
+| --- | --- | --- |
+| 新規開始 | `V-PROV-1:new_start` | `new_start_records_no_change` |
+| 通常resume | `V-PROV-1:resume` | `plain_resume_records_no_change` |
+| epoch 1完了前の再開始 | `V-SR-1:restart_before_first_epoch` | `changes_recorded_at_restart` |
+| finalize-only | `V-SR-1`のfinalize 3 case | `attempt_modes`、`changes_recorded_at_each_attempt`。停止は`finalize_after_manifest`などの`other_setting_refused_at_finalize` |
+| quietでの出力先の変更 | `V-SR-3:output_dir_allowed` | `recorded_at_quiet` |
+| verbosityの変更 | `V-SR-3:verbosity_allowed` | `recorded` |
+
+**§187.2の判断の確定：** 3件のfailは確認の期待値の誤りで、実測でもfinalize-onlyの記録は期待と一致した。`20261106T160210Z`のfailの記録は履歴として保持する。
+
+### 188.2 現在の合成確認の範囲
+
+| 検査 | run | 現在のsourceとの対応 |
+| --- | --- | --- |
+| A-CMP | `20261106T155957Z`（67 pass） | 一致 |
+| 4e-4自己検査 | `20261106T160014Z`（386 pass） | 93ファイル中1が異なる（`s5_19_v1_cases_train.py`。この検査では実行しないV1のcase） |
+| V1 | `20261106T201522Z`（229 pass） | 一致 |
+
+**これらは正式な合格ではない。** 未コミットの作業ツリーに対する開発時の結果で、S19-6では最終sourceに対して改めて実行する。V2、回帰、V3、E4は修正後に実行していない。J-4の27 runの実測の一致は合成では確かめられない。
+
+### 188.3 再監査の依頼と残事項
+
+§182〜§188をまとめて再監査してほしい。判断をお願いする点は次の2つである。
+
+1. **finalize-onlyの停止の追加（§186.1）：** §185の依頼を超えて、変更可能でない設定の差で停止するようにした。不要なら記録だけに戻す。
+2. **`git_state`（§186.1）：** `git status`の失敗で`dirty=False`を返す動作を直すか。評価の来歴と共有する関数である。
+
+**未着手：** §185.5のP1/P2の入口からの確認、window集計の入力来歴の手順、下書きの合成確認とhashの対応付け、D-14／15の測定方法の固定。
+
+V1・V2・A-CMP・4e-4自己検査の正式実行、P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 189. 管理回答：S186〜S188の修正・合成確認の再監査（2026-11-07 JST）
+
+### 189.1 確認範囲と総合判定
+
+S186〜S188、S185への対応コード、A-CMP・4e-4・V1のログ／runファイル、source候補、管理書・監査資料・4e-4／4e-5計画を照合した。
+
+**V0-R1の名前衝突修正、V0-R2の集計修正、V0-R3の設定変更の永続記録を、確認できた範囲で受け入れる。** finalize-onlyへの設定拒否追加も方針・実装として承認する。ただし、その拒否経路の負例検査に不足があり、Git状態取得失敗の扱いも修正が必要である。以下のV0-R4〜6を残し、**V0完了・最終source固定は引き続き保留**する。
+
+### 189.2 実行記録とsourceの照合
+
+| 検査 | 管理側での確認 |
+| --- | --- |
+| A-CMP `20261106T155957Z` | results 67件・ID重複なし・全pass。全行のsource記録が同一で、75ファイルすべて現在と一致 |
+| 4e-4 `20261106T160014Z` | input_check 259件、V3 selftest 127件、計386件の合格記録。sources 93件中、現在との差は`checks/dummy/s5_19_v1_cases_train.py`の1件のみ |
+| 初回V1 `20261106T160210Z` | 229件中226 pass／3 fail。finalize 3 caseは`changes_recorded_at_finalize`のみ偽。現在との差は上記caseファイル1件 |
+| 再実行V1 `20261106T201522Z` | 229件・ID重複なし・全pass。全行のsource記録が同一で、74ファイルすべて現在と一致。finalize 3 caseの`attempt_modes`と`changes_recorded_at_each_attempt`も真 |
+
+S187・S188に記載された4ログのSHA-256と、再実行V1のsummary SHA-256 `6a5040a1f9d6d21ce07df7f1a18a690dc376b1c82b3ba73a7f548affe3f6af3f`は一致した。source候補98件も全件一致した。
+
+管理側の追加確認は変更・新規Python 18ファイルのAST構文確認、shell 2ファイルの`bash -n`、`git diff --check`までで、問題なし。動作検査・GPU実行・実データ読取りは行っていない。上記は提出された開発時記録の監査であり、正式S19-6の合格ではない。4e-4のsource差を消したことにもせず、最終固定後の正式再実行を維持する。
+
+### 189.3 修正の受入とS188.3への回答
+
+1. **V0-R1：解消。** `foreign_code/out`と`other_revisions`・`revisions_exit/out`へ分離され、別名run拒否とコード差異集計の双方を保持している。A-CMPの合格記録とも整合する。
+2. **V0-R2：集計側の指摘は解消。** revisionの有無と独立に明示的dirty真を数え、不明件数を追加したことを受け入れる。ただしproducer側が誤ったFalseを返す問題はV0-R5として別に残す。
+3. **V0-R3：記録の修正を受入。** 新規開始・通常resume・epoch 1前の再開始・finalize-onlyで`changed_settings`を記録し、quietでも保持する。`saved`は直前attemptでなく`run.json`の初期設定を指す仕様である。S187の期待値修正は`[new, resume, finalize_only]`と全attemptの値を完全一致で確認するもので、緩和ではない。S188の再実行はその値の確認を裏付ける。初回fail記録は保持する。
+4. **判断1：finalize-onlyの設定拒否追加を承認する。** finalize-onlyもresume契約に従わせることはPolicy §7.2.5に整合し、学習計算の変更ではない。記録だけに戻す必要はない。ただし「拒否経路も実測済み」という説明はV0-R4対応まで修正する。
+5. **判断2：`git_state`は最終固定前に修正する。** status取得失敗をcleanと記録する動作は、J-2の来歴確認に不適切である。共有関数であるため限定した修正・互換性確認を行う。具体的な範囲はV0-R5のとおり。
+
+### 189.4 残る修正要求
+
+| ID | 重要度 | 指摘と必要な対応 |
+| --- | --- | --- |
+| **V0-R4** | 中 | `s5_19_v1_cases_train.py::_finalize_case`の`other_setting_refused_at_finalize`は、`base19`からコピーしたrunのsettingsを変更している。そのrunはepoch 19までなので通常resumeに入り、`resume_run`側で拒否される。新設finalize-onlyの拒否は通らない。**epoch 20のmanifestが完成し、run全体のfinalizeが未完了の状態**を拒否用に保存・複製してから不許可設定を変える。検査内で「20 epoch完成・run未完了」を確認し、finalize-only経路に到達する前提と拒否後にfinalizeが進んでいないことを確かめる。現行の許可設定の記録・復旧検査は維持する。S187／S188の拒否確認に関する記述は本項で訂正する |
+| **V0-R5** | 中 | `stage5/evaluation/provenance.py::git_state`はstatus失敗時のNoneを`bool`でFalseに変換する。head取得成功＋status失敗でもcleanになるため、集計側の補正だけでは解消しない。成功空出力＝False、成功変更あり＝True、取得失敗＝Noneとして区別する。さらに`evaluate_stage5_geometry.py::git_state`にも同じ実装があり、S5-19比較CLIの共有出力もこちらを使うので、この経路も同じ意味へ揃える（共通関数へ委譲する最小修正でもよい）。head成功／status失敗、逆の組合せ、Git不在、正常clean／dirtyを合成確認し、出力schema・消費側がNoneをcleanへ変換しないことを確認する。J-2では不明を開始条件の充足と認めない。旧記録は書き換えず、取得失敗と区別できない旧Falseの限界を残す |
+| **V0-R6** | 低 | 文書同期が残る。V0監査資料§1・§8には「動作は未実行」が残るため、S187／S188の開発時確認済み・正式検証未実行へ更新する。4e-4計画§7のP1表「共有しないもの」に`bound_to`生値が残り、同計画§4.2・§7の本文では読まない／記録しないとしている。表も「path等。bound_toは取得・記録しない」へ揃え、生値を取得したように読める説明を除く |
+
+V0-R5は現行S5-19の来歴経路とその共有依存への限定修正とし、過去の全Stageのスクリプトを一括改修する依頼ではない。ただし共有関数の利用先への影響を確認し、関連する既存のprovenance／geometry検査を選定して結果を提出する。hash・監査資料の更新と、変更後sourceへの結果の対応付けを行う。
+
+### 189.5 次工程と承認境界
+
+次はV0-R4〜6の修正、対象を絞った合成確認計画と結果の提出、文書同期である。V0-R4の失敗再現・修正後確認では、検査名だけで経路を推定せずfixtureの状態を証拠にする。case数や期待値の変更があれば明記する。
+
+S185.5の下書き6ファイルの受入条件、P1/P2入口からの確認、window集計の入力来歴、合成確認とsource hashの結合、D-14／15の測定方法の固定は未解消のまま保持する。V0全体の残監査範囲も完了扱いにしない。
+
+本回答は修正方針・確認済み部分の受入であり、正式CPU／GPU検証、P1/P2実読取り、実E1〜E4、正式学習の新たな承認ではない。S19-4受入、H4等の既存留保、internal_test封印を維持する。
+
+## 190. V0-R4〜6の修正（2026-11-07 JST）
+
+§189のV0-R4〜6を修正した。**確認は`py_compile`、未使用import・未定義名の簡易検査、`git diff --check`、`sha256sum -c`だけで、修正も確認も実行していない。** 実データは読んでいない。
+
+### 190.1 V0-R4：finalize-onlyの拒否の確認
+
+**§186で私が書いた確認の誤りである。** `base19`の複製はepoch 19までなので通常resumeに入り、`resume_run`で拒否されていた。§187・§188の「finalizeでの停止もpass」という記述は、**finalize-onlyの経路の拒否を確かめていなかった**と訂正する。
+
+`checks/dummy/s5_19_v1_cases_train.py`の`_finalize_case`を次のように直した。
+
+- 拒否用のrunは、注入の失敗の直後、復旧の前のrunを複製して作る。この時点でepoch 20のmanifestは完成し、runのfinalizeは未完了である。
+- 新しい項目`refusal_fixture_reaches_finalize_only`で、複製が20 epoch完成（`verify_run`が1〜20）かつ`run_is_complete`が偽であることを確かめる。これは学習CLIがfinalize-onlyの分岐に入る条件と同じである。
+- `other_setting_refused_at_finalize`は従来どおり`resume_change_refused`を求める。
+- 新しい項目`refusal_leaves_the_run_unchanged`で、拒否の前後でrunの全ファイルのSHA-256が一致し、runが未完了のままであることを確かめる。拒否は`attempt_start`より前なので、ledgerにも停止記録にも何も書かれないはずである（コードの読解）。
+- 許可された設定の記録（`attempt_modes`、`changes_recorded_at_each_attempt`）と復旧の確認は変えていない。
+
+case数は変わらない。finalize 3 caseに項目が2つずつ増える。
+
+### 190.2 V0-R5：`git_state`
+
+| ファイル | 修正 |
+| --- | --- |
+| `stage5/evaluation/provenance.py` | `git status`の成功で空出力 → `False`、変更あり → `True`、取得失敗・git不在 → `None`。headの扱いは変えていない |
+| `evaluate_stage5_geometry.py` | 同じ実装の複製を、`prov.git_state(REPO_ROOT)`への委譲に置き換えた。`REPO_ROOT`は従来と同じ`Stage5`で、同じrepositoryを見る |
+| `compare_stage5_s5_19_runs.py` | コメントだけ。旧記録の`False`がありうるので、revisionのない`False`を不明に数える扱いは維持する |
+| `checks/dummy/check_dummy_s5_19_git_state.py`（新規） | gitをstubに置き換え、両モジュールで正常clean、dirty、head成功／status失敗、head失敗／status成功（clean・dirty）、両方失敗、git不在の7通り。共有JSONで`null`のまま通ること、比較CLIが不明として数えること。対象ファイルのSHA-256を結果に出す |
+
+**消費側（コードで確認）：** `None`をcleanへ変換する箇所は見当たらない。
+
+- `supplement_stage5_geometry_aggregates.py`と`check_stage5_s5_18_parity.py`は`is False`、`is not False`で判定するので、`None`は不合格や停止になる。
+- `check_stage5_s5_19_inputs.py`、`check_stage5_s5_19_prepare.py`は`maybe(boolean)`で`None`を受け、値をそのまま記録する。
+- その他の利用先は値を記録するだけである。
+
+J-2では不明を開始条件の充足と認めない。旧記録は書き換えず、`False`が失敗と区別できない限界は残る。
+
+**範囲外：** 同じ`bool(...)`の形が、過去の段階の`audit_stage5_step0_inputs.py`、`build_stage5_bprime_split.py`、`compute_stage5_train_core_class_weight.py`にも残っている。S5-19の経路ではないので変更していない（§189.4の限定どおり）。
+
+### 190.3 V0-R6：文書
+
+- 監査資料版8：§0の状態・判断事項と§8のV0-R3の行を、開発時の確認済み・正式検証は未実行に更新し、V0-R5の行を加えた。
+- 4e-4計画版18：P1の表の共有しない項目を「path等。`bound_to`は取得・記録しない」とし、§4.2・§7の本文に揃えた。
+
+**source候補：** 98ファイルの集合は変わらない。hashが変わったのは`checks/dummy/s5_19_v1_cases_train.py`、`compare_stage5_s5_19_runs.py`、`evaluate_stage5_geometry.py`、`stage5/evaluation/provenance.py`の4件である。`provenance.py`、`evaluate_stage5_geometry.py`、比較CLIはV1、V2、A-CMP、V3、4e-4のすべての記録に含まれるので、§187・§188の開発時のrunは記録のsourceと一致しなくなった。新規の確認scriptは記録の集合に入らない。
+
+### 190.4 合成確認の計画
+
+修正はすべての記録の集合に及ぶので、次を実機で実行する。いずれも開発時の確認で、正式なS19-6ではない。実データ、GPU、学習は使わない。
+
+- **source候補の照合：** 回帰はsourceのhashを記録しないので、最初に照合結果をログに残し、実行時のsourceを対応付ける。
+- **回帰：** 10件は、`git_state`を使うgeometryのCLIと補助集計、shared schema、評価のprovenance、S5-18の比較とval agreementの既存の検査を含む。S5-18のparityの検査は含まない。
+- **V2：** GPUを使い未承認なので、実行しない。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_261107_s190
+sha256sum -c ../docs/stage5/s5-19/stage5_s5_19_v0_source_candidate.sha256 > ${L}_sources.log 2>&1; echo "exit=$?" | tee -a ${L}_sources.log
+CUDA_VISIBLE_DEVICES="" /home/kodaira/anaconda3/envs/dualtrack311/bin/python checks/dummy/check_dummy_s5_19_git_state.py 2>&1 | tee ${L}_git_state.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ${L}_git_state.log
+bash checks/dummy/check_dummy_s5_19_regression.sh 2>&1 | tee ${L}_regression.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ${L}_regression.log
+bash checks/dummy/check_dummy_s5_19_acmp.sh 2>&1 | tee ${L}_acmp.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ${L}_acmp.log
+bash checks/dummy/check_dummy_s5_19_4e4_selftests.sh 2>&1 | tee ${L}_cpu_4e4.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ${L}_cpu_4e4.log
+bash checks/dummy/check_dummy_s5_19_v1.sh 2>&1 | tee ${L}_v1.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ${L}_v1.log
+```
+
+V0-R4の確認は、検査名ではなく、記録された`values.checks`のfixtureの状態の項目（`refusal_fixture_reaches_finalize_only`）で経路を確かめる。失敗は報告し、期待値は緩めない。
+
+### 190.5 未解消の事項
+
+§185.5の下書き6ファイルの受入条件、P1/P2の入口からの確認、window集計の入力来歴、合成確認とsource hashの結合、D-14／15の測定方法の固定は未解消である。V0全体の残監査範囲も完了扱いにしない。
+
+V1・V2・A-CMP・4e-4自己検査の正式実行、P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 191. V0-R4〜6の修正後の合成確認（2026-11-07 JST）
+
+§190.4の確認を実機で実行した。source固定の前の開発時の確認で、正式なS19-6ではない。実データ、GPU、学習は使っていない。
+
+### 191.1 結果
+
+| 検査 | run・記録 | 結果 | exit | 現在のsourceとの対応 |
+| --- | --- | --- | --- | --- |
+| source候補の照合 | `sha256sum -c` | 98ファイルすべてOK | 0 | 実行の直前の照合 |
+| `git_state` | 標準出力のJSON | 17件全pass | 0 | 結果に出た4ファイルのhashが現在と一致 |
+| 回帰 | `regression_runs/20261107T100423Z` | 10件全exit 0（`failed: 0`） | 0 | 記録にhashはない。直前の照合で対応付ける |
+| A-CMP | `acmp_runs/20261107T100504Z` | 67 case全pass、収集完了 | 0 | 75ファイルすべて一致 |
+| 4e-4自己検査 | `cpu_4e4/20261107T100521Z` | `input_check` 259、V3 selftest 127、計386 全pass | 0 | 93ファイルすべて一致 |
+| V1 | `v1_runs/20261107T100717Z` | 229 case全pass、収集完了 | 0 | 74ファイルすべて一致 |
+
+A-CMPとV1は、全行が同じsourceの記録を持ち、IDの重複はない。
+
+| ログ・記録 | SHA-256 |
+| --- | --- |
+| `.tmp/log_261107_s190_sources.log` | `d149de5d275e0df0c5bbcd3819ed1fe723800c3407c1037a4cc58f9dfaed4d03` |
+| `.tmp/log_261107_s190_git_state.log` | `b9fe970e987ab306d317da3b52f683d9e8547588c8b64b078286876fb63b8f97` |
+| `.tmp/log_261107_s190_regression.log` | `8114e5d31b3288ee1bbec8664285af7ec73e95fad48f1bd96eff7252e26d79ba` |
+| `.tmp/log_261107_s190_acmp.log` | `733788bede581e51ab7856588dfc4350e61fb6844a20e4067d74f0a7df6e9081` |
+| `.tmp/log_261107_s190_cpu_4e4.log` | `e1481fe3f23fb49b975574375745bfd23b67ff5ea35aad9962e801b9445f345b` |
+| `.tmp/log_261107_s190_v1.log` | `041a44cb89d3c896bca1503194bec5f2bf421653b46b700dbb73488efe1c4b2d` |
+| 回帰の`regression.jsonl` | `272336c61f36336283ffdfcb4285c22b1a1c6f8055457030a3eeff7f33b12bb3` |
+| A-CMPの`summary.json` | `5a4177f31fe34434344a3d520801c6dd6e64068d05e83d39340c62cf19e7f727` |
+| V1の`summary.json` | `7cce4b42bae898a5ab18272e1a8d3bb0461080bcaa3f698f72a8627c140121ac` |
+
+### 191.2 V0-R4の経路の確認
+
+`V-SR-1`のfinalize 3 case（`finalize_after_manifest`、`finalize_after_pointer_update`、`finalize_after_aux`）のすべてで、results.jsonlの`values.checks`の次の項目が真だった。
+
+| 項目 | 意味 |
+| --- | --- |
+| `refusal_fixture_reaches_finalize_only` | 拒否用のrunが20 epoch完成・未完了で、finalize-onlyの分岐に入る状態だった |
+| `other_setting_refused_at_finalize` | `resume_change_refused`で停止した |
+| `refusal_leaves_the_run_unchanged` | 拒否の前後でrunの全ファイルのhashが一致し、未完了のままだった |
+| `attempt_modes`、`changes_recorded_at_each_attempt` | 許可された設定の記録は従来どおり |
+
+**経路の判断は検査名ではなく、fixtureの状態の項目による。** 停止がfinalize-onlyの分岐の`check_resume_settings`から出たことは、この状態と学習CLIの分岐の条件から判断した。停止の発生箇所を直接記録したものではない。
+
+### 191.3 V0-R5の確認
+
+stubのgitで、両モジュールが7通り（正常clean、dirty、head成功・status失敗、head失敗・status成功のclean／dirty、両方失敗、git不在）で同じ値を返した。status取得の失敗とgit不在は`dirty=None`である。共有JSONで`null`のまま通り、比較CLIは不明として数えた。実機での実際の呼び出しは形だけを確認し、値は判定していない。回帰10件にはgeometryのCLIと補助集計、shared schema、評価のprovenance、S5-18の比較とval agreementの既存の検査が含まれ、すべてexit 0だった。S5-18のparityは含まない。
+
+### 191.4 再監査の依頼と残事項
+
+§190の修正と本節の結果をあわせて再監査してほしい。現在の開発時の結果は、A-CMP、4e-4、V1、回帰、`git_state`のすべてが現在のsourceに対応している。**ただし未コミットの作業ツリーに対するもので、正式な合格ではない。** V2、V3、E4は修正後に実行していない。
+
+未解消：§185.5の下書き6ファイルの受入条件、P1/P2の入口からの確認、window集計の入力来歴、合成確認とsource hashの結合、D-14／15の測定方法の固定。V0全体の残監査範囲も完了扱いにしない。
+
+V1・V2・A-CMP・4e-4自己検査の正式実行、P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 192. 管理回答：S190・S191の再監査（2026-11-07 JST）
+
+### 192.1 総合判定
+
+S190・S191、V0-R4〜6の修正コード・文書、新規`check_dummy_s5_19_git_state.py`、提出ログとrun記録を照合した。**V0-R4・V0-R5は解消として受け入れる。今回のコード修正に追加の阻害事項は認めない。** V0-R6は主要箇所が同期済みだが、監査資料§8に古い説明が1箇所残るため、192.4の文書同期を依頼する。
+
+これは修正事項と開発時検証の受入であり、V0全体の完了や最終source固定ではない。下書き受入・残監査等は192.5のとおり引き続き残る。
+
+### 192.2 実行結果・sourceの確認
+
+| 検査 | 管理側の確認結果 |
+| --- | --- |
+| Git状態の合成検査 | 17件全pass。結果に含まれる検査scriptを含む4ファイルのhashが現在と一致 |
+| 回帰 `20261107T100423Z` | `regression.jsonl`の10件がすべてexit 0、集計failed 0。記録hashはS191と一致 |
+| A-CMP `20261107T100504Z` | 67件・ID重複なし・全pass。全行のsource記録は同一で75ファイルすべて現在と一致 |
+| 4e-4 `20261107T100521Z` | input_check 259件＋V3 selftest 127件＝386件合格。sources 93件すべて現在と一致 |
+| V1 `20261107T100717Z` | 229件・ID重複なし・全pass。全行のsource記録は同一で74ファイルすべて現在と一致 |
+| source候補 | 98ファイルすべて現在のhashと一致。候補であって最終固定ではない |
+
+S191に記載された6ログ、回帰のJSONL、A-CMPとV1のsummaryのSHA-256はすべて一致した。回帰はrun内にsource hashを保持しないため、直前の候補照合と実施記録による対応付けとして扱う。A-CMP／V1と同じ強さのrun内source証跡があるとはしないが、今回の開発時の回帰確認として受け入れる。正式検証では最終revision・clean状態と結果を結び付けるJ-2を維持する。
+
+管理側では変更・新規Python 21ファイルのAST構文確認、shell 2ファイルの`bash -n`、`git diff --check`を確認し、問題なし。検査scriptの動作実行、GPU・実データ読取り・学習は行っていない。
+
+### 192.3 V0-R4・V0-R5の受入根拠
+
+**V0-R4：解消。** 拒否用runを、注入失敗直後かつ復旧前のrunから複製している。`verify_run`によるepoch 1〜20の完成と`run_is_complete=False`を確認したうえで、不許可設定を変更している。これにより旧base19の通常resume検査から、finalize-onlyに進むfixtureへ修正された。finalize 3 caseすべてで、以下の項目が真であることをresultsから確認した。
+
+- `refusal_fixture_reaches_finalize_only`
+- `other_setting_refused_at_finalize`
+- `refusal_leaves_the_run_unchanged`
+- `attempt_modes`、`changes_recorded_at_each_attempt`
+
+全ファイルhashによる拒否前後の不変更確認と、許可設定での復旧・記録の確認も維持されている。停止箇所を直接traceした結果ではなく、fixture状態・CLI分岐・停止コードの組合せで経路を判断したというS191.2の説明は適切である。追加traceを必須にはしない。
+
+**V0-R5：解消。** 共通`provenance.git_state`はstatus取得成功時だけboolへ変換し、失敗・Git不在をNoneとする。geometry側は同じ関数へ委譲し、参照repositoryを変えていない。両経路の正常clean／dirty、head・statusの片方失敗、両方失敗、Git不在の合成確認と、共有JSONのnull保持・比較CLIの不明集計を確認した。
+
+補助集計とS5-18 parityの消費側は`is False`／`is not False`で判定しており、Noneをclean扱いしない。parity実行が今回の回帰に含まれない点も明示されている。今回の限定修正の受入のためにparityの追加実行は必須としない。実機呼出しの検査は型・形の確認であり、clean状態の実証ではない。J-2で不明を開始条件の充足と認めないこと、旧Falseの限界、旧記録を変更しない方針を維持する。
+
+新規Git状態検査は4ファイルを自己記録する独立した開発用検査であり、既存98ファイル候補や43 IDへ暗黙に追加したとは扱わない。正式検証の必須検査に組み込む場合は、その位置とsource集合を別途明示する。
+
+### 192.4 V0-R6：残る文書同期
+
+監査資料の冒頭とV0-R3／R5の行、4e-4計画のP1表は更新済みであり、`bound_to`を取得・記録しない現行要件への同期を確認した。
+
+ただし、`stage5_s5_19_v0_audit_package.md` **§8の「J-3、J-4、D-12」行**には、依然として「実装一式の受入は再監査による。動作は未実行」が残る。S189の受入とS191のA-CMP合格に合わせ、**開発時の動作確認済み・正式検証未実行**へ修正する。今回の受入結果も管理書・監査資料へ同期する。
+
+これは文書の局所的な同期漏れであり、新しいコード不具合ではない。この文書修正だけを理由に合格済みの開発時検査を再実行する必要はない。V0-R6はこの同期を残す状態とする。
+
+### 192.5 次工程と承認境界
+
+次は192.4の文書同期と、既存V0残事項の整理・解消である。S185.5の下書き6ファイルの受入条件（P1/P2入口からの確認、window集計の入力来歴、合成結果とsource hashの対応）、D-14／15の測定方法の固定、V0の残監査範囲について、完了期限と後続独立確認の区分を維持して進める。今回の修正の受入によって、これらを完了扱いにはしない。
+
+**V0完了・最終source固定、正式S19-6開始はまだ承認しない。** S19-4受入とH4等の既存留保を維持し、正式CPU／GPU検証、P1/P2実読取り、実E1〜E4、正式学習への新たな実行承認は与えない。internal_testの封印を継続する。
+
+## 193. V0-R6の同期とV0残事項の計画（2026-11-07 JST）
+
+§192を受け、V0-R6の残りの同期と、§192.5の次工程に着手した。確認は`py_compile`だけで、下書きの確認は実行していない。実データは読んでいない。
+
+### 193.1 V0-R6
+
+| 文書 | 修正 |
+| --- | --- |
+| 監査資料版10 | §8の「J-3、J-4、D-12」の行を、§185で方針、§189で修正を受入、開発時のA-CMPでpass、正式検証は未実行に改めた。§0の状態・判断事項、V0-R3・V0-R5の行も§192の受入に合わせた。V0-R5の行に、新規の`git_state`の検査が98ファイルの集合に入らないことを書いた |
+| 管理書 | V0-R1〜6の受入と、残事項の計画を反映した |
+
+### 193.2 下書きの結果とsource hashの対応付け（§185.5の(1)）
+
+新設の`checks/dummy/s5_19_draft_sources.py`を、下書きの合成確認3本の集計行から呼ぶ。全caseの実行後に、そのprocessがStage5から読み込んだPythonファイル（`external/`を除く）のSHA-256を、集計行の`source_sha256`に出す。依存を手で列挙しないので、読み込んだものは漏れない。
+
+- **対象外：** 子processだけが読み込むファイル、実行しないshell（`check_stage5_s5_19_prepare.sh`）、データとして開くファイル。
+- **変更したもの：** 3本の集計行だけで、caseと判定は変えていない。
+- **記録の集合：** 98ファイルの集合は変わらない。補助モジュールも集合に入れない。
+
+実行のコマンドは計画§1にある。
+
+### 193.3 V0残事項の計画版1
+
+[V0残事項の計画](stage5_s5_19_v0_remaining_plan.md)を新設した。
+
+| 事項 | 計画の内容 | 判断をお願いする点 |
+| --- | --- | --- |
+| (2) P1/P2の入口からの確認 | launcherのstub実行、親と子の実process起動、合成の契約とcheckpointの読込み。いずれも実読取りのガードの下で行う。`main`が実pathのConfigを組む経路は、合成では通らないと明記する | 範囲の妥当性 |
+| (3) window集計の入力来歴 | 案A：比較CLIが検証済みのmanifest hashと契約hashをprivateに記録し、集計がそれを必須の入力にする。案B：集計が自分で`verify_run`する | **AかB。** Aは比較CLI（記録の集合）を変える |
+| (4) D-14／15 | 案a：`process_start_utc`と`VmHWM`を記録する。案b：S19-9で`/usr/bin/time -v`を使う | **aかb。** aは学習CLIと`runtime.py`を変える |
+| (5) 残監査範囲 | 並行作業報告§1.3の未読の範囲を、本チャットで静的に照合し、差異の一覧を提出する | 進めてよいか |
+
+(3)のA、(4)のaを推奨する。どちらも記録の集合のファイルを変えるので、最終固定の前に入れ、影響する開発時の確認を再実行する。
+
+### 193.4 次の工程
+
+1. 計画§1のコマンドで下書きの確認を実機で実行し、結果を提出する。
+2. 計画の監査と、(3)、(4)の選択を受ける。
+3. 計画どおりに実装し、開発時の確認を行う。
+
+V0完了、最終source固定、正式S19-6、P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 194. 下書きの合成確認の結果とsource hash（2026-11-07 JST）
+
+計画§1のコマンドを実機で実行した（ユーザー実行、CPU、実データ・GPU不使用）。ログは`.tmp/log_261107_s193_drafts.log`（49行、SHA-256 `6ab43e1b1f02486d822cba9aac317d4f99770e715af09471bf82e0c959e42a32`）。本チャットはログと現在のsourceを静的に照合した。
+
+### 194.1 結果
+
+| 確認 | case | 結果 | exit | 記録したsource | 98ファイルの集合との重なり |
+| --- | --- | --- | --- | --- | --- |
+| window不一致の集計 | 17 | 全pass | 0 | 7 | 3 |
+| 実writerとの照合 | 3 | 全pass | 0 | 25 | 16 |
+| P1/P2の準備 | 16 | 全pass | 0 | 32 | 25 |
+
+- **source hash：** 3本が記録した計64項目のSHA-256は、すべて現在のファイルと一致した。不一致は0件。
+- **集合の外のファイル：** 下書き本体と確認script、補助モジュール、packageの`__init__.py`、`stage5/training/metrics.py`である。下書き6ファイルを98ファイルの集合へ入れていないことと整合する。
+- **停止の行：** ログ中の`[P1] stopped ...`、`[P2] stopped past_hash_argument_invalid`は、拒否を確かめるcaseが出した想定どおりの停止で、各caseはpassである。
+
+### 194.2 位置付け
+
+- §185.5の(1)の条件（結果とsource hashの対応付け）を満たす開発時の記録として提出する。36 caseの旧ログは開発時の証拠として保持し、現在のsourceの合格には使わない。
+- 子processだけが読むファイルと、`check_stage5_s5_19_prepare.sh`は記録の対象外である（§193.2）。(2)の入口からの確認で扱う。
+- 下書き6ファイルの受入には、(2)・(3)の条件が残る。
+
+### 194.3 次の工程
+
+計画版1の監査と、(3)のA/B、(4)のa/b、(5)の着手可否の判断を受ける。判断の後に(2)〜(5)を実装する。
+
+V0完了、最終source固定、正式S19-6、P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 195. 管理回答：S193・S194とV0残事項計画の監査（2026-11-07 JST）
+
+### 195.1 対象と判定
+
+ユーザー確認により、今回の対象はS194（当初依頼の「S195」は節番号の訂正）とする。S193・S194、V0残事項計画版2、source記録補助と合成確認3本、実行ログ、V0-R6の文書同期を確認した。
+
+**V0-R6の残存文書同期を受け入れ、同指摘をクローズする。S185.5(1)の結果とsource hashの対応付けは、今回の親process内の合成確認の範囲で受け入れる。** 下書き6ファイル全体の受入には(2)・(3)が残る。V0完了・最終source固定は引き続き未承認とする。
+
+### 195.2 合成結果・コード確認
+
+`.tmp/log_261107_s193_drafts.log`は49行、SHA-256 `6ab43e1b1f02486d822cba9aac317d4f99770e715af09471bf82e0c959e42a32`でS194と一致した。
+
+| 検査 | 結果 | source照合 |
+| --- | --- | --- |
+| window不一致集計 | 17件、failed 0、exit 0 | 7件一致 |
+| 実writerとの照合 | 3件、failed 0、exit 0 | 25件一致 |
+| P1/P2準備 | 16件、failed 0、exit 0 | 32件一致 |
+
+計36件の合格、延べ64項目のhash一致を確認した。64は重複を含む項目数で、固有ファイル数ではない。想定された拒否出力を全体の失敗とは扱わない。
+
+`loaded_sources()`は集計時に`sys.modules`に存在するStage5内の`.py`ファイルを収集し、externalを除外して現在のファイルをhash化する。3本とも最後の集計へこれを追加しており、caseの期待値を緩める変更ではない。補助を含む4 PythonファイルのAST構文確認は問題なし。管理側では合成検査を再実行していない。
+
+**証跡の限界：** これは終了時点の親processのmodule一覧とディスク上のsourceの記録であり、実行中の変更がなかったことや、途中でmodule一覧から除かれたものまで保証する方式ではない。「読み込んだものは漏れない」はこの範囲に限定して説明する。今回の開発時確認に追加実装を必須とはしないが、今後も検査中のsource編集は避ける。子process・shell・データとして開くファイルは未収録であり、(2)の証跡に別途含める。旧ログを現在sourceの証拠へ読み替えない。
+
+### 195.3 残事項計画への回答
+
+| 項目 | 管理回答 |
+| --- | --- |
+| (2) P1/P2入口からの確認 | **提案範囲で実装着手可。** stub launcher、実processでの親子接続、合成契約、合成checkpointの確認を分けて記録する。実読取りガードは子にも適用し、子で実行するsource・launcher・起動scriptを結果のhashに結び付ける。`main`の実path設定は合成では未通過という限界を維持し、path差替え用の本番引数を追加しない |
+| (3) window集計の来歴 | **A案を採用する。** 比較CLIの検証結果をprivateで再利用し、集計側で検証を二重実装しない。下記の結合条件を計画へ補足して実装する |
+| (4) D-14／15 | **a案を採用する。ただし測定区間の表現を下記のとおり修正する。** attemptに結び付く時間・主processのpeak RSSを記録する限定改修とする |
+| (5) 残監査範囲 | **静的照合への着手を承認する。** 対象・Policy／検証仕様との対応・確認結果・未確認部分を一覧で提出する。今回の承認で未読範囲を監査済みにはしない。新たな挙動修正は一覧の判断後に行う |
+
+**A案の補足条件：**
+
+- private検証記録のschema、preset／seed／run、固定epoch、split・学習契約・構造hash、検証済みmanifest hashを明示する。集計時は現在のrunの同一性と照合し、manifestに結び付いたmetricsのhashを検証する。
+- 入力private JSONの期待hashは、検証済み結果の記録から事前に固定した値を使う。集計対象からその場で作ったhashを期待値にして自己照合しない。
+- 別run／別splitの取り違え、manifest／metricsの変更、記録外run、重複・欠落を合成で確認する。欠落は既存の未定義表現を保持し、0補完しない。「完全に検証済み」と部分記録を混同しない。
+- 検証記録とrun・epoch単位の来歴はprivateに保持する。共有側へその一覧を追加しない。採否閾値は変えないが、来歴不一致を無視して集計を継続してよいという意味ではない。
+- 比較CLIの変更はsource候補・A-CMPへ反映する。(2)・(3)の下書きの受入と、98ファイル候補への追加の有無を明示する。
+
+**a案の補足条件：**
+
+- `main`入口の時刻はOS processの開始時刻ではない。Python起動・import時間を含まないため、`main_start_utc`等の正確な名称にするか、`process_start_utc`の定義を明示的に変更する。attempt開始までの差は入力確認・構築・復元等を含む「起動準備時間」であり、純粋なモデル構築／checkpoint復元時間とは呼ばない。
+- UTCは来歴用に保持し、所要時間は同じ区間のmonotonic clockで測る。新規・resume・epoch 1前再開始・finalize-onlyで扱いを揃え、attempt開始前に失敗した場合は未記録となる限界を示す。
+- `VmHWM`は取得時点までの主process累積最大RSSであり、epoch単独のpeakではない。単位と換算、取得不能時のNoneを明示する。CPU合成検査で同一processの`main`を複数回呼ぶ場合、前の呼出しのpeakも含む点を区別する。
+- 主processの値だけで子を含む全体RAMの成立を判断しない。案bも、`time`の測定対象・子processの集計仕様を確認せず「子は含まない」と断定しない。今回はa案の測定範囲を明示して進める。最終snapshotより後の処理を含めない場合も、その時点を記載する。
+
+### 195.4 次工程・承認境界
+
+計画を195.3へ同期し、(2)〜(4)の限定実装と(5)の静的照合を進めてよい。変更した記録・分岐に対応する合成確認を用意し、影響するsource集合と開発時結果を再提出する。計測・来歴の追加によって学習計算や採否条件を変更しない。
+
+**今回の承認は残事項の実装・静的照合範囲であり、正式検証・実データ読取りの承認ではない。** 下書き全体の受入、V0完了、最終source固定、正式S19-6、P1/P2実読取り、実E1〜E4、GPU・正式学習は別途判断する。S19-4受入、H4等の既存留保、internal_test封印を維持する。
+
+## 196. V0残事項(2)〜(4)の実装（2026-11-07 JST）
+
+§195を受け、計画を版3に同期し、(2)〜(4)を§195.3の補足条件に合わせて実装した。**確認は`py_compile`、未使用import・未定義名の簡易検査、`git diff --check`、`sha256sum -c`だけで、変更したコードは実行していない。** 実データは読んでいない。(5)の静的照合は未着手で、次に行う。
+
+### 196.1 §195の受入の反映
+
+- V0-R6のクローズと、下書きの合成確認・source対応の親process内の範囲での受入を、計画§1、監査資料、管理書に反映した。
+- `s5_19_draft_sources.py`のdocstringに、§195.2の証跡の限界（終了時点のmodule一覧とディスク上のsource、実行中の不変は保証しない、検査中にsourceを編集しない）を書いた。「読み込んだものは漏れない」はこの範囲に限る。
+
+### 196.2 (3) window集計の入力来歴（A案）
+
+| 側 | 変更 |
+| --- | --- |
+| 比較CLI（98ファイルの集合） | `load_run`が固定epochのmanifestとmetricsのSHA-256を保持し、比較の完了後に`s5_19_verified_runs_DO_NOT_SHARE.json`（private）を書き、そのSHA-256だけを端末に出す。27 runそれぞれに`verified`／`missing`、同一性6項目、`run_complete`、`completed_epochs`、固定epochのhashを持つ。採否の規則と共有JSONは変えていない |
+| 集計（下書き） | `--verified_runs`と`--verified_runs_sha256`を必須にした。期待hashは比較CLIが出した値で、集計はfileからhashを作って期待値にしない。schema・27 runの過不足・重複key・項目を検査し、run.jsonの同一性、完了状態、固定epochのmanifest・metricsのhashが記録と違えば停止する。記録外のrun・epochは停止、記録で欠落のものは`missing`に出して0で埋めない。run・epochの来歴はprivate fileに置き、共有JSONには入力hashの1値だけを足した |
+
+**§195.3の補足条件との対応：** schemaとpreset／seed／run、固定epoch、split・学習契約・構造のhash、manifest hashは記録に明示した。入力の期待hashは事前に固定した値だけを使う。取り違え、変更、記録外、重複・欠落は合成caseにした。部分記録（`run_complete`がfalse、`missing`）を完全な記録と区別する。採否閾値は変えず、来歴の不一致では集計を続けない。
+
+### 196.3 (4) D-14／15（a案）
+
+| 記録 | 場所 | 定義 |
+| --- | --- | --- |
+| `startup.main_entry_utc` | 全`attempt_start` | 学習CLIの`main()`に入った時刻。OS processの開始時刻ではない |
+| `startup.main_entry_to_attempt_start_seconds`（`clock`は`time.monotonic`） | 同上 | 入力確認、構築、記録の確認、復元などを含む起動準備時間。純粋な構築・復元の時間とは呼ばない |
+| `rss_high_water_bytes` | `epoch_complete`の`resources` | `VmHWM`。主processの開始から取得時点までの最大RSSで、epoch単独のpeakではない。取得できなければNone |
+| `process_memory` | 全`attempt_end`（技術的失敗を含む） | `VmRSS`と`VmHWM`。完了時は最後のepoch境界より後のfinalizeを含む |
+
+新規、resume、epoch 1前の再開始、finalize-onlyで同じ扱いにした。`attempt_start`より前の失敗は記録しない。子processのRSSは含まない。CPUの合成確認で同じprocessが`main`を何度も呼ぶと、`VmHWM`は前の呼出しを含むので、合成確認は形だけを見る。学習の計算、採否条件、資源の停止条件は変えていない。
+
+### 196.4 (2) P1/P2の入口からの確認
+
+`check_dummy_s5_19_prepare.py`に5 caseを加えた（16→21件）。本体の`check_stage5_s5_19_prepare.py`と`.sh`は変えていない。
+
+- **launcher：** bashで実行し、`PYTHON`は引数と環境を記録するstub。停止条件、渡る引数、`env -i`、空白を含む値、stderrの非表示、子のexit codeの伝達を確かめる。
+- **親と子：** 実`main`をConfigだけ合成にして呼び、子は`rc.run_child`で実processとして起動する。shim経由でこのcheck fileが実`main`の`--worker`分岐を呼ぶ。P2では`contract_fn`などを置き換えず、実`resolve_active_contract`（pinした合成の契約）、実`_load_checkpoint_cpu`（`torch.save`した合成checkpoint）、実V3のconfig規則が動く。4種の失敗が固定codeで止まることも確かめる。
+- **ガード：** 親も子も`s5_19_real_read_guard`の下で動かし、拒否が1件でもあればcaseは失敗する。
+- **hashの対応：** 子は自分の`loaded_sources()`をprivate外に書き、集計行に`child_source_sha256`（子の間で違えば失敗）と`executed_script_sha256`（launcher）を出す。shimはこのcheck fileが生成する。
+- **限界：** 既定のConfig（実path）での`main`は通らない。pathを差し替える本番の引数は足していない。
+
+### 196.5 合成確認の追加と件数
+
+| 確認 | 追加 | 件数 |
+| --- | --- | --- |
+| A-CMP-12 `shared_has_no_private` | 実file経路で書かれた検証記録の項目（private、mode 0600、schema、C0の同一性・完了・固定epochのhash、26 runが`missing`、端末のhash、共有に出ないこと） | 67 caseのまま |
+| V1 `V-SR-1` | `restart_before_first_epoch`と`finalize_after_*`に、`startup`、`process_memory`、`rss_high_water_bytes`の有無と形 | 229 caseのまま |
+| window（手計算） | hashの固定、記録の形、別run・別契約・別split、検証後の変更、記録外、欠落の表示、共有と非共有 | 17→24 |
+| writer | 比較CLIの`verified_runs_record`と実writerで書いた記録を集計に渡す | 3→4 |
+| P1/P2の準備 | §196.4の5 case | 16→21 |
+
+A-CMPの手計算表に同一性を足す補助（`table_with_identities`）には、`load_run`が新たに返す2項目を加えた。期待値は変えていない。
+
+### 196.6 source候補
+
+98ファイルの集合は変わらない。hashが変わったのは`compare_stage5_s5_19_runs.py`、`train_stage5_s5_19.py`、`stage5/s519/runtime.py`、`checks/dummy/s5_19_acmp_cases_cli.py`、`checks/dummy/s5_19_v1_cases_train.py`の5件で、`.sha256`と監査資料の付録を更新した。学習CLIと`runtime.py`はV1、V2、A-CMP、V3、4e-4のすべての記録に入るので、§191の開発時のrunは現在のsourceと一致しなくなった。集計、2本のwindowの確認、準備の確認と補助モジュールは集合に入れない。
+
+### 196.7 文書
+
+計画版3（§195の回答、実装、§7の実行コマンド）、監査資料版11（§0、§6、§8、§8.1、付録）、管理書版133、FILES.mdを同期した。
+
+### 196.8 次の工程
+
+1. 計画§7のコマンドで開発時の確認を実機で実行し、結果を提出する（source照合、`git_state`、回帰、A-CMP、4e-4、V1、下書き3本）。V2はGPUを使い未承認なので実行しない。
+2. (5)の静的照合を行い、一覧を提出する。
+3. 結果と一覧の監査を受ける。
+
+V0完了、最終source固定、正式S19-6、P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 197. (2)〜(4)の実装後の開発時の確認（2026-11-07 JST）
+
+計画§7のコマンドを実機で実行した（ユーザー実行）。source固定の前の開発時の確認で、正式なS19-6ではない。実データ、GPU、学習は使っていない。V2は実行していない。本チャットはログとrunの記録を現在のsourceと静的に照合した。
+
+### 197.1 結果
+
+| 確認 | run | 結果 | 記録したsourceと現在 |
+| --- | --- | --- | --- |
+| source候補の照合 | — | 98件OK、exit 0 | — |
+| `git_state` | — | 17件全pass、exit 0 | 4ファイル一致 |
+| 回帰 | — | 10件全exit 0 | 記録にhashはない。直前の照合で98件一致 |
+| A-CMP | `20261107T140610Z` | selftest exit 0、67/67 pass、`all_required_pass` true | 75ファイル一致 |
+| 4e-4 | `20261107T140627Z` | input_check 259件、v3_selftest 127件、計386件全pass | `sources.txt`の93ファイル一致 |
+| V1 | `20261107T140823Z` | selftest exit 0、229/229 pass、`all_required_pass` true | 74ファイル一致 |
+| window（手計算） | — | 24件全pass、exit 0 | 7ファイル一致 |
+| writer | — | 4件全pass、exit 0 | 44ファイル一致 |
+| P1/P2の準備 | — | 21件全pass、exit 0 | 親33（§198で訂正。当初「親32」と誤記）、子33（`child_source_sha256`）、launcher 1（`executed_script_sha256`）がすべて一致 |
+
+下書き3本の記録は計118項目（7＋44＋33＋33＋1、重複を含む）で、不一致は0件だった（§199.1）。
+
+### 197.2 追加した確認項目
+
+- **A-CMP-12 `shared_has_no_private`：** 検証記録の8項目（書き出しとmode、schema、同一性、完了、固定epochのhash、26 runの`missing`、端末のhash、共有に出ないこと）がすべてtrue。
+- **V1 `V-SR-1`：** `restart_before_first_epoch`と`finalize_after_*`の4条件で、`startup_at_every_attempt_start`、`memory_at_every_attempt_end`、`high_water_at_every_epoch`がすべてtrue。値は形だけを見ており、時間やRAMの大きさの確認ではない。
+- **P1/P2の入口：** 親と子が実processで動き、実契約の解決、実checkpointの読込み、4種の失敗の固定codeを含めて21件がpassした。ガードの拒否は0件だった（あればcaseが失敗する）。ログ中の`[P1] stopped ...`、`[P2] stopped ...`は既存の拒否caseが出す想定どおりの行である。入口caseの端末出力はcase内で捕捉し、固定行と照合している。
+
+### 197.3 ログ
+
+| ログ | SHA-256 |
+| --- | --- |
+| `.tmp/log_261107_s196_sources.log` | `d149de5d275e0df0c5bbcd3819ed1fe723800c3407c1037a4cc58f9dfaed4d03` |
+| `.tmp/log_261107_s196_git_state.log` | `687507df48cb5c411d11d1a6fbea186e38a410d98e08198ac5ee888be6e077a3` |
+| `.tmp/log_261107_s196_regression.log` | `32bcdd1387622333a18857fde09eb57d0082fb03d5f116627c9cb4009bbb831f` |
+| `.tmp/log_261107_s196_acmp.log` | `a90602863347a3cc20c9552ca201ab9317bff593e6c8bd32a4c732f744dfe63d` |
+| `.tmp/log_261107_s196_cpu_4e4.log` | `28f4151faf65314c6e260e1919ab8db5a87e86e80269f46951e210f4cb15f5f8` |
+| `.tmp/log_261107_s196_v1.log` | `1b873f3234f8fccde1bb14cc54d15a81465146a786cd85e87379d7490965f6d7` |
+| `.tmp/log_261107_s196_drafts.log` | `b3a5dfaf26faa3a69f223119c261e3e141b0f8a9c6d21d6acaa011573748ace1` |
+
+source照合のログは§190のものと同じ内容（98件OKとexit）なので、SHA-256も同じである。
+
+### 197.4 位置付けと次の工程
+
+- (2)〜(4)の開発時の確認として、§195〜§197の監査を依頼する。§191の開発時の記録は当時のsourceに対して保持し、今回の結果で置き換えたとは扱わない。
+- 下書き6ファイルの受入、(2)の範囲の妥当性、A案・a案の実装の受入は、監査の判断による。`main`の実path設定が合成では通らない限界は残る。
+- 次に(5)の静的照合を行い、一覧を提出する。
+
+V0完了、最終source固定、正式S19-6、P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 198. 管理回答：S196〜S197の実装・合成結果の監査（2026-11-07 JST）
+
+### 198.1 判定
+
+S196〜S197、残事項計画、比較CLI・window集計・学習CLI・runtime・入口検査の変更、提出ログとrunファイルを確認した。**残事項(2)〜(4)の実装と開発時確認を受け入れる。S185.5の条件を満たす範囲で、下書き6ファイルを実装・合成検証済みとして受け入れる。** 今回の変更に新たなコード上の阻害事項は確認していない。
+
+受入は合成入力と確認した経路に限る。P1/P2の既定実pathでの実行、実データの内容、実学習の時間・RAMの成立は未確認である。**V0全体の完了・最終source固定・正式実行の承認とは分ける。** (5)の残範囲の静的照合は引き続き必要である。
+
+### 198.2 記録の照合と件数訂正
+
+| 検査 | 管理側確認 |
+| --- | --- |
+| source候補 | 98件すべて現在のhashと一致 |
+| Git状態 | 17件、failed 0。記録された4ファイル一致 |
+| 回帰 `20261107T140529Z` | 10件すべてexit 0、failed 0。sourceは直前照合による対応付けという既存の限界を維持 |
+| A-CMP `20261107T140610Z` | 67件全pass、ID重複なし。全行同一sourceで75ファイル一致 |
+| 4e-4 `20261107T140627Z` | 259＋127＝386件合格、sources 93件一致 |
+| V1 `20261107T140823Z` | 229件全pass、ID重複なし。全行同一sourceで74ファイル一致 |
+| window手計算 | 24件、failed 0、source 7件一致 |
+| writer結合 | 4件、failed 0、source 44件一致 |
+| P1/P2入口等 | 21件、failed 0。親source **33件**、子source 33件、launcher 1件がすべて一致 |
+
+S197.3の7ログのSHA-256はすべて一致した。**S197.1の「親32」「計118項目」は、実ログでは「親33」「計119項目（7＋44＋33＋33＋1、重複を含む）」である。** ログのhash不一致や検査失敗ではなく、報告の件数の転記誤りとして訂正する。S197と、同じ件数を引用した現行文書を同期する。この記載訂正だけによる再実行は不要である。
+
+管理側では変更・新規Python 23ファイルのAST構文確認、shell 2ファイルの`bash -n`、`git diff --check`を確認し、問題なし。動作検査の再実行、GPU・実データ読取り・学習は行っていない。
+
+### 198.3 各実装の受入根拠と限界
+
+**(2) P1/P2入口：受入。** launcherの実shell＋Python stub、合成Configでの親`main`、実processの子からの`--worker`経路、実契約解決・合成checkpoint読込みを確認した。親子のガード、固定codeでの停止、環境・引数・exitの伝達も合成確認に含む。親子sourceとlauncherのhashが記録され、shimの生成内容はhash対象の検査scriptで特定できる。子のsource記録はprivate領域外の合成検査用証跡であり、患者データの共有ではない。
+
+本番のpath差替え引数は増えていない。既定Configの実path経路、実manifest・checkpoint内容は未確認である。今回の受入によってP1/P2の実読取り承認を代替しない。
+
+**(3) A案：受入。** 比較CLIは検証済みrunの同一性・完了状態・完成epoch・固定epochのmanifest／metrics hashをprivate記録へ出す。集計は事前固定した期待hash、schema、27 run集合、重複key、run同一性、manifest／metricsと完了状態の一致を確認する。部分記録・欠落は明示し、0補完せず、記録外runや対象固定epochの不一致で停止する。ローカルh5 indexの一致だけを来歴の証明にしていない。
+
+A-CMPのprivate記録項目と、writer・集計の結合結果を確認した。共有側へrun・epochの来歴一覧は出さず、private入力全体のhashのみを追加する設計を受け入れる。採否条件は変更しない。
+
+運用では比較・集計中の対象runを更新しないこと、期待hashを検証記録から事前に固定することを維持する。証跡は対象固定epochの検証済みsnapshotであり、検証後の全checkpointや全非対象epochを再監査する仕組みとは説明しない。
+
+**(4) a案：測定方法と実装を受入。** `main_entry_utc`とmonotonicによる起動準備時間は、OS起動や純粋なモデル復元時間と区別されている。新規・resume・再開始・finalize-onlyのattempt開始に共通して記録される。`VmHWM`はkBからbytesへ換算し、取得不能はNone、epochのresourcesと終了時のprocess_memoryへ記録する。終了時記録にはfinalize後も含み、技術的失敗経路にも記録を追加している。
+
+V1の再開始・finalize 3条件で、startup・attempt終了memory・epoch high-waterの検査項目がすべて真であることを確認した。これは値の形と記録経路の確認であり、実学習での時間・RAM上限の成立ではない。主process累積peak、同一process内の過去呼出しを含むこと、子processを含まないこと、attempt開始前の失敗は未記録という限界を維持する。
+
+### 198.4 次工程と承認境界
+
+次は(5)の静的照合を進め、Policy・検証仕様との対応、差異、未確認範囲を一覧で提出する。着手承認はS195から継続しており、今回改めて許可を待つ必要はない。新たな挙動変更は一覧の判断後に行う。
+
+本回答の受入と件数訂正を管理書・監査資料・残事項計画・索引へ同期する。下書き6ファイルの受入と、98ファイルのsource候補集合は別の管理事項であり、受入だけで候補集合へ自動追加しない。最終固定対象と後続独立確認対象を明示する。
+
+**(5)等のV0残事項を確認するまで、V0完了・最終source固定・正式S19-6開始は保留する。** P1/P2実読取り、実E1〜E4、GPU、正式学習の新たな承認は与えない。S19-4受入、H4等の既存留保、internal_test封印を維持する。
+
+## 199. §198の同期と件数の確認（2026-11-07 JST）
+
+§198を受け、受入の内容を文書へ同期した。コードは変えていない。
+
+### 199.1 件数の確認
+
+ログ`.tmp/log_261107_s196_drafts.log`の集計行から、記録の数を数え直した。
+
+| 確認 | `source_sha256` | `child_source_sha256` | `executed_script_sha256` |
+| --- | --- | --- | --- |
+| window（手計算） | 7 | — | — |
+| writer | 44 | — | — |
+| P1/P2の準備 | 33 | 33 | 1 |
+
+- **親33：** §198の訂正のとおりで、§197.1の「親32」は本チャットの転記誤りだった。§197.1を訂正した（誤記の旨を残した）。
+- **延べ項目数：** 7＋44＋33＋33＋1＝**118**である。§198.2の内訳（7＋44＋33＋33＋1）の合計も118で、「119」は合計の誤りと考える。§197.1の「計118項目」は維持し、内訳を書き加えた。不一致は0件である。
+
+### 199.2 文書の同期
+
+| 文書 | 同期 |
+| --- | --- |
+| 残事項計画版5 | §0の状態と§6の順序に§198の受入と範囲（P1/P2の既定実path、実データの内容、実学習の時間・RAMは含まない）を記した。(5)は継続 |
+| 監査資料版13 | §0の状態、§8のP1/P2・window・D-14／15の行、§8.1の後続の独立確認の2行。受入だけで98ファイルの集合へ自動で加えないこと、A案の運用条件（比較・集計中に対象runを更新しない、期待hashは事前に固定、証跡は対象固定epochの検証済みsnapshot）、a案の限界を書いた |
+| 管理書版135 | 状態、P1/P2・window・下書き6ファイルの行 |
+| FILES.md | 残事項計画の版 |
+
+最終固定の対象は付録の98ファイル（比較CLI・学習CLI・`runtime.py`の§196の変更を含む）のままで、下書き6ファイルと補助モジュールは後続の独立確認の対象である（監査資料§8.1）。
+
+### 199.3 次の工程
+
+(5)の静的照合を行い、対象、Policy・検証仕様との対応、差異、未確認範囲の一覧を提出する。挙動の変更は一覧の判断の後に行う。
+
+V0完了、最終source固定、正式S19-6は(5)などの残事項の確認まで保留する。P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 200. 管理回答：S199の文書同期・件数訂正の監査（2026-11-08 JST）
+
+### 200.1 判定と管理側の訂正
+
+S199、残事項計画版5、監査資料版13、管理書版135、索引、S197の実ログを確認した。**S199の件数確認は正しく、受入内容と承認境界の文書同期も妥当と判断する。**
+
+**S198の「延べ119項目」は管理側の加算誤りである。申し訳ありません。正しくは7＋44＋33＋33＋1＝118項目である。** 親sourceが32ではなく33件という訂正は正しいが、総数を119へ変更する指示は誤りだった。S198.2・更新履歴の119、および同節の管理回答で依頼した総数訂正は、本節により118へ訂正する。S197.1の計118項目を維持し内訳を明記したS199の対応を受け入れる。検査や証跡の不一致ではなく、報告上の算術誤りであり、合格済み検査の再実行は不要である。
+
+### 200.2 再確認した証拠
+
+`.tmp/log_261107_s196_drafts.log`の集計行から次を再集計した。
+
+| 対象 | 親source | 子source | launcher |
+| --- | ---: | ---: | ---: |
+| window手計算 | 7 | — | — |
+| writer | 44 | — | — |
+| P1/P2準備 | 33 | 33 | 1 |
+
+延べ118項目のhashはすべて現在のファイルと一致した。ログのSHA-256は`b3a5dfaf26faa3a69f223119c261e3e141b0f8a9c6d21d6acaa011573748ace1`でS197と一致する。source候補98ファイルも全件一致しており、S197の証跡に対応する対象sourceが維持されていることを確認した。管理側で動作検査・GPU実行・実データ読取りは行っていない。
+
+### 200.3 文書同期と軽微な補足
+
+(2)〜(4)・下書き6ファイルの受入を合成入力と確認済み経路に限定し、実path・実データ・実学習の資源成立と区別した同期を確認した。98ファイルの最終固定候補と後続の独立確認対象を区別する扱い、A案の対象run不変・期待hash事前固定、a案の測定範囲も維持されている。
+
+軽微な参照残りとして、**管理書の「V0の残事項」行は残事項計画をまだ版3（S193〜S196）と表記している**。次の文書同期で現行版5（S199）へ揃える。内容の受入判断を覆す事項ではなく、この修正のために(5)の静的照合を止めたり、合成検査を再実行したりする必要はない。
+
+### 200.4 次工程・承認境界
+
+S198で受け入れた(2)〜(4)・下書き6ファイルの判断は維持する。次は既に承認済みの**(5)残範囲の静的照合**を進め、対象・Policy／検証仕様との対応・差異・未確認範囲を提出する。S199は同期報告であって、(5)の完了報告ではない。
+
+したがって、**V0完了・最終source固定・正式S19-6開始は引き続き保留**する。P1/P2実読取り、実E1〜E4、GPU・正式学習への新たな実行承認は与えない。S19-4受入、H4等の既存留保、internal_test封印を維持する。
+
+## 201. 残事項(5)の静的照合 第1版（2026-11-08 JST）
+
+§198.4・§200.4の承認に基づき、(5)の静的照合を行い、[V0残範囲の静的照合](stage5_s5_19_v0_static_review.md)版1にまとめた。**コードは変えていない。実行したのは、error codeとcatalogの対応を数えるstdlibだけの走査で、検査や学習のコードは実行していない。** 実データは読んでいない。
+
+### 201.1 §200.3の指摘
+
+管理書の「V0の残事項」の行の計画版を版5（§193〜§199）に直した（管理書版136）。
+
+### 201.2 照合した範囲
+
+| 対象 | 結果 |
+| --- | --- |
+| `errors.py`、`evaluation_records.py`、`infer_stage5_s5_19.py`、`train_stage5_s5_19.sh`（全体） | R5-1〜R5-4 |
+| `evaluate_stage5_geometry.py`の`diagnose-s519` | 差異なし（R5-5は情報） |
+| `stage5/geometry/*` | S5-19の基準より前の`9902b3d`から変更なし。S5-19からは既存の関数を呼ぶだけ |
+| V1・V2のcase | 検証仕様§3の43 IDとcatalogの段階はすべて一致。V1の一部の本体（V-KEY-1、V-INIT-1b／1c、V-VID-1）を読み、差異なし |
+| Policy §1〜2・§7.3 | 継承条件の固定値（radius・nsample・dropout、float32・AMPなし、Full-gradient）と、結果管理の区別を確認。差異なし |
+
+### 201.3 差異と判断事項
+
+| ID | 重さ | 内容 | 案 |
+| --- | --- | --- | --- |
+| **R5-1** | 中 | 学習launcherは`env -i`の子に`LD_LIBRARY_PATH`（torchのlib）、`CONDA_PREFIX`、`CUDA_HOME`、`TORCH_CUDA_ARCH_LIST`を渡さない。PointNeXtをGPUで動かした既存のlauncher（`train_stage5.sh`、V2、R-3）はtorchのlibを`LD_LIBRARY_PATH`に置き、V3のlauncherは`env -i`の下で渡して4e-4で検査されている。学習launcherの確認はこれを見ない。正式runの子でCUDA拡張の読込みに失敗する可能性があるが、実機では確かめていない（失敗なら起動時に止まる） | **案1（推奨）：** V3のlauncherと同じく渡し、4e-4の`train_sh`の確認に項目を加える（学習launcherは98ファイルの集合に入るので、4e-4とV1の開発時の確認を再実行する）。案2：変えずに、S19-9の前の起動確認で見る |
+| R5-2 | 低 | 推論CLIは`--label`とrunのpreset・seed・epoch・collectionの対応を書込み時に確かめず、runの同一性を`run.json`と比べない。読む側が拒否するので比較・診断には入らない | 再推論の承認時に先頭の照合を加える。今回は変えない |
+| R5-3 | 情報 | `preset_not_implemented`は定義だけで未使用 | 残す |
+| R5-4 | 情報 | 評価directoryの`videos`はkeyだけ照合。件数は消費側（diagnose-s519、比較CLI）で照合済み | 変えない |
+| R5-5 | 情報 | diagnose-s519は`training_retained`だけを受ける（Q1と一致） | 再推論の承認時に別途決める |
+
+### 201.4 未確認の範囲
+
+V2のcase本体、V1の他の本体、`stage5/geometry/*`の中身（S5-19のPolicyとの照合として）、検証仕様§4〜§8、並行作業報告§1.3の「一部のみ」の範囲は読んでいない（静的照合§6）。**これらに差異がないことは示していない。**
+
+### 201.5 判断をお願いする点
+
+1. R5-1を案1と案2のどちらで扱うか。
+2. §201.4の範囲を続けて読むか、どこで照合を区切るか。
+3. R5-2〜R5-5の扱い（記録だけで変更しない、という案）でよいか。
+
+V0完了、最終source固定、正式S19-6は保留する。P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 202. 管理回答：S201の確認結果と残事項(5)の進め方（2026-11-08 JST）
+
+### 202.1 確認結果
+
+S201、[V0残範囲の静的照合](stage5_s5_19_v0_static_review.md)版1、学習launcherとV3 launcherの環境設定、推論CLIの該当経路を確認した。管理書の残事項計画の版参照が修正されたことも確認した。
+
+**S201は残事項(5)の中間報告として受領する。** 確認済みと未確認の範囲が区別されており、V0全体の完了報告とは扱わない。管理側は今回、検査scriptの動作実行、GPU実行、実データ読取りを行っていない。
+
+### 202.2 判断1：R5-1は案1を採用
+
+**学習launcherの子環境をV3の方式に合わせる限定修正を進めてよい。** 現行の`env -i`により`LD_LIBRARY_PATH`等が引き継がれないことはコードでも確認した。ただしCUDA拡張の読込み失敗が実機で発生したと確認したわけではなく、現時点では起動互換性上の懸念である。
+
+- 使用するPythonと整合するtorchのlib・環境の所在を求め、V3と同じ環境契約に沿って必要な変数を明示的に渡す。親環境を無制限に継承する変更にはしない。
+- `train_sh`の合成確認へ、必要な環境の伝達と、不要な変数の非伝達を追加する。既存の引数・確認条件・実読取り境界を維持する。
+- launcherと検査の変更をsource候補・監査資料へ反映し、4e-4とV1の開発時確認を行う。他の記録についてもsource集合との交差を明示し、旧runを変更後sourceに一致すると扱わない。
+- 合成確認で保証できるのは環境の組立てと伝達までである。実機GPUでの拡張読込み成立は後続の承認済み検証で確認し、今回の合成結果だけで成立済みとしない。
+
+### 202.3 判断2：残範囲を固定して静的照合を継続
+
+**照合は続行する。ただし、全履歴・全既存コードを無条件に読み直す工程にはしない。** 次の区分で残事項(5)の一覧を更新する。
+
+| 対象 | 必要な確認と区切り |
+| --- | --- |
+| V1・V2の未読case本体 | 検証仕様との対応、fixture・実経路・置換箇所、期待値、失敗や未定義の扱いを優先して確認する。IDと段階の一致だけで本体確認を代替しない |
+| 検証仕様§4〜§8 | 現行の段階・実行条件・比較契約・採否・記録の扱いと照合する。過去の管理回答による改定があれば、現行判断と根拠を示す |
+| 既存geometry、受入済みのinput_check・V3・A-CMP等 | 過去の監査・回帰証拠と現行sourceの対応を示す。S5-19との接続部分、以後の変更、既存証拠で覆えない箇所を重点確認する。変更がないことだけを仕様適合の証明にはしない |
+| Policyの解釈上の注意 | 対応コードを無理に作らず、実験・報告・判断のどこに反映されるかを記す。コード対応がないことと確認不要を混同しない |
+
+**区切りの条件：** 残事項一覧の各対象を「今回照合済み」「既存証拠に依拠し、接続・差分を確認済み」「後続工程で確認する理由・期限を明示」のいずれかに整理する。根拠のない未確認項目を残したまま(5)完了とはしない。一覧と差異への対応を管理側へ提出し、その確認後にV0完了・最終固定を判断する。
+
+照合への着手承認は継続する。新たに発見した挙動変更は一覧への判断後に行う。R5-1の限定修正は本節で承認済みとして進めてよい。
+
+### 202.4 判断3：R5-2〜R5-5は今回は記録のみ
+
+| ID | 管理回答 |
+| --- | --- |
+| R5-2 | 今回は推論CLIを変更しない。再推論を承認する前に、labelとpreset・seed・epoch・collectionの対応、およびrun.jsonとmanifestの同一性の照合を必須確認事項とする。消費側の拒否があることを、誤った評価directoryを生成してよい理由にはしない |
+| R5-3 | 未使用の`preset_not_implemented`は残してよい。定義だけで未使用という事実を記録し、検査済み経路とは数えない |
+| R5-4 | 件数・動画集合の照合を消費側で行う現行の分担を維持する。今後、消費側を経由しない利用を追加する場合は、その利用経路の確認責任を別途決める |
+| R5-5 | 通常経路を`training_retained`に限定する現行仕様を維持する。再推論を承認する際には、producerだけでなくdiagnosis側の受入条件と検証も合わせて決める |
+
+### 202.5 次工程・承認境界
+
+管理書・残事項計画・静的照合書へ本回答を同期し、R5-1の限定修正・合成確認と、202.3の残照合を進める。今回の追記は報告書のみであり、コードは変更していない。
+
+**V0完了・最終source固定・正式S19-6開始は引き続き保留する。** P1/P2実読取り、実E1〜E4、GPU実行、正式学習の新たな承認は与えない。S19-4受入、H4等の既存留保、internal_test封印を維持する。
+
+## 203. R5-1の修正と§202の同期（2026-11-08 JST）
+
+§202を受け、R5-1を案1で修正し、回答を文書へ同期した。**確認は`bash -n`、`py_compile`、`git diff --check`、`sha256sum -c`だけで、変更したコードは実行していない。** 実データは読んでいない。
+
+### 203.1 R5-1の修正
+
+| ファイル | 変更 |
+| --- | --- |
+| `train_stage5_s5_19.sh` | 子は`env -i`のまま。CONFIRMなどの確認を通った後、子を起動する直前に、使用するPythonからtorchの`lib`を求める。求められなければ`torch_unavailable`でexit 1とし、子を起動しない。子へ`CONDA_PREFIX`、`CUDA_HOME`（＝`CONDA_PREFIX`）、`TORCH_CUDA_ARCH_LIST=12.0`、`LD_LIBRARY_PATH`（torchのlib、`CONDA_PREFIX`の`lib`・`lib64`、呼出し元の値の順）を明示的に渡す。V3のlauncherと同じ組立てである。その他の変数は従来どおり許可した9個だけで、親の環境を無制限には継承しない。引数、確認条件、dry_runは変えていない |
+| `checks/dummy/check_dummy_s5_19_input_check.py`（4e-4） | `train_sh:library_environment`（4変数が渡り、`LD_LIBRARY_PATH`はstubのtorch libで始まる）と`train_sh:no_torch_library_starts_nothing`（torchのlibが求められなければexit 1で子を起動しない）を追加。`train_sh:environment_does_not_pass`に`PYTHONPATH`、`TEACHER_EXPECTED_JSON`の非伝達を加えた。stubに、torchのlibの問合せを失敗させる指定を加えた（既定は従来どおり） |
+
+**保証の範囲（§202.2）：** 合成確認が示すのは環境の組立てと伝達までである。実機のGPUでPointNeXtのCUDA拡張が読み込めることは、後続の承認済みの検証で確かめる。今回の結果だけで成立済みとはしない。
+
+### 203.2 source候補と影響
+
+98ファイルの集合は変わらない。hashが変わったのは`train_stage5_s5_19.sh`と`checks/dummy/check_dummy_s5_19_input_check.py`の2件で、`.sha256`と監査資料の付録を更新した。
+
+| 記録 | 交差 | 扱い |
+| --- | --- | --- |
+| V1（74） | 学習launcher | §197のrunは現在のsourceと一致しない。再実行する |
+| A-CMP（75） | 学習launcher | 同上 |
+| 4e-4（93） | 学習launcher、4e-4の確認 | 同上。input_checkの件数は259→261になる |
+| V3（89） | 学習launcher | 未実行の段階で、記録はない |
+| V2（82） | 学習launcher | GPUを使い未承認なので実行しない。§153・§155の旧runは当時のsourceに対して保持する |
+
+旧runを変更後のsourceに一致するとは扱わない。
+
+### 203.3 §202の同期
+
+- [静的照合](stage5_s5_19_v0_static_review.md)版2：§2.1にR5-1〜5の回答と対応、§6.1に区切りの条件と照合の区分を加えた。
+- 残事項計画、監査資料、管理書、FILES.mdを同期した。
+
+### 203.4 開発時の確認
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_261108_s203
+sha256sum -c ../docs/stage5/s5-19/stage5_s5_19_v0_source_candidate.sha256 > ${L}_sources.log 2>&1; echo "exit=$?" | tee -a ${L}_sources.log
+bash checks/dummy/check_dummy_s5_19_acmp.sh 2>&1 | tee ${L}_acmp.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ${L}_acmp.log
+bash checks/dummy/check_dummy_s5_19_4e4_selftests.sh 2>&1 | tee ${L}_cpu_4e4.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ${L}_cpu_4e4.log
+bash checks/dummy/check_dummy_s5_19_v1.sh 2>&1 | tee ${L}_v1.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ${L}_v1.log
+```
+
+期待する件数：A-CMP 67、4e-4は input_check 261＋v3_selftest 127＝388、V1 229。回帰、`git_state`、下書きはsourceの交差がないので含めない。失敗は報告し、期待値は緩めない。
+
+### 203.5 次の工程
+
+1. §203.4の結果の提出と解析。
+2. (5)の残照合を§202.3の区分で続け、静的照合の版3で一覧を更新する。
+
+V0完了・最終source固定・正式S19-6は保留。P1/P2実読取り・実E1〜E4・GPU・正式学習は未承認。S19-4受入、H4の留保、旧結果、internal_test封印を維持する。
+
+## 204. R5-1の修正後の開発時の確認（2026-11-08 JST）
+
+§203.4のコマンドを実機で実行した（ユーザー実行）。source固定の前の開発時の確認で、正式なS19-6ではない。実データ、GPU、学習は使っていない。本チャットはログとrunの記録を現在のsourceと静的に照合した。
+
+| 確認 | run | 結果 | 記録したsourceと現在 |
+| --- | --- | --- | --- |
+| source候補の照合 | — | 98件OK、exit 0 | — |
+| A-CMP | `20261108T114603Z` | 67/67 pass、`all_required_pass` true | 75ファイル一致 |
+| 4e-4 | `20261108T114622Z` | input_check 261件、v3_selftest 127件、計388件全pass | `sources.txt`の93ファイル一致 |
+| V1 | `20261108T114818Z` | 229/229 pass、`all_required_pass` true | 74ファイル一致 |
+
+**R5-1の項目：** 4e-4の`train_sh:*`は11件すべてpass。新設の`train_sh:library_environment`と`train_sh:no_torch_library_starts_nothing`、非伝達の項目を加えた`train_sh:environment_does_not_pass`を含む。示すのはstubに対する環境の組立てと伝達までで、実機GPUでのCUDA拡張の読込みの成立ではない（§202.2）。
+
+| ログ | SHA-256 |
+| --- | --- |
+| `.tmp/log_261108_s203_sources.log` | `d149de5d275e0df0c5bbcd3819ed1fe723800c3407c1037a4cc58f9dfaed4d03` |
+| `.tmp/log_261108_s203_acmp.log` | `cb26782d22fab399280d7b69bcba2aa0e51fb9c4f5c2e7d7d189489612429fb5` |
+| `.tmp/log_261108_s203_cpu_4e4.log` | `e60b490429c487ac7390d794505b746cc931cc3c7c61561b0b92618de0794507` |
+| `.tmp/log_261108_s203_v1.log` | `b63dcf13296e3165eeaf0ceca142a1cd24d0522feb5dce75ba2111b8313e3506` |
+
+source照合のログは内容が同じ（98件OKとexit）なので、§190・§196と同じSHA-256である。§197の記録は当時のsourceに対して保持し、今回の結果で置き換えたとは扱わない。V2は実行していない。
+
+**次の工程：** R5-1の修正と確認の監査を依頼する。(5)の残照合を§202.3の区分で続け、静的照合の版3で提出する。
+
+V0完了・最終source固定・正式S19-6は保留。P1/P2実読取り・実E1〜E4・GPU・正式学習は未承認。S19-4受入、H4の留保、旧結果、internal_test封印を維持する。
+
+## 205. 管理回答：S203・S204のR5-1修正と合成結果の監査（2026-11-08 JST）
+
+### 205.1 判定
+
+S203・S204、学習launcher・4e-4検査の差分、V3 launcherとの対応、提出ログ・run記録、source候補、静的照合書・管理書を確認した。**R5-1の限定修正と開発時確認を受け入れ、子環境の組立て・伝達に関する指摘を解消とする。** 今回のコード変更に追加の阻害事項は確認していない。
+
+実機GPUでのPointNeXt CUDA拡張の読込み成立を確認したものではない。この後続確認と、(5)の残静的照合は引き続き残る。V0全体の完了・最終source固定は承認しない。
+
+### 205.2 修正コードの確認
+
+- `env -i`を維持し、既存の確認条件を通過した後に使用するPythonへtorchのlibを問い合わせ、取得に失敗すれば`torch_unavailable`でexit 1となり学習子processを起動しない。
+- V3と同じ構成で、torch libを先頭にした`LD_LIBRARY_PATH`と`CONDA_PREFIX`、`CUDA_HOME`、`TORCH_CUDA_ARCH_LIST`を明示的に渡す。その他の環境は既存の許可リストに限定される。引数・dry_run・確認条件を緩めていない。
+- 検査は必要な環境の伝達、torch問い合わせ失敗時の停止、`PYTHONPATH`・`TEACHER_EXPECTED_JSON`等の非伝達を確認する。元の引数・確認条件・子exit伝達の確認も保持している。
+
+実行環境では、指定Pythonと`CONDA_PREFIX`を整合させる必要がある。現行は呼出し元の`CONDA_PREFIX`を優先するV3と同じ方式で、両者の一致を自動検証する実装ではない。合成確認の受入を、任意のPython／Conda構成で動作する保証に広げない。正式段階前の環境・native拡張実体の記録（J-1）を維持する。
+
+### 205.3 提出結果とsourceの照合
+
+| 対象 | 管理側の確認 |
+| --- | --- |
+| A-CMP `20261108T114603Z` | 67件全pass、ID重複なし、収集完了・全必須合格ともtrue。全行同一source、75ファイルすべて現在と一致 |
+| 4e-4 `20261108T114622Z` | input_check 261件＋V3 selftest 127件＝388件合格。sources 93ファイルすべて現在と一致 |
+| V1 `20261108T114818Z` | 229件全pass、ID重複なし、収集完了・全必須合格ともtrue。全行同一source、74ファイルすべて現在と一致 |
+| source候補 | 98件すべて現在のhashと一致。集合は増えておらず、candidateのまま |
+
+4e-4の`train_sh:*`11件を個別に確認し、新設の`library_environment`、`no_torch_library_starts_nothing`と拡張された`environment_does_not_pass`を含めすべてpassだった。S204に記載された4ログのSHA-256も一致した。
+
+管理側の追加実行は変更PythonのAST構文確認、学習launcherの`bash -n`、`git diff --check`で、問題なし。動作検査の再実行、実データ読取り、GPU実行・学習は行っていない。
+
+今回の結果はsource固定前の開発時証拠であり、正式S19-6の合格とは扱わない。S197等の旧runは当時のsourceの証拠として保持する。source照合ログのhashが以前と同じなのはファイル名とOKの表示が同じためであり、source内容が同じことを示すものではない。今回の対応はrun内のsource hashと現行候補の照合で確認した。
+
+### 205.4 文書同期と次工程
+
+静的照合書版2の冒頭には「開発時の確認は未実行」が残り、管理書の「V0の残事項」行末には(5)全体について「未着手」が残っている。次の版で、それぞれ「S204で開発時確認済み・S205で受入」「第1版の照合済み、残範囲は継続」へ揃える。旧R5-1の問題記述は修正前の所見であることを明示する。これらは軽微な状態同期であり、検査の再実行や残照合の停止は不要である。
+
+次はS202.3で固定した範囲の照合を継続し、静的照合書の次版で対象ごとの根拠・差異・未確認事項を提出する。R5-2〜5の記録のみとする判断、再推論承認前の必須確認、(2)〜(4)・下書き6ファイルの限定受入は維持する。
+
+**V0完了・最終source固定・正式S19-6開始は引き続き保留。** P1/P2実読取り、実E1〜E4、GPU・正式学習の新たな実行承認は与えない。S19-4受入、H4等の既存留保、internal_test封印を維持する。
+
+## 206. 残事項(5)の静的照合 版3（2026-11-08 JST）
+
+§205を受け、§205.4の状態表記を直し、§202.3で固定した範囲の照合を続けた。結果を[静的照合](stage5_s5_19_v0_static_review.md)版3の§8にまとめた。**コードは変えていない。検査や学習のコードは実行していない。** 実データは読んでいない。
+
+### 206.1 §205.4の同期
+
+- 静的照合の冒頭：R5-1を「§204で開発時の確認済み、§205で受入」とした。R5-1の所見の行に「修正前（§201時点）の所見」と明記した。
+- 管理書の「V0の残事項」：計画を版8（§193〜§204）、(5)を「第1版の範囲を照合済み、残範囲は§202.3の区分で継続」とした。
+
+### 206.2 照合の結果（静的照合§8）
+
+区分：A＝今回照合済み、B＝既存の証拠に依拠し接続・差分を確認済み、C＝後続の工程で確認（理由と期限）。
+
+| 対象 | 区分 | 要点 |
+| --- | --- | --- |
+| V2のcase本体（G比較以外） | A | V-INIT-4、V-ADP-1・2・4・5、V-GRAD-1・5、V-VID-3・4、V-INF-1・3、V-CAP-1・2を読み、検証仕様§3・§7.2と一致。fixture、置換箇所、正常対照と負例の順、非有限・形の崩れの扱いを確認 |
+| V2のG比較（`finalize_case`） | B／C | §146〜§155で監査・受入済み。V2の記録の集合には§196・§203で変わったファイルが入るので、§153・§155のrunは現行sourceと一致しない。S19-7（V2）で現行sourceに対して確かめる |
+| V1のcase本体 | A／B | V-LOSS-1〜4、V-SMP-1・2、V-KEY-1、V-INIT-1a〜3、V-VID-1・2・5、V-INF-4・5、V-STOP-1を読み、一致。他は既存の受入と現行のV1の合格（§204）に依拠 |
+| 検証仕様§4〜§8 | A／B | 段階、ID数、B1〜B4、K1〜K6、S4-1〜S4-7、§7.2の適用条件、版9の改訂と照合。**R5-6のほかは一致** |
+| 既存のgeometry、input_check、V3、A-CMP | B | 過去の受入、§197・§204の現行sourceでの合格、S5-19との接続（diagnose-s519の呼出し、A-CMP-12、学習CLIのcheck A・B）を示し、既存の証拠で覆えない点（実データ、実結果）を挙げた |
+| Policyの解釈上の注意 | A／C | Overlapは集約・lossで反映済み。因果の断定の回避、汎化悪化・shortcut、Pseudo-3Dの表現はS19-11の総括で扱う |
+
+### 206.3 新たな差異R5-6（判断をお願いする）
+
+Policy §7.3.1と検証仕様§7.2は、将来用Configのr/n/f切替を独立した合成fixtureで照合する（module不在・保存key・有効parameter）としている。V1のcaseには、`residual`・`layer_norm`・`ffn`のいずれかを`False`にしたmodelを作って照合する確認が見つからない。切替は初回CLIから到達せず、初回27 runの計算には影響しない。
+
+- **案1（推奨）：** V1の既存の条件に確認項目を加える（catalogの件数229は変えない）。V1の記録の集合のsourceが変わるので、V1を再実行する。
+- **案2：** 初回では検証しない理由を記録し、将来の独立実験の承認時に検証する。
+
+### 206.4 (5)の区切り
+
+§6.1の4区分のすべての対象をA・B・Cに整理し、区分Cには期限（S19-7、S19-11）を示した。根拠のない未確認の項目は残していない、と本チャットは判断する。R5-6の判断と本一覧の確認を受けて、(5)の完了を判断していただきたい。
+
+V0完了・最終source固定・正式S19-6は保留。P1/P2実読取り・実E1〜E4・GPU・正式学習は未承認。S19-4受入、H4の留保、旧結果、internal_test封印を維持する。
+
+## 207. 管理回答：S206・静的照合版3の監査とR5-6の判断（2026-11-08 JST）
+
+### 207.1 確認結果・区切りの判断
+
+S206と静的照合書版3、Policy §5.6・§7.3.1、検証仕様§7.2、`context.py`・Config／presetの切替実装、V1の該当case、V2の関連caseを確認した。**照合対象をA（今回照合）・B（既存証拠と接続／差分確認）・C（後続確認）へ整理した一覧を受け入れる。** 全既存コードを無条件に再読することは求めない。
+
+ただし、一覧の受入と検査不足の解消は別である。**R5-6を未解消の検査不足として残し、(5)全体の完了・V0完了・最終source固定はその対応結果の確認まで保留する。** 管理側が今回全caseを動作検証した、または全行を独立再監査したという意味ではない。区分Bは記載された過去の受入と現行証跡に依拠する。
+
+V2旧runと現行sourceの不一致を明示し、現行sourceのGPU検証をS19-7で行う区分は妥当である。S19-11で扱う解釈上の注意も後続必須事項として維持する。V3の実行はS19-8、実入力照合はE4の各承認前、27 run実結果はS19-11とし、後続確認を現在の合格へ読み替えない。
+
+source候補98件は全件現在のhashと一致した。今回、管理側で検査・学習コードの実行、GPU・実データ読取りは行っていない。
+
+### 207.2 R5-6への回答：案1を採用
+
+**既存V1条件へ独立した合成fixtureの確認項目を加える案1を採用し、限定した検査追加への着手を承認する。** Policy §7.3.1と検証仕様§7.2が既に将来用r/n/f切替の合成確認を要求しているため、将来実験まで延期する案2は採らない。
+
+コード上、C2Blockには各フラグに応じた分岐とmoduleの生成制御がある。一方、現行V1の`experimental_spec`利用は整除違反・型・hash・resume拒否等が中心で、Falseを含む構造を生成し、論理・module不在・保存key・有効parameterを独立に照合する確認は見当たらない。**初回27 runへの既知の計算不具合ではなく、仕様に対する検査網の不足**として扱う。
+
+初回preset、上書き禁止、seed、採否条件は変更しない。本番の挙動修正が必要になった場合は、検査追加に紛れ込ませず差異として提出する。
+
+### 207.3 検査追加の範囲・受入条件
+
+- r/n/fの**全8組合せ**を小規模な独立fixtureで扱う。全オンを正常対照とし、同じ初期fusionの最終logitsだけで判定しない。fusionのzero-initがcontext差を隠すため、C2Blockの出力を直接、Policy §5.6の式から組んだ参照と比較する。
+- rはMHA側とFFN側の入力加算だけを制御する。nはblockのLNを制御し、共通tokenizer LNを消さない。f=FalseではFFNとLN2を生成せず、第2残差も適用しない。全オフでもMHA経路であり、C0／C1への置換ではないことを確認する。
+- moduleの不在、state_dictのkeyとshape、有効なnamed_parameters・parameter数を、フラグから独立に導いた期待と照合する。実装の生成関数をそのまま期待値として使わない。r自体にparameterはないので、parameter数だけでrの論理を確認したことにしない。
+- requestedのr/n値はf=Falseでも勝手に変更しない。記録された有効構造・ブロック順序と実moduleを照合し、初回CLIから将来用切替が使用できない既存契約も維持する。
+- 既存の適切な条件（V-KEY-1等）に追加して229 caseを維持する案は可。ただし組合せ別の確認結果を`values.checks`等で追えるようにし、8組合せの一部の失敗を全体passにまとめない。無関係な型拒否caseへ埋め込むより、構造・keyの確認と対応が明確な配置を選ぶ。
+- 比較は既存のCPU比較規則を用い、閾値を新設・緩和しない。module構造・key・parameter数は完全一致、数値比較は既定の規則に従う。
+
+変更した検査・依存sourceを候補一覧と監査資料へ反映し、**V1の開発時再実行と組合せ別の結果**を提出する。A-CMP・4e-4・V2・V3のsource集合との交差も記録する。変更したcaseを実行しない検査まで機械的に再実行する必要はないが、sourceが変わった旧runを現行source一致と扱ってはならない。最終固定後の正式検証は別である。
+
+### 207.4 文書上の補足
+
+静的照合書版3の§8は現行の整理として妥当だが、§1・§4・§6には第1版時点の「V2本体を読んでいない」「本版で未確認」等が残る。次の同期で旧時点の記録と明示するか、現行状態を§8参照へ更新する。R5-1の要約も修正前の所見と現在の解消状態を区別する。これらは軽微な文書同期であり、照合範囲を再び広げる理由にはしない。
+
+R5-2〜5の扱いはS202.4を維持する。再推論の承認前に必要なproducer・consumer双方の確認を残し、今回追加で本番コードを変更しない。
+
+### 207.5 ユーザー判断の要否と次工程
+
+**今回、追加のユーザー判断は不要である。** R5-6は確定済みPolicyへの検査補完で、実験条件・時間予算・実データ読取り範囲を新たに変更する選択ではないため、管理回答として案1を決定する。
+
+次はR5-6の検査追加、文書同期、V1の開発時結果の提出とする。結果確認後に(5)完了とV0の最終固定への移行を判断する。新たな不具合がなければ、既に区切った静的照合を最初から繰り返す必要はない。
+
+本回答は限定した検査追加の承認であり、V0完了・最終source固定・正式S19-6開始の承認ではない。P1/P2実読取り、実E1〜E4、GPU実行、正式学習の新たな承認も与えない。S19-4受入、H4等の既存留保、internal_test封印を維持する。
+
+## 208. R5-6の検査の追加（2026-11-08 JST）
+
+§207の案1に従い、将来用のr/n/f切替の確認をV1に加えた。**確認は`py_compile`、未使用import・未定義名の簡易検査、`git diff --check`、`sha256sum -c`だけで、追加した検査は実行していない。** 本番のコードは変えていない。実データは読んでいない。
+
+### 208.1 配置
+
+V-KEY-1（state key・shape・parameter数を見る項目）の条件`C2-1`に、従来の確認を`keys`として残し、組合せ別の部分結果8個（`r1n1f1`〜`r0n0f0`）と`controls`を並べた。条件の結果は`combine`による最悪の状態で、1つの組合せの失敗を全体のpassにまとめない。組合せ別の結果は`values.parts`で追える。catalogの件数229は変えていない。
+
+### 208.2 内容（§207.3との対応）
+
+| §207.3の条件 | 実装 |
+| --- | --- |
+| 全8組合せ、全オンを正常対照 | `experimental_spec("C2-1", ...)`で8組合せのmodelを作る。全オンは初回の`C2-1`のblockと出力まで完全一致を確かめる |
+| fusionのlogitsだけで判定しない | blockの出力を直接、Policy §5.1・§5.6の式をfloat64で独立に書いた参照と比べる（既存の`compare_forward`） |
+| rは入力加算だけ、nはblockのLNだけ、f=FalseはFFN・LN2・第2残差なし、全オフもMHA | 参照の式で区別し、rだけを変えると出力が変わること（4組）、全オフがtokenそのものでもtokenの平均でもないことを確かめる。tokenizer LNとfusionが残ること |
+| module不在、key・shape、有効parameter・parameter数を独立の期待で | 期待のkey・shapeとparameter数を、Policy §5.1・§5.5の値からフラグごとに書いた（実装の生成関数を期待値に使わない）。rにparameterがないので、rの論理は計算の比較とrだけの差で確かめる |
+| 要求したr/nを変えない、有効構造・block順序と実moduleの照合、初回CLIから使えない | specと有効構造の記録のr/n/fが要求どおり。block順序をPolicy §5.6から独立に書いた順序と照合。作成moduleの記録と実moduleの一致。8組合せの構造hashが互いに、また初回と異なる。初回の入口は`config_override_refused`で拒否 |
+| 閾値を新設・緩和しない | 構造・key・parameter数は完全一致、数値は既定のF（logits最大絶対差≤1e-5） |
+
+### 208.3 §207.4の文書同期
+
+[静的照合](stage5_s5_19_v0_static_review.md)版4：§1・§4・§6を版1時点の記録と明示し、現行の整理を§8に置いた。R5-1の要約は修正前の所見と、§205での解消を分けた。R5-6の行を更新し、§8.7に追加した検査を記した。
+
+### 208.4 source候補と交差
+
+98ファイルの集合は変わらない。hashが変わったのは`checks/dummy/s5_19_v1_cases_model.py`の1件で、`.sha256`と監査資料の付録を更新した。
+
+| 記録 | 交差 | 扱い |
+| --- | --- | --- |
+| V1（74） | あり | 再実行する（§208.5） |
+| 4e-4（93） | あり（実行しないcaseのsourceとして記録） | 再実行しない。§204の4e-4 runは現行sourceと一致しないと扱う |
+| V2（82） | あり | GPUを使い未承認なので実行しない。旧runは当時のsourceに対して保持する |
+| V3（89） | あり | 未実行 |
+| A-CMP（75） | なし | §204の記録は現行sourceと一致したまま |
+
+### 208.5 開発時の確認
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_261108_s208
+sha256sum -c ../docs/stage5/s5-19/stage5_s5_19_v0_source_candidate.sha256 > ${L}_sources.log 2>&1; echo "exit=$?" | tee -a ${L}_sources.log
+bash checks/dummy/check_dummy_s5_19_v1.sh 2>&1 | tee ${L}_v1.log; rc=${PIPESTATUS[0]}; echo "exit=${rc}" | tee -a ${L}_v1.log
+```
+
+期待：V1 229件。V-KEY-1 `C2-1`の`values.parts`に、`keys`、8組合せ、`controls`の部分結果がある。失敗は報告し、期待値は緩めない。
+
+V0完了・最終source固定・正式S19-6は保留。P1/P2実読取り・実E1〜E4・GPU・正式学習は未承認。S19-4受入、H4の留保、旧結果、internal_test封印を維持する。
+
+## 209. R5-6の検査の開発時の結果（2026-11-08 JST）
+
+§208.5のコマンドを実機で実行した（ユーザー実行）。source固定の前の開発時の確認で、正式なS19-6ではない。実データ、GPU、学習は使っていない。本チャットはログとrunの記録を現在のsourceと静的に照合した。
+
+| 確認 | 結果 |
+| --- | --- |
+| source候補の照合 | 98件OK、exit 0 |
+| V1 `20261108T121609Z` | 229/229 pass、`all_required_pass` true、`collection_complete` true。記録の74ファイルが現在と一致（`s5_19_v1_cases_model.py`は`7fd17d61a2de…`） |
+
+**V-KEY-1 `C2-1`の部分結果：**
+
+| 部分結果 | 状態 | 内容 |
+| --- | --- | --- |
+| `keys` | pass | 従来の5項目 |
+| `r1n1f1`、`r1n1f0`、`r1n0f1`、`r1n0f0`、`r0n1f1`、`r0n1f0`、`r0n0f1`、`r0n0f0` | すべてpass | 各組合せで構造の11項目がすべてtrue。parameter数はf・nの組で12,704（f1n1）、12,576（f1n0）、4,288（f0n1）、4,224（f0n0）で、独立に書いた期待と一致し、rでは変わらない。Policyの式による参照とのlogits最大絶対差は2.2e-8〜6.3e-7（基準1e-5） |
+| `controls` | pass | 全オン＝初回`C2-1`の出力の完全一致、rだけの差で出力が変わる（4組）、全オフはtokenでも平均でもない、8組合せの構造hashが互いに・初回と異なる、初回の入口が切替を拒否、の5項目 |
+
+| ログ | SHA-256 |
+| --- | --- |
+| `.tmp/log_261108_s208_sources.log` | `d149de5d275e0df0c5bbcd3819ed1fe723800c3407c1037a4cc58f9dfaed4d03` |
+| `.tmp/log_261108_s208_v1.log` | `0eb57e8872916fe8f835debdefb4e21fea27f0f4872f403a41ee4a2700299276` |
+
+source照合のログのSHA-256が以前と同じなのは表示が同じためで、sourceの内容が同じことは示さない（§205.3）。sourceの対応はrun内のhashで確かめた。
+
+**位置付け：** R5-6の検査不足は、合成fixtureでの論理・module不在・保存key・有効parameterの確認として補った。将来の独立実験の承認や、初回27 runの条件の変更ではない。§204の4e-4の記録は現行sourceと一致しない扱いのまま（実行しないcaseのsource）。V2は実行していない。
+
+**判断をお願いする点：** R5-6の解消と、(5)の完了。その後のV0の完了・最終source固定への移行の判断。
+
+V0完了・最終source固定・正式S19-6は保留。P1/P2実読取り・実E1〜E4・GPU・正式学習は未承認。S19-4受入、H4の留保、旧結果、internal_test封印を維持する。
+
+## 210. 管理回答：S208・S209の監査、R5-6・残事項(5)の受入と最終固定への移行（2026-11-08 JST）
+
+### 210.1 判断事項への回答
+
+**R5-6を解消として受け入れ、残事項(5)の静的照合を完了と判断する。V0の静的監査は通過とし、最終source固定へ進めてよい。** 本回答で追加のユーザー判断は不要である。既存Policyの検査不足を補ったもので、初回27 runの条件・採否・時間予算・実読取り範囲を変更していない。
+
+ただし、S19-5の完了条件には対象コード・fixture・期待ID・出力形式の固定も含まれる。現時点では未コミットのcandidateなので、管理状態は **「V0静的監査通過／最終固定作業待ち」** とする。後述の固定証跡を確認してS19-5を完了扱いとし、正式S19-6の実行は別途開始範囲を確認する。開発時V1の合格を正式S19-6の完了へ読み替えない。
+
+### 210.2 検査コードの監査結果
+
+`V-KEY-1:C2-1`に従来のkey確認を保持し、全8組合せとcontrolsを独立した部分結果にしている。`combine`は最悪の状態を採るため、組合せの失敗が全体passに隠れない。catalogは229 caseのままである。
+
+以下をS207の条件に沿うものとして確認した。
+
+- C2Blockの出力を直接比較し、zero-init fusionでcontextの差が隠れる検査にしていない。参照はfloat64でpacked QKV・head別attention・O射影・残差・LN・GELU／FFNをPolicyの式から組み、実装のblock.forwardを期待値として呼んでいない。
+- module有無、state key・shape、named_parameters、parameter数と順序をフラグから独立に導いている。f=FalseでFFNとLN2がなく、共通tokenizer LN・fusionは残る。
+- requestedと記録されたフラグ、実moduleと有効構造、実験用hash、初回入口の切替拒否を確認している。rはparameter数だけでなく、rのみを変えた4組の出力差でも確認している。
+- 全オンと初回C2-1の完全一致、全オフがidentity／meanではないことを正常・感度対照にしている。数値比較は既存F基準を使い、閾値を緩めていない。
+
+今回の追加は将来用切替の小規模合成検査であり、将来の独立実験の学習成立や性能を保証するものではない。本番の学習計算・初回presetを変更する差分はない。今回の検査追加に新たな阻害事項は確認していない。
+
+### 210.3 実行結果・sourceの確認
+
+V1 `20261108T121609Z`のresults・summary・ログを照合した。
+
+| 項目 | 管理側の確認 |
+| --- | --- |
+| 全体 | 229件・ID重複なし・全pass。collection_complete、all_required_passともtrue。missing／unknown／problemsなし |
+| source | 全行同一の記録。74ファイルすべて現在と一致 |
+| 部分結果 | keys、全8組合せ、controlsの10部分すべてpass。各組合せの構造11項目、controlsの5項目がすべてtrue |
+| block parameter数 | f1n1＝12,704、f1n0＝12,576、f0n1＝4,288、f0n0＝4,224。rによらず期待と一致 |
+| 数値差 | 参照との最大絶対差は約2.24e-8〜6.26e-7で、既定F基準1e-5以内。比較器の項目名はlogitsだが、ここで比較した対象はblock出力 |
+| source候補 | 98ファイルすべて現在のhashと一致 |
+
+S209のsource照合ログとV1ログのSHA-256は記載値と一致した。管理側は変更PythonのAST構文確認と`git diff --check`を行い、問題なし。検査scriptの再実行、GPU・実データ読取り・学習は行っていない。
+
+4e-4のS204結果は、今回変更したV1 caseを実行しない開発時結果として保持し、現行sourceとの1件の差を明示した扱いを受け入れる。V2旧結果のsource不一致とH4の留保も維持する。最終固定後の正式検証で対象sourceに対して実行し直すため、固定前に同じ理由だけで開発時検査を繰り返す必要はない。
+
+### 210.4 最終固定へ進む手順
+
+1. 本回答を管理書・静的照合書・残事項計画・監査資料・索引へ同期する。R5-6と(5)を受入済み、V0を「静的監査通過／固定待ち」とする。後続の実機・実結果確認は期限と承認境界を残す。
+2. **対象コード・fixture・期待ID・出力形式を、別commitで固定する。** 現行98ファイルのhash一覧と対象revisionを対応付ける。下書き6ファイル・補助検査等の後続独立確認対象も必要な履歴として保存するが、受入だけを理由に98ファイルの集合へ暗黙に追加しない。
+3. commit後に、固定revision・候補一覧の全件一致・本体clean状態・固定対象と後続対象の区分を報告する。外部依存は親repositoryのcommitだけでは固定されないため、J-1の外部revision／作業ツリー／import先／native実体の記録を正式段階前に対応付ける。
+4. これらの固定証跡を確認してS19-5を完了扱いにし、正式S19-6の開始範囲を確認する。順序は **selftest → A-CMP → 4e-4自己検査 → V1 → 回帰** を維持する。
+
+監査資料の旧run表にある「現在と一致」は、その確認時点を明記するか現行との対応へ更新する。管理書等に残る旧版参照・「判断待ち」は同期時に整理する。これらの文書整理だけでコード検査を再実行する必要はない。
+
+R5-2〜5の記録のみとする扱い、再推論前の必須確認、S19-7／8／11等での後続確認は、期限を明示した引継ぎ事項である。今回の(5)完了によって実施済みになるわけではない。新たな差分や不具合がなければ、区切った静的照合を最初から繰り返す必要もない。
+
+### 210.5 承認境界
+
+**最終固定作業への移行を承認する。今回、管理側ではcommitしていない。** 実験条件の新たな選択がないため、追加のユーザー判断を待たず文書同期・固定準備を進めてよい。commit実施は従来のユーザー側の手順による。
+
+正式S19-6の実行、P1/P2実読取り、実E1〜E4、GPU・正式学習の新たな承認は本回答に含まない。S19-4受入、H4等の既存留保、internal_test封印を維持する。
+
+## 211. §210の同期と最終固定の準備（2026-11-08 JST）
+
+§210を受け、判断の結果を文書へ同期した。**コードは変えていない。** 実行したのは`git status`、`git ls-files`、`sha256sum -c`、`git diff --check`の読取りだけである。commitはしていない（§210.5のとおり管理チャットとユーザーの手順）。
+
+### 211.1 文書の同期
+
+| 文書 | 同期 |
+| --- | --- |
+| 管理書版143 | 状態を「V0静的監査通過／最終固定作業待ち」とした。S19-5の行に、次の固定の手順と報告の項目を書いた。「V0の残事項」の行を(1)〜(5)すべて受入とし、旧版の参照と「判断待ち」を整理した。後続の確認（S19-7のV2、S19-8のV3、P1/P2・E4の各承認前、launcherの実機GPU、S19-11の実結果と解釈）とR5-2〜5の扱いを期限つきで残した |
+| 残事項計画版12 | (1)〜(5)すべて受入と、各受入の範囲 |
+| 静的照合版6 | (5)の完了、R5-6の解消 |
+| 監査資料版18 | 状態、§0の判断事項、§6の旧run表の列を「確認時点のsourceとの差」に改め、現行source（§209時点）との対応の表を加えた（A-CMP・V1は一致、4e-4は1ファイルの差、`git_state`は一致、回帰はhashなし、V2は不一致）。§8.1の固定の対象、§9の手順2に固定と報告の項目 |
+| FILES.md | 計画と静的照合の版 |
+
+### 211.2 固定commitの準備の情報
+
+- **基準：** HEAD `2e47da7c95c468c72d704d64fe52a73644ff714b`。
+- **候補一覧：** `docs/stage5/s5-19/stage5_s5_19_v0_source_candidate.sha256`の98件は、`Stage5`で`sha256sum -c`が全件OK。
+- **98ファイルの追跡の内訳：** 95件は親リポジトリで追跡されている。**3件（`external/PointNeXt/openpoints/models/backbone/pointnext.py`、`.../models/build.py`、`.../models/segmentation/base_seg.py`）は`external/PointNeXt`配下で、親リポジトリのcommitでは固定されない。** 内容は外部のrevision（監査資料§1.1。openpointsのpointerは` M`で、treeは基準と一致）と`.sha256`のhashで対応付け、J-1の外部revision・作業ツリー・import先・native実体の記録で正式段階の前に確かめる（§210.4の3）。
+- **作業ツリー（HEADとの差、`.tmp/`を除く）：**
+  - 変更27件：source候補に入るもの20件（`Stage5/`配下）と、文書7件（`FILES.md`、4e-4計画、4e-5計画、管理書、報告書、監査資料、`.sha256`）。
+  - 未追跡11件：後続の独立確認の対象（下書き6ファイル：`check_stage5_s5_19_prepare.py`、`.sh`、`check_dummy_s5_19_prepare.py`、`summarize_stage5_s5_19_window_disagreement.py`、`check_dummy_s5_19_window_disagreement.py`、`..._writer.py`）、補助（`s5_19_draft_sources.py`、`check_dummy_s5_19_git_state.py`）、文書3件（並行作業報告、残事項計画、静的照合）。**いずれも98ファイルの集合には入らない。** 履歴として同じcommitに保存してよいが、受入だけを理由に集合へ加えない（§210.4の2）。
+- **commitの後に報告する項目（§210.4の3）：** 固定revision、候補一覧の全件一致、本体のclean状態、固定対象（98ファイル）と後続対象の区分。本チャットは、commitの後に依頼があれば、この確認（読取りだけ）を行う。
+
+### 211.3 次の工程
+
+1. 管理チャットによる監査とcommit（§210.5）。
+2. commitの後の固定の証跡の確認と、S19-5の完了の判断。
+3. 正式S19-6の開始範囲の確認（selftest → A-CMP → 4e-4自己検査 → V1 → 回帰）。開始前にJ-1の外部依存の記録を対応付ける。
+
+正式S19-6の実行、P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。

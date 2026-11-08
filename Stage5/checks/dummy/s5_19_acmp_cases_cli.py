@@ -167,21 +167,73 @@ def _identity_mismatch(shared: dict[str, Any]) -> Any:
         return code, out, text, runs
 
     unknown_code, unknown_out, unknown_text, _ = run_root("s519_C9_seed42")
-    other_code, other_out, _, _ = run_root("backup_of_a_run")
+    foreign_code, foreign_out, _, _ = run_root("backup_of_a_run")
     plain_code, _plain, _, _ = run_root(None, file_name="notes.txt")
     empty = _fresh(shared, "no_runs")
     empty.mkdir()
     missing_code, missing_out, _ = _main(shared, empty)
     summary = json.loads((missing_out / "shared.json").read_text(encoding="utf-8"))
+
+    def table_with_identities() -> dict[str, Any]:
+        """J-4: what load_run keeps. The contract depends on the seed, the structure on the preset."""
+        results = tb.table()
+        for preset, seeds in results.items():
+            for seed, run in seeds.items():
+                run["identity"] = {"training_contract_sha256": f"contract{seed}", "active_sha256": f"structure{preset}"}
+                run["attempt_git"] = [{"head": "a" * 40, "dirty": False}]
+                # What load_run now keeps for the verified-runs record too (report 195.3, plan A).
+                run["completed_epochs"] = list(range(1, 21))
+                run["fixed_epoch_files"] = {e: {"manifest_sha256": "0" * 64, "metrics_sha256": "0" * 64} for e in FIXED}
+        return results
+
+    def consistency(change: Any) -> tuple[int, Path]:
+        results = table_with_identities()
+        change(results)
+        code, out, _text = _fixture_comparison(shared, results)
+        return code, out
+
+    def stopped(change: Any) -> bool:
+        code, out = consistency(change)
+        return code == 2 and not (out / "shared.json").exists()
+
+    def other_revisions(results: dict[str, Any]) -> None:
+        results["C1-1"][42]["attempt_git"] = [
+            {"head": "b" * 40, "dirty": True},    # another revision, dirty
+            {"head": None},                       # neither is known
+            {"head": None, "dirty": True},        # dirty stated without a revision: still counted as dirty
+            {"head": None, "dirty": False},       # git_state gives this when git failed: not a statement of clean
+            {"head": "c" * 40}]                   # a revision without a dirty state
+
+    consistent_code, consistent_out = consistency(lambda results: None)
+    consistent = json.loads((consistent_out / "shared.json").read_text(encoding="utf-8"))["code_consistency"]
+    revisions_exit, revisions_out = consistency(other_revisions)
+    differing = json.loads((revisions_out / "shared.json").read_text(encoding="utf-8"))["code_consistency"]
+    absent_exit, _absent = consistency(lambda results: results["C2-4"].__setitem__(42, tb.missing_run()))
+    real_code, real_out, _real_text = _main(shared, shared["runs"])
+    real = json.loads((real_out / "shared.json").read_text(encoding="utf-8"))["code_consistency"]
     return verdict({
+        "consistent_runs_pass_and_contracts_may_differ_between_seeds": consistent_code == 0,
+        "contract_differs_within_a_seed": stopped(lambda results: results["C2-1"][100]["identity"].__setitem__(
+            "training_contract_sha256", "other")),
+        "structure_differs_within_a_preset": stopped(lambda results: results["C1-3"][200]["identity"].__setitem__(
+            "active_sha256", "other")),
+        "a_missing_run_is_not_a_difference": absent_exit == 0,
+        "same_code_counted": consistent["distinct_heads"] == 1 and consistent["attempts"] == 27
+        and consistent["dirty_attempts"] == 0 and consistent["attempts_without_a_revision"] == 0
+        and consistent["attempts_with_unknown_dirty"] == 0,
+        "other_code_summarised_not_stopped": revisions_exit == 0 and differing["attempts"] == 31
+        and differing["distinct_heads"] == 3 and differing["attempts_without_a_revision"] == 3,
+        "dirty_counted_without_a_revision": differing["dirty_attempts"] == 2,
+        "unknown_dirty_is_not_clean": differing["attempts_with_unknown_dirty"] == 3,
+        "real_run_keeps_what_the_check_needs": real_code == 0 and real["attempts"] == 1 and real["distinct_heads"] == 1,
         "preset": stops("preset", "C1-1"), "seed": stops("run_seed", 100), "split": stops("split_manifest_sha256", "0" * 64),
         "unknown_directory_stops": unknown_code == 2 and "unknown run" in unknown_text and not (unknown_out / "shared.json").exists(),
-        "any_other_directory_stops": other_code == 2 and not (other_out / "shared.json").exists(),
+        "any_other_directory_stops": foreign_code == 2 and not (foreign_out / "shared.json").exists(),
         "unknown_name_not_shown": "s519_C9_seed42" not in unknown_text,
         "a_plain_file_is_not_a_run": plain_code == 0,
         "missing_is_incomplete_not_a_stop": missing_code == 0 and summary["status"]["all_runs_complete"] is False
-        and summary["final"]["status"] == "undetermined"}, path="real_files", replaced=[],
-        not_shown="27 real directories at once")
+        and summary["final"]["status"] == "undetermined"}, path="real_files and fixture_table",
+        replaced={"fixture_table": ["load_run"]}, not_shown="27 real directories at once")
 
 
 def _checkpoint_binding(shared: dict[str, Any]) -> Any:
@@ -306,7 +358,38 @@ def _shared_no_private(shared: dict[str, Any]) -> Any:
     private_text = (table_out / "private" / "s5_19_comparison_DO_NOT_SHARE.json").read_text(encoding="utf-8")
     checks.update({"real_exit_0": real_code == 0, "table_exit_0": table_code == 0, "private_side_has_them": '"private"' in private_text,
                    "terminal_has_no_path": str(shared["root"]) not in real_text + table_text})
+    checks.update(_verified_runs_record(shared, real_out, real_text))
     return verdict(checks, path="real_files and fixture_table", replaced={"fixture_table": ["load_run"]})
+
+
+def _verified_runs_record(shared: dict[str, Any], out: Path, terminal: str) -> dict[str, bool]:
+    """Report 195.3 (plan A): the private record of what was verified, read by the window-disagreement report. Real files path:
+    the C0 run is verified, the other 26 are absent and recorded as missing; only its hash reaches the terminal."""
+    import compare_stage5_s5_19_runs as cli
+    from stage5.utils.split_identity import file_sha256
+
+    path = out / "private" / cli.VERIFIED_RUNS_NAME
+    if not path.is_file():
+        return {"verified_record_written": False}
+    record = json.loads(path.read_text(encoding="utf-8"))
+    run = fx.run_dir(shared["runs"], PRESET, SEED)
+    entry = record["runs"].get(f"s519_{PRESET}_seed{SEED}", {})
+    files = {str(e): {"manifest_sha256": file_sha256(run.manifest_path(e)),
+                      "metrics_sha256": file_sha256(run.epoch_dir(e) / "metrics.json")} for e in FIXED}
+    printed = [line.split()[1] for line in terminal.splitlines() if line.startswith("verified_runs_sha256 ")]
+    shared_text = (out / "shared.json").read_text(encoding="utf-8")
+    return {"verified_record_written": (path.stat().st_mode & 0o777) == 0o600,
+            "verified_record_schema": record["schema"] == cli.VERIFIED_RUNS_SCHEMA
+            and record["split_manifest_sha256"] == shared["manifest_sha"] and record["fixed_epochs"] == list(FIXED),
+            "verified_run_identity": entry.get("status") == "verified"
+            and entry.get("identity") == {k: json.loads(run.run_json.read_text(encoding="utf-8"))[k] for k in (
+                "logical_run_id", "preset", "run_seed", "active_sha256", "training_contract_sha256", "split_manifest_sha256")},
+            "verified_run_complete": entry.get("run_complete") is True and entry.get("completed_epochs") == list(range(1, 21)),
+            "verified_fixed_epoch_hashes": entry.get("fixed_epochs") == files,
+            "absent_runs_recorded_as_missing": len(record["runs"]) == 27
+            and sum(1 for e in record["runs"].values() if e["status"] == "missing") == 26,
+            "record_hash_printed": printed == [file_sha256(path)],
+            "record_not_shared": printed[0] not in shared_text if printed else False}
 
 
 def _stats(shared: dict[str, Any]) -> Any:

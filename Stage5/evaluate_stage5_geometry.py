@@ -261,14 +261,8 @@ def write_private_json(directory: Path, name: str, payload: Any) -> Path:
 
 
 def git_state() -> dict[str, Any]:
-    def run(args: list[str]) -> str | None:
-        try:
-            result = subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=False)
-        except FileNotFoundError:
-            return None
-        return result.stdout.strip() if result.returncode == 0 else None
-
-    return {"head": run(["rev-parse", "HEAD"]), "dirty": bool(run(["status", "--short"]))}
+    """The shared provenance.git_state of this repository: dirty is None when it is unknown (report 189 V0-R5)."""
+    return prov.git_state(REPO_ROOT)
 
 
 def safe_name(value: str) -> str:

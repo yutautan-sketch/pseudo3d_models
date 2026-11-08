@@ -44,14 +44,14 @@ HARNESS_FILES = v1.HARNESS_FILES + ("checks/dummy/check_dummy_s5_19_v2.py", "che
                                     "checks/dummy/s5_19_v2_cases_run.py", "checks/dummy/s5_19_v2_g_path.py",
                                     "checks/dummy/s5_19_v2_reference_backward.py",
                                     "checks/dummy/check_dummy_s5_19_v2_g_selftest.py")
-CODE_FILES = v1.CODE_FILES + ("infer_stage5.py", "stage5/utils/feature_normalization.py", "stage5/utils/h5_io.py")
+
+
+def source_names() -> list[str]:
+    return [*HARNESS_FILES, *v1.package_files(), *v1.CODE_FILES]
 
 
 def sources() -> dict[str, str]:
-    names = list(HARNESS_FILES) + sorted(str(p.relative_to(STAGE5)) for p in (STAGE5 / "stage5" / "s519").glob("*.py"))
-    names += list(CODE_FILES)
-    return {name: hashlib.sha256((STAGE5 / name).read_bytes()).hexdigest() if (STAGE5 / name).is_file() else "missing"
-            for name in names}
+    return v1.hash_sources(source_names())
 
 
 def registry() -> dict[str, Any]:

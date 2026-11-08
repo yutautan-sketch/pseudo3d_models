@@ -15,7 +15,9 @@ import evaluate_stage5_geometry as geo  # noqa: E402
 from stage5.evaluation import provenance as prov  # noqa: E402
 from stage5.s519 import comparison as cmp  # noqa: E402
 from stage5.s519.errors import S519Error  # noqa: E402
-from stage5.s519.run_state import RunDirectory, load_manifest, logical_run_id, run_is_complete, verify_run  # noqa: E402
+from stage5.s519.run_state import (  # noqa: E402
+    RunDirectory, _read_jsonl, load_manifest, logical_run_id, run_is_complete, verify_run,
+)
 from stage5.utils.geometry_inputs import InputContractError  # noqa: E402
 from stage5.utils.split_contract import SplitContractError  # noqa: E402
 from stage5.utils.split_identity import ArtifactCoverage, IdentityError, file_sha256  # noqa: E402
@@ -30,13 +32,22 @@ from stage5.utils.split_identity import ArtifactCoverage, IdentityError, file_sh
 # generation-time coverage, bound to the run's checkpoint hash and to a
 # trainer-kept evaluation). A missing run or record enters as incomplete and
 # makes the candidates that need it undetermined; nothing is zero-filled. A run
-# directory under an unexpected name stops the comparison (report 170.4 C-4).
+# directory under an unexpected name stops the comparison (report 170.4 C-4), and so do
+# runs of one seed with different training contracts or runs of one preset with
+# different structures (J-4). Which code made the runs is summarised for the
+# management's judgement, not stopped on.
 # The rules are stage5.s519.comparison (verified by A-CMP before any real
 # result). Output: a private JSON with everything, and an aggregate-only
 # shared JSON that passes the privacy check. Presentation is minimal.
+# Report 195.3 (plan A): a third, private record of what was verified here --
+# per run its identity and per fixed epoch the SHA-256 of the manifest and of
+# the metrics it lists -- for the window-disagreement report, which reads only
+# what this record names. Its SHA-256 is printed (a hash, no path).
 # ----------------------------------------------------------------------------
 
 SHARED_SCHEMA = "stage5_s5_19_comparison_v1"
+VERIFIED_RUNS_SCHEMA = "stage5_s5_19_verified_runs_v1"
+VERIFIED_RUNS_NAME = "s5_19_verified_runs_DO_NOT_SHARE.json"
 # The four P0 FP distance classes (point counts); remote FP = cmp.REMOTE_FP_CLASSES (Q4d-1, report 37.3).
 FP_CLASS_KEYS = ("n_gt_near", "n_gt_frame_far", "n_gt_absent_frame", "n_gt_scale_undefined")
 
@@ -126,7 +137,8 @@ def _geometry(ctx, root: Path, label: str, checkpoint_sha256: str) -> dict[str, 
 def load_run(ctx, run_root: Path, geometry_root: Path, preset: str, seed: int,
              split_manifest_sha256: str) -> dict[str, Any]:
     run = RunDirectory(run_root / logical_run_id(preset, seed))
-    result: dict[str, Any] = {"complete": False, "parameters": None, "epochs": {}, "geometry": {}, "notes": []}
+    result: dict[str, Any] = {"complete": False, "parameters": None, "epochs": {}, "geometry": {}, "notes": [],
+                              "completed_epochs": [], "fixed_epoch_files": {}}
     if not run.run_json.is_file():
         result["notes"].append("run directory missing")
         return result
@@ -137,7 +149,10 @@ def load_run(ctx, run_root: Path, geometry_root: Path, preset: str, seed: int,
             identity["split_manifest_sha256"] != split_manifest_sha256:
         raise ComparisonStop(f"{run.root.name}: run identity differs from the expected preset / seed / split")
     epochs = verify_run(run, identity)
+    result["identity"] = identity
+    result["attempt_git"] = [entry.get("git") for entry in _read_jsonl(run.ledger) if entry.get("event") == "attempt_start"]
     result["complete"] = run_is_complete(run)
+    result["completed_epochs"] = list(epochs)
     result["parameters"] = int(info["base"]["parameter_counts"]["measured"]["total"])
     for epoch in epochs:
         manifest = load_manifest(run, epoch)
@@ -148,6 +163,9 @@ def load_run(ctx, run_root: Path, geometry_root: Path, preset: str, seed: int,
         fixed = epoch in cmp.FIXED_EPOCHS
         result["epochs"][epoch] = _epoch_entry(metrics, fixed)
         if fixed:
+            # verify_run has checked the chain and that the listed metrics file has this hash (report 195.3, plan A).
+            result["fixed_epoch_files"][epoch] = {"manifest_sha256": file_sha256(run.manifest_path(epoch)),
+                                                  "metrics_sha256": manifest["files"]["permanent"][metrics_name]}
             label = f"{preset}_s{seed:03d}_e{epoch:02d}"
             try:
                 result["geometry"][epoch] = _geometry(ctx, geometry_root, label, manifest["checkpoint"]["sha256"])
@@ -186,12 +204,62 @@ def check_run_root(run_root: Path) -> None:
         raise ComparisonStop(f"{len(unknown)} unknown run director(ies) under the run root")
 
 
+def check_run_consistency(results: dict[str, Any]) -> None:
+    """Within a seed one training contract, within a preset one structure. A missing run is incomplete, not a difference."""
+    for seed in cmp.SEEDS:
+        found = {results[p][seed]["identity"]["training_contract_sha256"] for p in cmp.PRESETS if "identity" in results[p][seed]}
+        if len(found) > 1:
+            raise ComparisonStop(f"seed {seed}: the runs hold different training contracts")
+    for preset in cmp.PRESETS:
+        found = {results[preset][s]["identity"]["active_sha256"] for s in cmp.SEEDS if "identity" in results[preset][s]}
+        if len(found) > 1:
+            raise ComparisonStop(f"{preset}: the runs hold different structures")
+
+
+def code_summary(results: dict[str, Any]) -> dict[str, Any]:
+    """Counts over every attempt_start of the runs read: whether they differ is for the management to judge (Policy 7.5.4)."""
+    records = [git if isinstance(git, dict) else {} for seeds in results.values() for run in seeds.values()
+               for git in run.get("attempt_git", [])]
+    heads = [git["head"] for git in records if git.get("head")]
+    # git_state now writes dirty=None when `git status` fails (report 189 V0-R5). Records written before that hold False
+    # for a failure too, so False without a revision is still not counted as clean.
+    clean = sum(1 for git in records if git.get("dirty") is False and git.get("head"))
+    dirty = sum(1 for git in records if git.get("dirty") is True)
+    return {"attempts": len(records), "attempts_without_a_revision": len(records) - len(heads),
+            "distinct_heads": len(set(heads)), "dirty_attempts": dirty,
+            "attempts_with_unknown_dirty": len(records) - dirty - clean,
+            "meaning": "Counts only. Not a verdict: a difference needs a judgement of its effect. "
+                       "An attempt with an unknown dirty state is not a clean one."}
+
+
+def verified_runs_record(results: dict[str, Any], split_manifest_sha256: str) -> dict[str, Any]:
+    """Report 195.3 (plan A): what this comparison verified, per logical run. A run that was not there is `missing`;
+    a verified run states whether it is complete, so a partial record is never read as a complete one. Private."""
+    runs: dict[str, Any] = {}
+    for preset in cmp.PRESETS:
+        for seed in cmp.SEEDS:
+            run = results[preset][seed]
+            entry: dict[str, Any] = {"preset": preset, "run_seed": seed}
+            if "identity" not in run:
+                entry.update(status="missing", identity=None, run_complete=False, completed_epochs=[], fixed_epochs={})
+            else:
+                entry.update(status="verified", identity=dict(run["identity"]), run_complete=bool(run["complete"]),
+                             completed_epochs=list(run["completed_epochs"]),
+                             fixed_epochs={str(e): dict(f) for e, f in sorted(run["fixed_epoch_files"].items())})
+            runs[logical_run_id(preset, seed)] = entry
+    return {"schema": VERIFIED_RUNS_SCHEMA, "split_manifest_sha256": split_manifest_sha256,
+            "fixed_epochs": list(cmp.FIXED_EPOCHS), "runs": runs,
+            "meaning": "Verified by the S5-19 comparison CLI (verify_run, identity, split): run identity and, per fixed "
+                       "epoch, the manifest and metrics hashes. Private: it names runs and epochs."}
+
+
 def run_comparison(args: argparse.Namespace) -> int:
     ctx = geo.load_context(args, coverage_path=None)
     check_run_root(Path(args.run_root))
     results = {p: {s: load_run(ctx, Path(args.run_root), Path(args.geometry_private_dir), p, s,
                                ctx.contract.manifest.sha256)
                    for s in cmp.SEEDS} for p in cmp.PRESETS}
+    check_run_consistency(results)
     outcome = cmp.compare_all(results)
     private = {"results": {p: {str(s): r for s, r in seeds.items()} for p, seeds in results.items()},
                "outcome": outcome,
@@ -199,14 +267,19 @@ def run_comparison(args: argparse.Namespace) -> int:
                        + " (Q4d-1, report 37.3)"}
     geo.write_private_json(Path(args.private_out_dir), "s5_19_comparison_DO_NOT_SHARE.json",
                            json.loads(json.dumps(private, default=str)))
+    verified = geo.write_private_json(Path(args.private_out_dir), VERIFIED_RUNS_NAME,
+                                      verified_runs_record(results, ctx.contract.manifest.sha256))
     shared = {"schema": SHARED_SCHEMA, **_shared_view(outcome),
               "completeness": {p: {str(s): r["complete"] for s, r in seeds.items()} for p, seeds in results.items()},
+              "code_consistency": code_summary(results),
               "limits": ["Validation is a development set (18 videos); seeds are not independent patients.",
                          "Geometry is a 2D cross-section diagnosis, not FL accuracy.",
                          "Descriptive comparison; no statistical significance is claimed."],
               "git": {"dirty": geo.git_state()["dirty"]}}
     geo.write_shared_json(Path(args.shared_json), json.loads(json.dumps(shared, default=str)))
     print(f"comparison: final {outcome['final']['status']} {outcome['final'].get('selection', '')}")
+    # The expected input hash of the window-disagreement report: fixed here, never recomputed by the report itself.
+    print(f"verified_runs_sha256 {file_sha256(verified)}")
     return 0
 
 

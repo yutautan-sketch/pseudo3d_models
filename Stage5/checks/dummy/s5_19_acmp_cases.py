@@ -767,9 +767,22 @@ def _undetermined_vs_c1():
     results = {"C1-1": c1, "C2-2": fx.good("C2-2", 0.03)}
     judgements = {"C1-1": adoptable_judgement("C1-1", 0.51), "C2-2": adoptable_judgement("C2-2", 0.53)}
     final = cmp.final_selection(judgements, results)
+
+    def across_epochs(bump: float) -> dict[str, Any]:
+        """J-3: a failure at epoch 5 and an undefined value at epoch 10, both against C1."""
+        c2, base = fx.good("C2-2", bump), fx.good("C1-1")
+        fx.set_epoch(c2, 5, "dice", 0.57)        # -0.03 against C1
+        fx.set_epoch(base, 10, "dice", None)
+        return cmp.c2_extra_effect("C2-2", "C1-1", {"C2-2": c2, "C1-1": base})
+
+    numeric_ok, numeric_short = across_epochs(0.03), across_epochs(0.011)     # delta Q 0.02 and 0.001
     return verdict({"undetermined": final["status"] == "undetermined" and "selection" not in final,
                     "effect": final["c2_extra_effect"]["status"] == "undetermined",
-                    "positions_still_stated": final["representative_positions_differ"] is True})
+                    "positions_still_stated": final["representative_positions_differ"] is True,
+                    "failure_and_undefined_across_epochs": numeric_ok["status"] == "undetermined",
+                    "the_failure_is_kept": numeric_ok["non_deterioration_vs_c1"][5] == "deteriorated"
+                    and numeric_ok["non_deterioration_vs_c1"][10] == "undetermined" and 10 in numeric_ok["undefined_vs_c1"],
+                    "numeric_conditions_alone_decide": numeric_short["status"] == "not_satisfied"})
 
 
 def _no_adoptable_c1():

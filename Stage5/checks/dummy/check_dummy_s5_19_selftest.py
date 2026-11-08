@@ -199,6 +199,11 @@ def _bookkeeping_cases(case, comparator_results: list[dict]) -> None:
                                      "exit_code": 0}])
         case("R:summary_missing_case", good["collection_complete"] and not missing["collection_complete"]
              and missing["missing"] == expected[-1:])
+        write(full, inv_ok)
+        absent = vc.summarize(Path(tmp) / "results.jsonl", Path(tmp) / "invocations.jsonl", run_id="r", stage=stage,
+                              sources={**sources, "listed_but_absent.py": "missing"})
+        case("R:summary_refuses_a_missing_source", not absent["collection_complete"] and not absent["all_required_pass"]
+             and "sources_missing:1" in absent["problems"])
         dup = write(full + full[-1:], [{"expected_ids": expected + expected[-1:], "line_start": 0,
                                         "line_end": len(full) + 1, "exit_code": 0}])
         case("R:summary_duplicate_case", dup["duplicated"] == expected[-1:] and not dup["all_required_pass"])

@@ -53,18 +53,39 @@ CODE_FILES = ("train_stage5_s5_19.py", "train_stage5_s5_19.sh", "infer_stage5_s5
               "stage5/evaluation/provenance.py", "stage5/evaluation/roles.py", "stage5/evaluation/shared_schema.py",
               "stage5/geometry/metrics.py", "stage5/geometry/frame_geometry.py",
               "train_stage5.sh",  # where the teacher rules of stage5/s519/input_check.py are extracted from
-              "external/PointNeXt/openpoints/models/backbone/pointnext.py")
+              "external/PointNeXt/openpoints/models/backbone/pointnext.py",
+              # Direct imports of the code above, none of them recorded before (report 181 V0-2). V2, A-CMP and V3 inherit
+              # this one list. It was checked over imports inside this repository only: a dependency reached otherwise, and
+              # the rest of external/ (ignored by this repository's git; its revision is recorded apart), are not covered by it.
+              "external/PointNeXt/openpoints/models/build.py",
+              "external/PointNeXt/openpoints/models/segmentation/base_seg.py",   # also in runtime.SOURCE_FILES
+              "infer_stage5.py", "stage5/training/losses.py",
+              "stage5/models/base_segmentor.py", "stage5/models/mlp_baseline_segmentor.py",
+              "stage5/utils/h5_io.py", "stage5/utils/feature_normalization.py", "stage5/utils/label_policy.py",
+              "stage5/utils/point_sampling.py", "stage5/utils/rotation_augmentation.py",
+              "stage5/utils/visualization_export.py", "stage5/utils/file_list_mode.py", "stage5/utils/geometry_inputs.py",
+              "stage5/utils/split_contract.py", "stage5/utils/split_identity.py",
+              "stage5/geometry/fl_estimate.py", "stage5/geometry/matching.py", "stage5/geometry/postprocess.py",
+              "stage5/geometry/prior.py", "stage5/geometry/transform.py", "stage5/geometry/types.py")
+
+
+def package_files() -> list[str]:
+    return sorted(str(p.relative_to(STAGE5)) for p in (STAGE5 / "stage5" / "s519").glob("*.py"))
+
+
+def source_names() -> list[str]:
+    return [*HARNESS_FILES, *package_files(), *CODE_FILES]
+
+
+def hash_sources(names: list[str]) -> dict[str, str]:
+    """A listed file that does not exist is recorded as "missing"; vc.summarize refuses such a record."""
+    return {name: hashlib.sha256((STAGE5 / name).read_bytes()).hexdigest() if (STAGE5 / name).is_file() else "missing"
+            for name in names}
 
 
 def sources() -> dict[str, str]:
     """SHA-256 of the harness, the S5-19 package and the code the V1 cases exercise (every line carries it)."""
-    names = list(HARNESS_FILES) + sorted(str(p.relative_to(STAGE5)) for p in (STAGE5 / "stage5" / "s519").glob("*.py"))
-    names += list(CODE_FILES)
-    out = {}
-    for name in names:
-        path = STAGE5 / name
-        out[name] = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "missing"
-    return out
+    return hash_sources(source_names())
 
 
 def registry() -> dict[str, Any]:

@@ -30,7 +30,8 @@ from stage5.s519.run_state import (  # noqa: E402
     load_manifest, resume_run, run_is_complete, s519_epoch_record, save_checkpoint, select_aux_best, update_best, verify_run,
     write_epoch_manifest,
 )
-from stage5.s519.runtime import check_resources, code_record, resource_snapshot, runtime_record  # noqa: E402
+from stage5.s519.runtime import (  # noqa: E402
+    check_resources, code_record, process_memory, resource_snapshot, runtime_record)
 from stage5.s519.state import check_optimizer, check_resume_settings, load_initial_artifact  # noqa: E402
 from stage5.s519.trainer import seed_global_rng, train_epoch  # noqa: E402
 from stage5.s519.video_data import (  # noqa: E402
@@ -96,6 +97,11 @@ def _log(args: argparse.Namespace, message: str) -> None:
         print(message, flush=True)
 
 
+def _setting_changes(saved: dict[str, Any], requested: dict[str, Any], changed: list[str]) -> dict[str, Any]:
+    """What attempt_start keeps of the allowed changes against run.json (Policy 7.2.5): every attempt, at any verbosity."""
+    return {name: {"saved": saved.get(name), "requested": requested.get(name)} for name in changed}
+
+
 def _inputs(args: argparse.Namespace) -> dict[str, Any]:
     """Lists, contract and role checks -- before any H5 is opened."""
     train_paths = read_path_list(args.train_list)
@@ -152,6 +158,15 @@ def _label(preset: str, seed: int, epoch: int, *, best: bool = False) -> str:
     return f"{preset}_s{seed:03d}_e{epoch:02d}" + ("_best" if best else "")
 
 
+def _startup(entry: dict[str, Any]) -> dict[str, Any]:
+    """Report 195.3 (D-14): main_entry_utc is when main() was entered, not when the OS process started (the Python
+    start and the imports come before it). The seconds to attempt_start are the start-up preparation (input checks,
+    construction, record checks, restoring), measured on the monotonic clock; not a pure construction/restore time.
+    An attempt that fails before attempt_start records none of this."""
+    return {"main_entry_utc": entry["utc"], "clock": "time.monotonic",
+            "main_entry_to_attempt_start_seconds": time.monotonic() - entry["monotonic"]}
+
+
 def _record_failure(run: RunDirectory, attempt: str, epoch: int | None, error: BaseException) -> None:
     """Private stop record + ledger entry. If the run directory itself cannot be written, the exception that
     is re-raised by the caller is the only trace (a known limit: nothing can be recorded there)."""
@@ -160,7 +175,7 @@ def _record_failure(run: RunDirectory, attempt: str, epoch: int | None, error: B
             "traceback": traceback.format_exc()[-8000:]}
     prov.write_private_json(run.root / "stops" / f"training_stop_{attempt}_DO_NOT_SHARE.json", stop)
     run.event({"event": "attempt_end", "attempt_id": attempt, "status": "technical_failure", "epoch": epoch,
-               "type": stop["type"], "code": stop["code"]})
+               "type": stop["type"], "code": stop["code"], "process_memory": process_memory()})
 
 
 def _expected_aux(run: RunDirectory, history: list[dict[str, Any]], best: dict[str, Any] | None, preset: str,
@@ -221,6 +236,7 @@ def _finalize(run: RunDirectory, identity: dict[str, Any], preset: str, run_seed
 
 
 def main(argv: list[str] | None = None) -> int:
+    main_entry = {"utc": prov.utc_now(), "monotonic": time.monotonic()}   # report 195.3 (D-14)
     args = parse_args(argv)
     run_seed = check_run_seed(args.seed)
     if isinstance(args.stop_after_epoch, bool) or not 1 <= args.stop_after_epoch <= TOTAL_EPOCHS:
@@ -280,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
         return {k: base[k] for k in ("requested", "parameter_counts", "initial_state_hashes", "init_artifact")}
 
     mode = args.mode
+    changed_settings: dict[str, Any] = {}   # a new start has nothing to differ from
     if args.mode == "new":
         if run.root.exists() and any(run.root.iterdir()):
             raise S519Error("record_exists", f"{run_id} already has records; use --mode resume or a new root")
@@ -299,7 +316,8 @@ def main(argv: list[str] | None = None) -> int:
         if not completed:
             # Report 31.1-R2: a failure before epoch 1 completed. A new attempt starts again from the same
             # initial artifact and seed; the earlier attempt's records and its incomplete epoch are kept.
-            check_resume_settings(saved_run.get("settings", {}), settings)
+            changed_settings = _setting_changes(saved_run.get("settings", {}), settings,
+                                                check_resume_settings(saved_run.get("settings", {}), settings))
             optimizer, sampler, base = new_start(model)
             if run_base(base) != saved_run.get("base"):
                 raise S519Error("run_identity_mismatch",
@@ -312,11 +330,15 @@ def main(argv: list[str] | None = None) -> int:
                 raise S519Error("config_invalid", f"{run_id} is already complete")
             if args.stop_after_epoch != TOTAL_EPOCHS:
                 raise S519Error("config_invalid", "finalisation runs with --stop_after_epoch 20")
+            # A finalisation is a resume too: the same rule for what may change, and the same record.
+            changed_settings = _setting_changes(saved_run.get("settings", {}), settings,
+                                                check_resume_settings(saved_run.get("settings", {}), settings))
             attempt = _attempt_id(run)
             run.event({"event": "attempt_start", "attempt_id": attempt, "mode": "finalize_only",
                        "next_epoch": None, "stop_after_epoch": TOTAL_EPOCHS, "resumed_from_epoch": TOTAL_EPOCHS,
                        "active_sha256": identity["active_sha256"],
                        "training_contract_sha256": identity["training_contract_sha256"],
+                       "changed_settings": changed_settings, "startup": _startup(main_entry),
                        "input_check": input_check, "git": code_record()["git"]})
             try:
                 _finalize(run, identity, args.preset, run_seed, attempt)
@@ -324,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
                 _record_failure(run, attempt, None, error)
                 raise
             run.event({"event": "attempt_end", "attempt_id": attempt, "status": "completed",
-                       "last_complete_epoch": TOTAL_EPOCHS})
+                       "last_complete_epoch": TOTAL_EPOCHS, "process_memory": process_memory()})
             return 0
         else:
             del model
@@ -340,6 +362,7 @@ def main(argv: list[str] | None = None) -> int:
                 "training_contract_sha256", "initial_state_hashes", "init_artifact", "code", "runtime")}
             base["resumed_code"], base["resumed_runtime"] = code_record(), runtime_record(device)
             resumed_from = next_epoch - 1
+            changed_settings = _setting_changes(saved_run.get("settings", {}), settings, resumed.changed_settings)
             if resumed.changed_settings:
                 _log(args, f"changed settings (allowed): {resumed.changed_settings}")
     if next_epoch > args.stop_after_epoch:
@@ -350,6 +373,7 @@ def main(argv: list[str] | None = None) -> int:
                "stop_after_epoch": args.stop_after_epoch, "resumed_from_epoch": resumed_from,
                "active_sha256": identity["active_sha256"],
                "training_contract_sha256": identity["training_contract_sha256"],
+               "changed_settings": changed_settings, "startup": _startup(main_entry),
                "input_check": input_check, "git": code_record()["git"]})
     run_identity = RunIdentity(run_id, attempt, args.preset, run_seed, identity["active_sha256"],
                                identity["training_contract_sha256"], inputs["split_manifest"],
@@ -445,13 +469,13 @@ def main(argv: list[str] | None = None) -> int:
             _log(args, f"epoch {epoch:02d}: train loss {train.loss:.6f}, validation AP {ap}")
             if stops and epoch < args.stop_after_epoch:
                 run.event({"event": "attempt_end", "attempt_id": attempt, "status": "held_for_resources",
-                           "last_complete_epoch": epoch, "reasons": stops})
+                           "last_complete_epoch": epoch, "reasons": stops, "process_memory": process_memory()})
                 return 3
         if args.stop_after_epoch == TOTAL_EPOCHS:
             _finalize(run, identity, args.preset, run_seed, attempt)
         run.event({"event": "attempt_end", "attempt_id": attempt,
                    "status": "completed" if args.stop_after_epoch == TOTAL_EPOCHS else "stopped_at_epoch_boundary",
-                   "last_complete_epoch": args.stop_after_epoch})
+                   "last_complete_epoch": args.stop_after_epoch, "process_memory": process_memory()})
         return 0
     except BaseException as error:  # OOM, non-finite, record failures: stop and record, never continue
         _record_failure(run, attempt, epoch, error)

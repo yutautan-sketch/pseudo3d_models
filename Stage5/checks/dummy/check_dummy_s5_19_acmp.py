@@ -12,7 +12,6 @@ only on the final source; it says nothing about real results.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -38,19 +37,13 @@ HARNESS_FILES = ("checks/dummy/s5_19_verify_common.py", "checks/dummy/check_dumm
                  "checks/dummy/s5_19_v1_support.py",
                  "checks/dummy/check_dummy_s5_19_v1.py",             # the record and run helpers of mode_run
                  "checks/dummy/check_dummy_geometry_cli_guard.py")   # World and the predictions of A-CMP-12
-# What the comparison CLI and the geometry CLI import directly, beyond V1's CODE_FILES (report 174 ACMP-R2).
-CLI_FILES = ("stage5/geometry/fl_estimate.py", "stage5/geometry/postprocess.py", "stage5/geometry/prior.py",
-             "stage5/geometry/transform.py", "stage5/geometry/types.py", "stage5/utils/file_list_mode.py",
-             "stage5/utils/geometry_inputs.py", "stage5/utils/split_contract.py", "stage5/utils/split_identity.py")
+# The V1 case modules are imported only by v1.registry(), which this check does not call, so they are not listed here.
 
 
 def sources() -> dict[str, str]:
     """The same code as V1 (the S5-19 package and the CLIs), with this harness in place of V1's: a change of the shared code
     asks for this check again, and a change of this harness does not touch V1 or V2."""
-    names = list(HARNESS_FILES) + sorted(str(p.relative_to(STAGE5)) for p in (STAGE5 / "stage5" / "s519").glob("*.py"))
-    names += [*v1.CODE_FILES, *CLI_FILES]
-    return {name: hashlib.sha256((STAGE5 / name).read_bytes()).hexdigest() if (STAGE5 / name).is_file() else "missing"
-            for name in names}
+    return v1.hash_sources([*HARNESS_FILES, *v1.package_files(), *v1.CODE_FILES])
 
 
 def registry() -> dict[str, Any]:

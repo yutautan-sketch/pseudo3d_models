@@ -498,6 +498,46 @@ def _ledger(run) -> list[dict[str, Any]]:
     return [json.loads(line) for line in run.ledger.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def _start_changes(run) -> list[Any]:
+    """changed_settings of each attempt_start (Policy 7.2.5, report 185 V0-R3)."""
+    return [e.get("changed_settings") for e in _ledger(run) if e.get("event") == "attempt_start"]
+
+
+def _number_or_none(value) -> bool:
+    return value is None or (isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0)
+
+
+def _memory_form(memory) -> bool:
+    """Report 195.3 (D-15): VmRSS / VmHWM of the main process in bytes, None only when unreadable; HWM >= RSS."""
+    if not isinstance(memory, dict) or not {"rss_bytes", "rss_high_water_bytes"} <= set(memory):
+        return False
+    rss, hwm = memory["rss_bytes"], memory["rss_high_water_bytes"]
+    if not (_number_or_none(rss) and _number_or_none(hwm)):
+        return False
+    return rss is None or hwm is None or hwm >= rss
+
+
+def _startup_and_memory(run) -> dict[str, bool]:
+    """Report 195.3 (D-14/15): every attempt_start carries the start-up record, every attempt_end and epoch_complete
+    the main-process memory. Values are only checked for form: one CPU process runs many mains (HWM carries them)."""
+    ledger = _ledger(run)
+    starts = [e for e in ledger if e.get("event") == "attempt_start"]
+    ends = [e for e in ledger if e.get("event") == "attempt_end"]
+    epochs = [e for e in ledger if e.get("event") == "epoch_complete"]
+    keys = {"main_entry_utc", "clock", "main_entry_to_attempt_start_seconds"}
+
+    def startup_ok(entry) -> bool:
+        s = entry.get("startup")
+        return (isinstance(s, dict) and set(s) == keys and s["clock"] == "time.monotonic"
+                and isinstance(s["main_entry_utc"], str) and s["main_entry_utc"] <= entry["utc"]
+                and isinstance(s["main_entry_to_attempt_start_seconds"], float)
+                and s["main_entry_to_attempt_start_seconds"] >= 0)
+
+    return {"startup_at_every_attempt_start": bool(starts) and all(startup_ok(e) for e in starts),
+            "memory_at_every_attempt_end": bool(ends) and all(_memory_form(e.get("process_memory")) for e in ends),
+            "high_water_at_every_epoch": bool(epochs) and all(_memory_form(e.get("resources")) for e in epochs)}
+
+
 def _once(exception_message: str):
     """A wrapper factory: the first call raises RuntimeError, later calls run the original."""
     def factory(original):
@@ -549,13 +589,39 @@ def _finalize_case(shared, name, patch_owner, patch_name, factory):
         failed = raises(srun.main, RuntimeError, "C0", SEED, "resume", 20, target)
     run = fx.run_dir(target, "C0", SEED)
     complete_after_failure = run_is_complete(run)
+    # Report 189 V0-R4: the refusal is tried on a copy of THIS state -- all 20 epochs complete, the run not finalised --
+    # so that the launch reaches the finalize_only branch. A copy of base19 would stop in resume_run instead.
+    other_root = shared["root"] / f"{name}_other_setting"
+    fx.copy_run(run.root, fx.run_dir(other_root, "C0", SEED).root)
+    other = fx.run_dir(other_root, "C0", SEED)
+    reaches_finalize_only = (verify_run(other, srun.identity("C0", SEED, other_root)) == list(range(1, 21))
+                             and not run_is_complete(other))
+    other_info = json.loads(other.run_json.read_text(encoding="utf-8"))
+    other_info["settings"]["num_workers"] = 4
+    other.run_json.write_text(json.dumps(other_info), encoding="utf-8")
+
+    def snapshot() -> dict[str, str]:
+        return {str(p.relative_to(other.root)): file_sha256(p) for p in sorted(other.root.rglob("*")) if p.is_file()}
+
+    before_refusal = snapshot()
+    refused = stop_code(srun.main, "C0", SEED, "resume", 20, other_root)
+    unchanged_by_refusal = snapshot() == before_refusal and not run_is_complete(other)
     recovered = srun.main("C0", SEED, "resume", 20, target)
+    saved_dir = json.loads(run.run_json.read_text(encoding="utf-8"))["settings"]["output_dir"]
+    copied = {"output_dir": {"saved": saved_dir, "requested": str(target.resolve())}}
     ref = fx.run_dir(reference, "C0", SEED)
     aux = json.loads((run.root / "aux_best.json").read_text(encoding="utf-8"))
     ledger = _ledger(run)
     pointers = {p: json.loads(run.pointer(p).read_text(encoding="utf-8"))["epoch"] for p in ("latest", "best")}
     ref_pointers = {p: json.loads(ref.pointer(p).read_text(encoding="utf-8"))["epoch"] for p in ("latest", "best")}
+    # The base stopped at epoch 19: the first resume trains epoch 20 and fails in its finalisation, the recovery is finalize_only.
+    modes = [e.get("mode") for e in ledger if e.get("event") == "attempt_start"]
     return verdict({
+        "attempt_modes": modes == ["new", "resume", "finalize_only"],
+        "changes_recorded_at_each_attempt": _start_changes(run) == [{}, copied, copied],
+        "refusal_fixture_reaches_finalize_only": reaches_finalize_only,
+        "other_setting_refused_at_finalize": refused == "resume_change_refused",
+        "refusal_leaves_the_run_unchanged": unchanged_by_refusal,
         "injected_failure_raised": failed is None and not complete_after_failure,
         "recovery_completes": recovered == 0 and run_is_complete(run),
         "epochs_not_retrained": verify_run(run, srun.identity("C0", SEED, target)) == list(range(1, 21))
@@ -566,6 +632,7 @@ def _finalize_case(shared, name, patch_owner, patch_name, factory):
         "pointers_equal": pointers == ref_pointers,
         "single_run_complete": sum(1 for e in ledger if e.get("event") == "run_complete") == 1,
         "failure_recorded": any(e.get("status") == "technical_failure" for e in ledger),
+        **_startup_and_memory(run),
     })
 
 
@@ -591,16 +658,19 @@ def sr_1(shared, condition):
         srun.main("C0", SEED, "new", 2, reference)
         with fx.patched(cli, "predict_split", _once("injected failure before epoch 1 completed")(cli.predict_split)):
             failed = raises(srun.main, RuntimeError, "C0", SEED, "new", 2, restarted)
-        recovered = srun.main("C0", SEED, "resume", 2, restarted)
+        recovered = srun.main("C0", SEED, "resume", 2, restarted, verbosity="normal")
         run = fx.run_dir(restarted, "C0", SEED)
         ledger = _ledger(run)
         same = _same_training_state(_checkpoint(reference, "C0", 2), _checkpoint(restarted, "C0", 2))
         return verdict({
             "first_attempt_failed": failed is None and any(e.get("status") == "technical_failure" for e in ledger),
             "restarted_mode": any(e.get("mode") == "restart_before_first_epoch" for e in ledger),
+            "changes_recorded_at_restart": _start_changes(run)
+            == [{}, {"verbosity": {"saved": "quiet", "requested": "normal"}}],
             "incomplete_epoch_kept_aside": any(p.name.startswith("epoch_0001.incomplete_before_")
                                                for p in (run.root / "epochs").iterdir()),
             "recovered": recovered == 0,
+            **_startup_and_memory(run),
             **{f"equals_uninterrupted_{k}": v for k, v in same.items()},
         })
     if condition == "finalize_after_manifest":
@@ -821,9 +891,12 @@ def sr_3(shared, condition):
     if condition == "output_dir_allowed":
         run = _copy_short(shared)
         code = shared["run"].main("C0", SEED, "resume", 4, run.root.parent)
+        saved_dir = json.loads(run.run_json.read_text(encoding="utf-8"))["settings"]["output_dir"]
         return verdict({"function_allows": check_resume_settings({"output_dir": "a", "verbosity": "quiet"},
                                                                  {"output_dir": "b", "verbosity": "quiet"})
                         == ["output_dir"],
+                        "recorded_at_quiet": saved_dir != str(run.root.parent.resolve()) and _start_changes(run)[-1]
+                        == {"output_dir": {"saved": saved_dir, "requested": str(run.root.parent.resolve())}},
                         "cli_resume_elsewhere": code == 0 and run.manifest_path(4).is_file()})
     if condition == "verbosity_allowed":
         run = _copy_short(shared)
@@ -831,6 +904,7 @@ def sr_3(shared, condition):
         return verdict({"function_allows": check_resume_settings({"output_dir": "a", "verbosity": "quiet"},
                                                                  {"output_dir": "a", "verbosity": "normal"})
                         == ["verbosity"],
+                        "recorded": _start_changes(run)[-1]["verbosity"] == {"saved": "quiet", "requested": "normal"},
                         "cli_resume_verbose": code == 0 and run.manifest_path(4).is_file()})
     if condition == "sampler_state_types":
         def variant(**changes):
@@ -1007,6 +1081,7 @@ def prov_1(shared, condition):
             "checkpoint_config": checkpoint["config"]["s519"] == {"preset": "C0", "run_seed": SEED,
                                                                   "logical_run_id": "s519_C0_seed42"},
             "ledger_attempt": len(starts) == 1 and starts[0]["mode"] == "new" and "git" in starts[0],
+            "new_start_records_no_change": starts[0]["changed_settings"] == {},
         }, note="S5-19 keeps the run configuration in run.json and the checkpoint `config`; there is no config.json")
     if condition == "resume":
         _advance(shared, 1)
@@ -1020,7 +1095,8 @@ def prov_1(shared, condition):
                         "resumed_code_runtime_recorded": "resumed_code" in second and "resumed_runtime" in second,
                         "identity_hashes_kept": second["active_sha256"] == first["active_sha256"]
                         and second["training_contract_sha256"] == first["training_contract_sha256"],
-                        "ledger_modes": modes == ["new", "resume"]})
+                        "ledger_modes": modes == ["new", "resume"],
+                        "plain_resume_records_no_change": _start_changes(run) == [{}, {}]})
     if condition == "evaluation_generation":
         _advance(shared, 5)
         manifest = load_manifest(run, 5)

@@ -61,6 +61,9 @@ def identity_set_fingerprint(identities: Sequence[str]) -> str:
 
 
 def git_state(repo_root: Path) -> dict[str, Any]:
+    """head: the revision, or None when it could not be read. dirty: True with changes, False with none, and None when
+    `git status` could not be read (report 189 V0-R5): an unknown state is never written as clean. Records written before
+    this change hold False for a failed status too, and cannot be told apart."""
     def run(args: list[str]) -> str | None:
         try:
             result = subprocess.run(["git", *args], cwd=repo_root, capture_output=True, text=True, check=False)
@@ -68,7 +71,8 @@ def git_state(repo_root: Path) -> dict[str, Any]:
             return None
         return result.stdout.strip() if result.returncode == 0 else None
 
-    return {"head": run(["rev-parse", "HEAD"]), "dirty": bool(run(["status", "--short"]))}
+    status = run(["status", "--short"])
+    return {"head": run(["rev-parse", "HEAD"]), "dirty": None if status is None else bool(status)}
 
 
 def utc_now() -> str:

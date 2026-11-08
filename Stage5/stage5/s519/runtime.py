@@ -133,22 +133,34 @@ def _meminfo() -> dict[str, int]:
     return values
 
 
-def _rss_bytes() -> int | None:
+def _status_bytes(key: str) -> int | None:
+    """A kB line of /proc/self/status in bytes; None when it cannot be read (no /proc, other OS)."""
     try:
         with open("/proc/self/status", encoding="ascii") as handle:
             for line in handle:
-                if line.startswith("VmRSS:"):
+                if line.startswith(key + ":"):
                     return int(line.split()[1]) * 1024
-    except OSError:
+    except (OSError, ValueError, IndexError):
         return None
     return None
+
+
+def _rss_bytes() -> int | None:
+    return _status_bytes("VmRSS")
+
+
+def process_memory() -> dict[str, int | None]:
+    """Report 195.3 (D-15): the main process only, never its children. rss_bytes is VmRSS now; rss_high_water_bytes
+    is VmHWM, the largest RSS of this process from its start to now (not a per-epoch peak: a CPU check that calls
+    main several times in one process also carries the earlier calls). kB of /proc x 1024; None when unreadable."""
+    return {"rss_bytes": _rss_bytes(), "rss_high_water_bytes": _status_bytes("VmHWM")}
 
 
 def resource_snapshot(output_dir: Path, device: torch.device) -> dict[str, Any]:
     meminfo = _meminfo()
     disk = shutil.disk_usage(output_dir)
     snapshot: dict[str, Any] = {
-        "rss_bytes": _rss_bytes(),
+        **process_memory(),
         "ram_total_bytes": meminfo.get("MemTotal"),
         "ram_available_bytes": meminfo.get("MemAvailable"),
         "disk_free_bytes": disk.free,

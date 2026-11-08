@@ -202,13 +202,152 @@ def key_1(reference, preset):
     new = [k for k in state if not k.startswith("pointnext.")]
     measured = sum(p.numel() for n, p in model.named_parameters() if n.startswith("s519_context."))
     buffers = [n for n, _ in model.named_buffers() if n.startswith("s519_context.")]
-    return verdict({
+    keys = verdict({
         "pointnext_keys_shapes_dtypes": list(existing.items()) == list(reference.items()),
         "new_keys_only_s519_context": all(k.startswith("s519_context.") for k in new),
         "c0_has_no_new_key": preset != "C0" or not new,
         "parameter_count_policy": measured == policy_parameter_count(preset),
         "no_context_buffers": not buffers,
     }, new_keys=len(new), measured=measured, policy=policy_parameter_count(preset))
+    if preset != "C2-1":
+        return keys
+    # Report 207.2 (R5-6): the future r/n/f switch (Policy 5.6, 7.3.1; matrix 7.2) on its own synthetic fixture.
+    return combine({"keys": keys, **rnf_switch_parts(model)})
+
+
+# ---- the future r/n/f switch (Policy 5.6), independent of the initial presets ------------------------------
+
+RNF = tuple((r, n, f) for r in (True, False) for n in (True, False) for f in (True, False))
+
+
+def _rnf_name(r: bool, n: bool, f: bool) -> str:
+    return f"r{int(r)}n{int(n)}f{int(f)}"
+
+
+def rnf_expected_keys(n: bool, f: bool) -> dict[str, list[int]]:
+    """s519_context.block.* state keys and shapes, written out from Policy 5.1 / 5.6 (r has no parameter)."""
+    keys = {"attn.in_proj_weight": [3 * D, D], "attn.in_proj_bias": [3 * D],
+            "attn.out_proj.weight": [D, D], "attn.out_proj.bias": [D]}
+    if n:
+        keys.update({"norm1.weight": [D], "norm1.bias": [D]})
+    if f:
+        keys.update({"ffn.fc1.weight": [FFN, D], "ffn.fc1.bias": [FFN], "ffn.fc2.weight": [D, FFN],
+                     "ffn.fc2.bias": [D]})
+        if n:
+            keys.update({"norm2.weight": [D], "norm2.bias": [D]})
+    return keys
+
+
+def rnf_expected_order(r: bool, n: bool, f: bool) -> list[str]:
+    """Policy 5.6: U = N1_n(MHA(T,T,T) + rT); f = 1: C = N2_n(FFN(U) + rU), f = 0: C = U."""
+    order = ["attn"] + (["residual"] if r else []) + (["norm1"] if n else [])
+    if f:
+        order += ["ffn"] + (["residual"] if r else []) + (["norm2"] if n else [])
+    return order
+
+
+def _reference_layer_norm(x: torch.Tensor, weight: torch.Tensor, bias: torch.Tensor) -> torch.Tensor:
+    mean = x.mean(dim=-1, keepdim=True)
+    var = ((x - mean) ** 2).mean(dim=-1, keepdim=True)
+    return (x - mean) / torch.sqrt(var + 1e-5) * weight + bias
+
+
+def rnf_reference(block, tokens: torch.Tensor, r: bool, n: bool, f: bool) -> torch.Tensor:
+    """The block written out from Policy 5.1 / 5.6 in float64 with the block's own parameters: packed QKV, 4 heads of
+    width 8, scores Q K^T / sqrt(8), softmax over the keys, O projection, exact GELU, post-norm LN (eps 1e-5)."""
+    s = {k: v.detach().double() for k, v in block.state_dict().items()}
+    t = tokens.double()
+    w, b = s["attn.in_proj_weight"], s["attn.in_proj_bias"]
+    q, k, v = (t @ w[i * D:(i + 1) * D].T + b[i * D:(i + 1) * D] for i in range(3))
+    width = D // HEADS
+    heads = []
+    for h in range(HEADS):
+        sl = slice(h * width, (h + 1) * width)
+        scores = (q[:, sl] @ k[:, sl].T) / math.sqrt(width)
+        heads.append(torch.softmax(scores, dim=-1) @ v[:, sl])
+    mha = torch.cat(heads, dim=-1) @ s["attn.out_proj.weight"].T + s["attn.out_proj.bias"]
+    u = mha + t if r else mha
+    if n:
+        u = _reference_layer_norm(u, s["norm1.weight"], s["norm1.bias"])
+    if not f:
+        return u
+    hidden = u @ s["ffn.fc1.weight"].T + s["ffn.fc1.bias"]
+    hidden = 0.5 * hidden * (1.0 + torch.erf(hidden / math.sqrt(2.0)))
+    c = hidden @ s["ffn.fc2.weight"].T + s["ffn.fc2.bias"]
+    c = c + u if r else c
+    if n:
+        c = _reference_layer_norm(c, s["norm2.weight"], s["norm2.bias"])
+    return c
+
+
+def rnf_switch_parts(initial_model) -> dict[str, Any]:
+    """One sub-result per combination (a failure of one is never folded into a pass of the whole), plus the
+    controls: all on equals the initial C2-1 block, r changes the output, the initial entry refuses the switch."""
+    from stage5.s519.config import active_record
+    from stage5.s519.model import S519Segmentor
+    from stage5.s519.presets import experimental_spec, initial_spec
+
+    generator = torch.Generator().manual_seed(20261108)
+    tokens = torch.randn(3, D, generator=generator)   # M = 3 non-empty windows of one video
+    outputs: dict[tuple[bool, bool, bool], torch.Tensor] = {}
+    hashes: dict[tuple[bool, bool, bool], str] = {}
+    parts: dict[str, Any] = {}
+    for r, n, f in RNF:
+        spec = experimental_spec("C2-1", token_dim=D, num_heads=HEADS, ffn_dim=FFN, residual=r, layer_norm=n, ffn=f)
+        model = S519Segmentor(spec, run_seed=42)
+        block = model.s519_context.block
+        state = {k[len("s519_context.block."):]: list(v.shape) for k, v in model.state_dict().items()
+                 if k.startswith("s519_context.block.")}
+        named = {k[len("s519_context.block."):] for k, _ in model.named_parameters()
+                 if k.startswith("s519_context.block.")}
+        expected = rnf_expected_keys(n, f)
+        created = {name for name, _ in block.named_children()}
+        record = active_record(model.spec, model)
+        active = record["active"]
+        with torch.no_grad():
+            out = block(tokens)
+        outputs[(r, n, f)], hashes[(r, n, f)] = out.detach(), record["active_sha256"]
+        reference = rnf_reference(block, tokens, r, n, f)
+        block_parameters = sum(p.numel() for k, p in model.named_parameters() if k.startswith("s519_context.block."))
+        expected_parameters = (4 * D * D + 4 * D + (2 * D if n else 0)
+                               + ((D * FFN + FFN + FFN * D + D) + (2 * D if n else 0) if f else 0))
+        comparison = vc.compare_forward([reference.float()], [out])
+        parts[_rnf_name(r, n, f)] = combine({
+            "structure": verdict({
+                "modules_created": created == {"attn"} | ({"norm1"} if n else set())
+                | ({"ffn"} if f else set()) | ({"norm2"} if f and n else set()),
+                "state_keys_and_shapes": state == expected,
+                "effective_parameters_are_saved": named == set(expected),
+                "parameter_count": block_parameters == expected_parameters,
+                "tokenizer_ln_kept": {"s519_context.tokenizer.norm.weight", "s519_context.tokenizer.norm.bias"}
+                <= set(model.state_dict()),
+                "fusion_kept": "s519_context.fusion.conv2.weight" in model.state_dict(),
+                "requested_flags_kept": (spec.residual, spec.layer_norm, spec.ffn) == (r, n, f)
+                and (active["spec"]["residual"], active["spec"]["layer_norm"], active["spec"]["ffn"]) == (r, n, f),
+                "block_order": active["block_order"] == rnf_expected_order(r, n, f),
+                "created_modules_recorded": [m for m in active["created_modules"] if m.startswith("block.")]
+                == sorted(f"block.{m}" for m in created),
+                "marked_experimental": active["spec"]["experimental"] is True,
+                "still_attention": model.method == "attention" and created >= {"attn"},
+            }, parameters=block_parameters, expected_parameters=expected_parameters),
+            "forward_F_against_policy_formula": from_comparator("forward", comparison)})
+    initial_block = initial_model.s519_context.block
+    with torch.no_grad():
+        initial_out = initial_block(tokens)
+    all_on = (True, True, True)
+    all_off = (False, False, False)
+    identity = vc.compare_forward([tokens], [outputs[all_off]])["status"]
+    mean = vc.compare_forward([tokens.mean(dim=0, keepdim=True).expand_as(tokens)], [outputs[all_off]])["status"]
+    parts["controls"] = verdict({
+        "all_on_equals_initial_c2_1": torch.equal(initial_out, outputs[all_on]),
+        "r_changes_the_output": all(vc.compare_forward([outputs[(True, n, f)]], [outputs[(False, n, f)]])["status"]
+                                    == "fail" for n in (True, False) for f in (True, False)),
+        "all_off_is_not_identity_or_mean": identity == "fail" and mean == "fail",
+        "eight_distinct_structure_hashes": len(set(hashes.values())) == 8
+        and active_record(initial_model.spec, initial_model)["active_sha256"] not in hashes.values(),
+        "initial_entry_refuses_the_switch": stop_code(initial_spec, "C2-1", overrides={"residual": False})
+        == "config_override_refused"})
+    return parts
 
 
 def _key2_setup():

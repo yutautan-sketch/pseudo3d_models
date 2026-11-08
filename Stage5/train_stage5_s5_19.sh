@@ -12,7 +12,8 @@
 # (checks/real_h5/check_stage5_s5_19_inputs.sh), the pins digest fixed by the
 # approval record (never computed here) and the log verbosity. Any
 # mode other than dry_run needs CONFIRM=1 and its own approval (formal runs
-# start only after V0-V3 and the start approval). The child starts with env -i.
+# start only after V0-V3 and the start approval). The child starts with env -i,
+# with the library variables of V2 / V3 set explicitly (report 202.2).
 # ------------------------------------------------------------
 set -euo pipefail
 
@@ -64,7 +65,14 @@ if [[ "${CONFIRM}" != "1" ]]; then
   echo "MODE=${MODE} starts real work and needs CONFIRM=1 (and its own approval)." >&2
   exit 1
 fi
-child_env=()
+# Report 202.2 (R5-1): the library setup of V2 / V3, passed explicitly through env -i (nothing else is inherited).
+CONDA_DIR="${CONDA_PREFIX:-$(dirname "$(dirname "${PYTHON}")")}"
+if ! TORCH_LIB="$("${PYTHON}" -c 'import torch; from pathlib import Path; print(Path(torch.__file__).resolve().parent / "lib")' 2>/dev/null)"; then
+  echo "torch_unavailable: the torch library directory of ${PYTHON} could not be found" >&2
+  exit 1
+fi
+child_env=("CONDA_PREFIX=${CONDA_DIR}" "CUDA_HOME=${CONDA_DIR}" "TORCH_CUDA_ARCH_LIST=12.0"
+  "LD_LIBRARY_PATH=${TORCH_LIB}:${CONDA_DIR}/lib:${CONDA_DIR}/lib64:${LD_LIBRARY_PATH:-}")
 for name in PATH HOME USER LOGNAME LANG LC_ALL LC_CTYPE TERM CUDA_VISIBLE_DEVICES; do
   if [[ -n "${!name+x}" ]]; then child_env+=("${name}=${!name}"); fi
 done

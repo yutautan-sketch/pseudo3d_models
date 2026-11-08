@@ -669,6 +669,7 @@ def parent_cases(case) -> None:
 
         gate_blocks("selftest_failed_opens_nothing", v1=v1_path, v2=v2_path,
                     selftest_argv=(sys.executable, "-c", "raise SystemExit(4)"))
+        gate_blocks("a_listed_source_missing_opens_nothing", want_exit=2, v1=v1_path, v2=v2_path, source_root=w.root)
         gate_blocks("v1_gate_failed_opens_nothing", v1=write_v1_run(w.root / "v1_bad", status="fail"), v2=v2_path)
         gate_blocks("v2_gate_failed_opens_nothing", v1=v1_path, v2=write_v2_run(
             w.root / "v2_bad", after_cases=lambda d: (d / "g_records.jsonl").unlink()))

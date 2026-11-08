@@ -11,8 +11,8 @@ from typing import Any, Mapping, Sequence
 #
 # Input: results[preset][seed] = run result (see RUN_RESULT_KEYS):
 #   complete        the run's completion record (run_complete) exists
-#   parameters      parameter count, used only to order candidates. The CLI passes the measured TOTAL: over the common
-#                   backbone, totals and added counts order the presets alike, so the tie-break is the same
+#   parameters      added parameter count, used only to order candidates (0 for C0). The CLI passes measured["total"] of
+#                   module_parameter_counts, which counts s519_context alone
 #   epochs[e]       e = 1..20: "ap" (pooled, every epoch); at the fixed epochs also
 #                   "recall_at_fpr" {"0.01","0.05","0.10"}, "dice", "recall", "tp0", "gt_positive_videos",
 #                   "per_video_ap" {video: value|None}, "per_video_dice" {video: value|None}
@@ -494,7 +494,9 @@ def representative(candidates: Sequence[dict[str, Any]]) -> dict[str, Any] | Non
 
 def c2_extra_effect(c2: str, c1: str, results) -> dict[str, Any]:
     """C2 over the best adoptable C1: dQ >= 0.0025, mean AP difference > 0 at >= 2 fixed epochs, >= 2 seeds with a
-    positive period-mean AP difference, and non-deterioration against that C1 at every fixed epoch."""
+    positive period-mean AP difference, and non-deterioration against that C1 at every fixed epoch. The numeric conditions
+    alone can decide against C2. Otherwise a required value undefined at any epoch leaves it undetermined, even with a failure
+    at another epoch (Policy 6.4; the failure stays in non_deterioration_vs_c1), as against C0 and within one epoch."""
     a, b = results[c2], results[c1]
     dq = q_score(a) - q_score(b)
     epoch_diffs = {e: _mean([a[s]["epochs"][e]["ap"] - b[s]["epochs"][e]["ap"] for s in SEEDS]) for e in FIXED_EPOCHS}
@@ -503,10 +505,12 @@ def c2_extra_effect(c2: str, c1: str, results) -> dict[str, Any]:
     numeric = (dq >= C2_EXTRA_Q and sum(1 for d in epoch_diffs.values() if d > 0) >= 2
                and sum(1 for d in seed_diffs.values() if d > 0) >= 2)
     statuses = {e: v["status"] for e, v in nd.items()}
-    if any(s == "deteriorated" for s in statuses.values()) or not numeric:
-        status = "not_satisfied"   # known values already decide it
+    if not numeric:
+        status = "not_satisfied"   # resolving an undefined value could not change this
     elif any(s == "undetermined" for s in statuses.values()):
         status = "undetermined"    # the required non-deterioration against C1 is not established
+    elif any(s == "deteriorated" for s in statuses.values()):
+        status = "not_satisfied"
     else:
         status = "satisfied"
     return {"c2": c2, "c1": c1, "delta_q": dq, "epoch_ap_diffs": epoch_diffs,

@@ -47,13 +47,18 @@ if ! mkdir "${RUN_DIR}"; then
   exit 4
 fi
 
-sha256sum train_stage5.sh train_stage5_s5_19.py train_stage5_s5_19.sh stage5/s519/input_check.py stage5/s519/errors.py \
-  checks/real_h5/s5_19_real_common.py checks/real_h5/s5_19_real_pins.json \
-  checks/real_h5/check_stage5_s5_19_inputs.py checks/real_h5/check_stage5_s5_19_inputs.sh \
-  checks/real_h5/check_stage5_s5_19_v3.py checks/real_h5/check_stage5_s5_19_v3.sh \
-  checks/dummy/check_dummy_s5_19_input_check.py checks/dummy/check_dummy_s5_19_v3_selftest.py \
-  checks/dummy/check_dummy_s5_19_4e4_selftests.sh checks/dummy/s5_19_v1_fixtures.py \
-  checks/dummy/s5_19_real_read_guard.py > "${RUN_DIR}/sources.txt"
+# The record: all that V3 records (which inherits V1's and V2's lists) and what only these self-checks use.
+if ! NAMES="$(env -i "${child_env[@]}" "${PYTHON}" -c 'import sys; sys.path.insert(0, "checks/real_h5"); import check_stage5_s5_19_v3 as v3; print("\n".join(v3.SOURCE_FILES))' 2>/dev/null)"; then
+  echo "source_list_unavailable" >&2
+  exit 4
+fi
+NAMES="$(printf '%s\n' "${NAMES}" checks/real_h5/check_stage5_s5_19_inputs.py checks/real_h5/check_stage5_s5_19_inputs.sh \
+  checks/dummy/check_dummy_s5_19_input_check.py checks/dummy/check_dummy_s5_19_4e4_selftests.sh | sort -u)"
+# shellcheck disable=SC2086  # one repository-relative path per word
+if ! sha256sum ${NAMES} > "${RUN_DIR}/sources.txt"; then
+  echo "a listed source is missing" >&2
+  exit 4
+fi
 
 status=0
 for pair in "input_check:checks/dummy/check_dummy_s5_19_input_check.py" "v3_selftest:checks/dummy/check_dummy_s5_19_v3_selftest.py"; do
