@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-08 JST |
-| 版 | 211（§211：§210の同期と最終固定の準備） |
+| 版 | 216（§216：修正済みJ-1の実行結果） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | §211で§210の回答（R5-6の解消、(5)の完了、V0静的監査通過／最終固定作業待ち）を文書へ同期し、固定commitの準備の情報を整理した。コードは変えていない。sourceは未固定のcandidate。正式S19-6の実行、P1/P2実読取り・実E1〜E4・GPU・正式学習は未承認。S19-4受入、H4の留保、旧結果、internal_test封印を維持する。 |
+| 状態 | §216：修正済みJ-1（§215.3）は文書commitの前に実行され、clean検査で設計どおり停止（exit=1）。正式S19-6は未開始。文書commitの後に同じJ-1を別のログ名で実行する。GPU検証（V2）、実V3、P1/P2実読取り・実E1〜E4・正式学習は未承認。S19-4受入、H4の留保、再推論前の必須確認、旧結果、internal_test封印を維持する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -518,6 +518,11 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 209 | 2026-11-08 | §209にR5-6の検査を含むV1の開発時の結果を報告（229件全pass、8組合せと対照がpass、source一致）。(5)の完了の判断を依頼 |
 | 210 | 2026-11-08 | §210にS208・S209監査を追記。全8組合せ・V1 229件とsourceを確認し、R5-6・(5)を受入。V0静的監査通過、最終固定作業への移行を承認。正式実行は別途 |
 | 211 | 2026-11-08 | §211に§210の同期と最終固定の準備（作業ツリーの状態、98ファイルの追跡の内訳）を報告。コードの変更なし |
+| 212 | 2026-11-08 | §212に固定commit `75b794d`の証跡とJ-1の記録の準備、S19-6の開始範囲の整理を報告。S19-5の完了の判断を依頼 |
+| 213 | 2026-11-08 | §213に固定commitの確認と管理回答を追記。S19-5完了、J-1の限定読取りと条件充足後の正式S19-6を承認。現在の文書dirtyと固定sourceを区別し、手順修正・実行revisionの記録を指定 |
+| 214 | 2026-11-08 | §214に§213の同期と修正済みJ-1の手順を報告。文書のcommitを依頼。J-1・S19-6は未実行 |
+| 215 | 2026-11-08 | §215にJ-1の実機記録の結果を報告（環境は想定どおり、本体cleanは未充足）。dirtyで止まるJ-1に修正し、文書commitの後の再実行を依頼 |
+| 216 | 2026-11-08 | §216に修正済みJ-1の実行結果を報告（clean検査で停止、exit=1）。文書commitの後の再実行を依頼 |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -8437,3 +8442,332 @@ R5-2〜5の記録のみとする扱い、再推論前の必須確認、S19-7／8
 3. 正式S19-6の開始範囲の確認（selftest → A-CMP → 4e-4自己検査 → V1 → 回帰）。開始前にJ-1の外部依存の記録を対応付ける。
 
 正式S19-6の実行、P1/P2の実読取り、実E1〜E4、GPU実行、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 212. 固定commitの証跡とJ-1の記録の準備（2026-11-08 JST）
+
+ユーザーが固定commitを行った（`75b794d0a261695127c13ce1cefe1253e400d1bf`、「S5-19: complete V0 static audit and freeze verification sources」、親`2e47da7`、38ファイル）。§210.4の3の項目を読取りだけで確かめた。コードと固定対象のファイルは変えていない。実行したのは`git`の読取り（外部は`--no-optional-locks`）とhashの計算だけである。
+
+### 212.1 固定の証跡
+
+| 項目 | 結果 |
+| --- | --- |
+| 固定revision | `75b794d0a261695127c13ce1cefe1253e400d1bf` |
+| 本体のclean状態 | `git status --porcelain --untracked-files=all`で差なし（`.tmp/`は`.gitignore`の対象） |
+| 候補一覧と固定revision | commit内の`.sha256`の98件のうち、**95件はcommit内のblobのSHA-256と一致**（不一致0）。3件（`external/PointNeXt/openpoints/models/backbone/pointnext.py`、`.../build.py`、`.../segmentation/base_seg.py`）は親のcommitの外で、作業ツリーのファイルが`.sha256`と一致 |
+| 外部（J-1、このworkspaceの読取り） | PointNeXt `b7ec10fd8b9acdb1c3b18e557f0d3465eb919164`（作業ツリーの差は`openpoints`のpointerと未追跡の`openpoints_failed_submodule/`・`weight/`だけ）。OpenPoints `c237b59d1f6ca65d66bb53abed19434a2aa09eee`、`status`は空。recorded pointer `db31e0d`とHEADのtreeはともに`42834d4120c6bd7ba8d767651cbd83acc92af9d8`。workspaceの`build/`の`pointnet2_batch_cuda…so`は`b5be00ae…293d`（並行作業報告§3.4の観測値と同じ）。**監査資料§1.1と一致。実機の値ではない** |
+
+**固定対象と後続対象：**
+
+| 区分 | 対象 | 扱い |
+| --- | --- | --- |
+| 固定対象 | 付録の98ファイル（95件はcommit、3件は外部revisionと`.sha256`）、catalog（43 ID・V1 229・V2 122・V3 4、A-CMP 12 ID・67件。catalog SHA-256 `cf1da5ce…0b1a`）、fixture、出力形式 | 正式S19-6以降はこの集合に対して実行し、run内のsource hashで照合する |
+| 後続の独立確認（同じcommitに履歴として保存、98ファイルには入れない） | 下書き6ファイル（P1/P2の準備、window不一致の集計とその確認）、`s5_19_draft_sources.py`、`check_dummy_s5_19_git_state.py` | §198・§210の受入の範囲。P1/P2の実読取りとwindow集計の実結果への適用は別の承認 |
+| 固定対象の外の依存 | native拡張の実体、`openpoints`の解決先（実機） | J-1の記録で正式段階の前に対応付ける（§212.2） |
+
+### 212.2 J-1の実機記録（実行していない。実データ、GPU、学習を使わない読取り）
+
+並行作業報告§3.4のコマンドに、torchを先に読み込む行と記録の出力を加えた。CUDA拡張の読込みにtorchのlibが必要になるので、学習launcherと同じくtorchを先にimportする。GPUは使わない（`CUDA_VISIBLE_DEVICES=""`）。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_261108_s212_j1.log
+P=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+{ git --no-optional-locks rev-parse HEAD
+  git --no-optional-locks status --porcelain --untracked-files=all | grep -v '^?? \.tmp/' | wc -l
+  git --no-optional-locks -C external/PointNeXt rev-parse HEAD
+  git --no-optional-locks -C external/PointNeXt status --short
+  git --no-optional-locks -C external/PointNeXt/openpoints rev-parse HEAD 'HEAD^{tree}'
+  git --no-optional-locks -C external/PointNeXt/openpoints status --short
+  sha256sum -c ../docs/stage5/s5-19/stage5_s5_19_v0_source_candidate.sha256 | grep -c ': OK$'
+  CUDA_VISIBLE_DEVICES="" ${P} - <<'EOF'
+import hashlib, sys
+sys.path.insert(0, "external/PointNeXt")
+import torch, openpoints, pointnet2_batch_cuda as native
+print("torch", torch.__version__, torch.__file__)
+print("openpoints", openpoints.__file__)
+print("native", native.__file__, hashlib.sha256(open(native.__file__, "rb").read()).hexdigest())
+EOF
+} 2>&1 | tee ${L}
+```
+
+期待：HEADが`75b794d…`、本体の差が0、外部のrevisionが§212.1と同じ、候補98件OK。`openpoints`の解決先が`external/PointNeXt/openpoints`配下であること、native拡張のpathとSHA-256は記録の値として提出する（基準の値はないので、正式段階の間に変わらないことの確認に使う）。
+
+### 212.3 S19-6の開始範囲（整理。実行の承認ではない）
+
+| 順 | 段階 | コマンド（開発時と同じlauncher） | 期待 |
+| --- | --- | --- | --- |
+| 1 | selftest（比較器の自己検査） | 各launcherの冒頭で実行 | exit 0 |
+| 2 | A-CMP | `bash checks/dummy/check_dummy_s5_19_acmp.sh` | 67件全pass、75ファイル一致 |
+| 3 | 4e-4自己検査 | `bash checks/dummy/check_dummy_s5_19_4e4_selftests.sh` | 388件（261＋127）全pass、93ファイル一致 |
+| 4 | V1 | `bash checks/dummy/check_dummy_s5_19_v1.sh` | 229件全pass、74ファイル一致 |
+| 5 | 回帰 | `bash checks/dummy/check_dummy_s5_19_regression.sh` | 10件exit 0（runはhashを持たないので、直前の`sha256sum -c`で対応付ける） |
+
+正式の各段階は、固定revisionでcleanな状態から始め、`git_dirty`を受入で確かめる（J-2）。J-1の記録（§212.2）を各段階の前に対応付ける。失敗は報告し、期待値は緩めず、自動で再実行しない。
+
+### 212.4 判断をお願いする点
+
+1. 固定の証跡（§212.1）によるS19-5の完了。
+2. J-1の実機記録（§212.2）の実行。
+3. 正式S19-6の開始の承認と範囲（§212.3）。
+
+正式S19-6の実行、P1/P2実読取り・実E1〜E4・GPU・正式学習は未承認。S19-4受入、H4の留保、旧結果、internal_test封印を維持する。
+
+## 213. 管理回答：S212の固定証跡確認・S19-5完了とS19-6開始条件（2026-11-08 JST）
+
+### 213.1 固定証跡とS19-5の完了
+
+**S19-5（V0）を完了として受け入れる。** S210の静的監査通過に続き、固定revision `75b794d0a261695127c13ce1cefe1253e400d1bf`（親`2e47da7c95c468c72d704d64fe52a73644ff714b`）を確認した。
+
+管理側でcommit内の候補一覧を取得し、次を独立に照合した。
+
+- 候補一覧98件のうち、親repositoryで追跡する95件は固定commit内のblobのSHA-256と一致。
+- 外部3件（OpenPointsの`pointnext.py`、`build.py`、`base_seg.py`）は親commitに含まれず、現在の外部ファイルのhashが一覧と一致。
+- 作業ツリーの候補一覧はcommit内の一覧と同一で、対象98ファイルもすべて一致。不一致0件。
+- 今回確認時の未コミット変更は管理書・報告書・監査資料・残事項計画の文書4件で、固定sourceの変更はない。
+
+S212.1のcleanは**S212追記前の確認時点の記録**として扱う。今回の作業ツリーは文書更新によりdirtyであり、現在もcleanとは記録しない。これは固定sourceの内容一致を否定しないが、正式段階開始前には以下の文書commitとclean確認が必要である。
+
+外部revision・実import先・native拡張は親commitだけでは固定できない。S212.1のworkspace観測を実機のJ-1確認に代用しない。下書き6ファイル・補助検査の履歴保存と、98ファイルの固定対象集合の区別も維持する。
+
+### 213.2 J-1実機記録への回答
+
+**実データ・GPU演算・学習を使わないJ-1の実機環境確認を承認する。** torch、OpenPoints、native拡張のimport先とhashを取得する読取りに限り、GPU演算・JIT再ビルド・依存の自動修復へ拡張しない。失敗した場合は結果を保持して停止し、環境を変更して自動で再実行しない。
+
+S212.2のコマンドは、実行前に次の点を修正する。
+
+1. **失敗伝達：** 現状のbrace groupと`tee`は、途中のgit／hash／import失敗が最後のpipelineの成功に隠れうる。独立したsubshellまたはscriptで`set -euo pipefail`を使い、外側の`tee`についても実処理側の終了codeを保存・検査する。
+2. **証跡の保持：** `git status`を件数だけにせず、完全な出力と成功終了を保存する。`sha256sum -c`も`grep -c`だけにせず全件の結果・終了codeを保存し、98件一致を確認する。`.tmp/`は既にignore対象なので追加の出力除外で失敗を隠さない。
+3. **revisionの区別：** 以下の文書commit後はHEADが`75b794d…`から変わる。固定source revisionとして`75b794d…`、実行時revisionとして文書同期後のHEADを両方記録する。HEADの文字列を旧revisionに戻すためのreset等は不要。固定対象が変わらず、候補hashが一致していることを確認する。
+4. **実機の対応確認：** Python／torchの所在、外部2 revisionと作業ツリー、OpenPoints解決先、native実体path・hashを確認する。外部の既知のpointer差・未追跡directoryと、新たな差を区別する。想定外のimport先・source差・未説明の外部変更があれば正式検証へ進まない。native hashは初回の実機観測値を記録し、以後の段階と対応付ける。workspaceの値との一致を未検証のまま必須条件にしない。
+
+この修正は実行用コマンドと記録手順の整備であり、固定sourceへの新たな実装要求ではない。管理側は今回J-1のimportコマンドを実行していない。
+
+### 213.3 正式S19-6への回答
+
+**次の開始条件を満たした後の正式S19-6（CPU合成検証）を承認する。** 条件充足時に改めて同じ許可を求める必要はない。ただし条件不成立・解釈を要する差異があれば停止して報告する。
+
+- 本回答とS19-5完了状態を文書へ同期し、文書のみを追加commitする。固定95ファイルの内容・候補一覧を変更しない。
+- 実行時revisionと固定source revisionを記録し、本体clean、98件のhash一致を確認する。
+- 修正済みJ-1手順が成功し、実機の依存・import先・native実体を確認して各段階の記録に対応付ける。文書だけのcommit差をsource不一致と混同しない。
+
+| 順序 | 承認範囲・期待結果 |
+| --- | --- |
+| selftest | 既存launcher冒頭の比較器自己検査。正常終了してから本体へ進む |
+| A-CMP | 67件全pass、収集完了、source 75件一致 |
+| 4e-4自己検査 | input_check 261＋V3 selftest 127＝388件合格、source 93件一致。実V3や実入力読取りではない |
+| V1 | 229件全pass、収集完了、source 74件一致。R5-6の部分結果も保持 |
+| 回帰 | 10件すべて正常終了。直前のsource照合・実行revision・clean証跡を結果に対応付ける |
+
+順序はselftest → A-CMP → 4e-4自己検査 → V1 → 回帰とする。各段階の終了code・収集状態・必須合格・sourceを確認してから次へ進み、失敗や未定義を成功にまとめない。失敗時に後続を実行せず、run・ログを保存して報告する。自動再実行や期待値の緩和は行わない。過去の開発時runは保持し、新しい正式runを別に記録する。
+
+各段階前にJ-1／J-2を満たすことと、検査中にsourceや環境を変更しないことを維持する。正式結果を受領してS19-6の完了を別途判断する。
+
+### 213.4 ユーザー判断と残る承認境界
+
+**追加のユーザー判断は不要である。** 固定済み仕様のCPU合成確認と実機環境の読取りであり、新たな実験条件の選択ではない。次は文書同期・文書commit、修正済みJ-1の実施と記録、条件充足後の正式S19-6である。管理側では今回commitしていない。
+
+今回の開始承認にGPU検証（V2）、実V3、P1/P2実読取り、実E1〜E4、正式学習は含まない。S19-4受入、H4等の既存留保、再推論前の必須確認、internal_test封印を維持する。
+
+## 214. §213の同期とJ-1の実機記録の手順（2026-11-08 JST）
+
+§213を受け、S19-5の完了と正式S19-6の開始条件を文書へ同期し、§213.2の4点を反映したJ-1の手順を用意した。**変更したのは文書だけで、固定source（95ファイル）と候補一覧は変えていない。** J-1もS19-6も実行していない。
+
+### 214.1 文書の同期
+
+| 文書 | 同期 |
+| --- | --- |
+| 管理書版145 | 状態とS19-5の行を「完了（§213）」とし、S19-6の行に開始条件（文書commit、clean、98件一致、修正済みJ-1の成功）と承認範囲を書いた |
+| 監査資料版20 | 状態を「S19-5完了（§213）」とし、§212.1のcleanが§212追記前の時点の記録であることを明記した |
+| 残事項計画版14 | V0の完了 |
+
+§212.1の「clean」は、§212を追記する前の確認時点の記録である。現在の作業ツリーは文書の更新でdirtyで、cleanとは記録しない。
+
+### 214.2 文書commitのお願い
+
+正式段階の開始条件（§213.3）のため、**この節までの文書4件（報告書、管理書、監査資料、残事項計画）のcommitをお願いする。** 固定source revisionは`75b794d0a261695127c13ce1cefe1253e400d1bf`のまま変わらず、commit後のHEADは「実行時revision」として別に記録する。
+
+### 214.3 J-1の実機記録（§213.2の修正を反映。文書commitの後に実行）
+
+| §213.2の修正 | 反映 |
+| --- | --- |
+| 1 失敗伝達 | 全体を`bash -euo pipefail -c`の1つのprocessで実行し、出力はfileへ直接書く（`tee`のpipelineを使わない）。そのprocessの終了codeを`exit=`として記録する。途中のgit・hash・importの失敗で止まる |
+| 2 証跡の保持 | `git status`は完全な出力を保存する（件数だけにしない、`.tmp/`の除外もしない）。`sha256sum -c`は全98行と終了codeを保存する |
+| 3 revisionの区別 | 固定source revision（`75b794d0a261695127c13ce1cefe1253e400d1bf`）と実行時revision（HEAD）を両方記録し、固定revisionがHEADの祖先であること、両者の間で`Stage5/`配下に差がないことを出力する |
+| 4 実機の対応確認 | Pythonとtorchの所在・版、外部2 revisionと作業ツリー、PointNeXtの記録するpointer、OpenPointsのtree、OpenPointsの解決先、native拡張のpathとSHA-256を出す。native拡張のhashは初回の実機の観測値として記録し、workspaceの値との一致は条件にしない |
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_261108_s214_j1.log
+bash -euo pipefail -c '
+FIXED=75b794d0a261695127c13ce1cefe1253e400d1bf
+P=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+echo "== run revision (HEAD)"; git --no-optional-locks rev-parse HEAD
+echo "== fixed source revision"; git --no-optional-locks rev-parse "${FIXED}^{commit}"
+echo "== fixed is an ancestor of HEAD"; git --no-optional-locks merge-base --is-ancestor "${FIXED}" HEAD; echo yes
+echo "== Stage5 files changed between the fixed revision and HEAD (expected: none)"; git --no-optional-locks diff --name-only "${FIXED}" HEAD -- .; echo "(end)"
+echo "== git status, full (expected: empty)"; git --no-optional-locks status --porcelain --untracked-files=all; echo "(end)"
+echo "== source candidates"; sha256sum -c ../docs/stage5/s5-19/stage5_s5_19_v0_source_candidate.sha256
+echo "== PointNeXt"; git --no-optional-locks -C external/PointNeXt rev-parse HEAD
+git --no-optional-locks -C external/PointNeXt ls-tree HEAD openpoints
+git --no-optional-locks -C external/PointNeXt status --short; echo "(end)"
+echo "== OpenPoints"; git --no-optional-locks -C external/PointNeXt/openpoints rev-parse HEAD "HEAD^{tree}"
+git --no-optional-locks -C external/PointNeXt/openpoints status --short; echo "(end)"
+echo "== python, torch, openpoints, native"
+CUDA_VISIBLE_DEVICES="" "${P}" - <<"EOF"
+import hashlib, sys
+sys.path.insert(0, "external/PointNeXt")
+import torch
+import openpoints
+import pointnet2_batch_cuda as native
+print("python", sys.executable, sys.version.split()[0])
+print("torch", torch.__version__, torch.__file__, "cuda_build", torch.version.cuda)
+print("openpoints", openpoints.__file__)
+print("native", native.__file__, hashlib.sha256(open(native.__file__, "rb").read()).hexdigest())
+EOF
+echo "== done"
+' > "${L}" 2>&1; rc=$?; echo "exit=${rc}" >> "${L}"; tail -n 3 "${L}"
+```
+
+GPUの演算、JITの再ビルド、依存の修復は行わない（CUDAは`CUDA_VISIBLE_DEVICES=""`で使わず、torchのimportだけ）。失敗した場合は、ログを保持して止める。環境を変えて自動で再実行しない。
+
+**期待：** `exit=0`。固定revisionがHEADの祖先で、その間の`Stage5/`の差がなく、`git status`が空、候補98件がすべて`OK`。PointNeXt `b7ec10fd…`（作業ツリーの差は既知の`openpoints`のpointerと未追跡の`openpoints_failed_submodule/`・`weight/`だけ）、OpenPoints `c237b59d…`でtreeは`42834d41…`、`status`は空。`openpoints`の解決先が`external/PointNeXt/openpoints`配下。**想定外のimport先、sourceの差、説明のない外部の変更があれば、正式S19-6へ進まない（§213.2の4）。**
+
+### 214.4 次の工程
+
+1. 文書のcommit（ユーザー）。
+2. §214.3のJ-1の実行（ユーザー）と、本チャットによる記録の解析。
+3. J-1が成功し、開始条件がそろえば、正式S19-6のコマンド（selftest → A-CMP → 4e-4自己検査 → V1 → 回帰。各段階の終了code・収集状態・必須合格・sourceを確かめてから次へ進み、失敗なら後続を実行しない）を提出する。
+
+今回の承認にGPU検証（V2）、実V3、P1/P2の実読取り、実E1〜E4、正式学習は含まない。S19-4の受入、H4の原因未確定の留保、再推論の前の必須確認、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 215. J-1の実機記録の結果（2026-11-08 JST）
+
+§214.3のコマンドを実機で実行した（ユーザー実行）。ログは`.tmp/log_261108_s214_j1.log`（SHA-256 `50a3b935fd7dce92bb9df05d485d336addf2bfe4073cfb15554b4963d4e6b869`）、`exit=0`。本チャットはログを静的に照合した。実データ、GPU演算、学習は使っていない。
+
+### 215.1 結果
+
+| 項目 | 記録 | 判定 |
+| --- | --- | --- |
+| 実行時revision（HEAD） | `75b794d0a261695127c13ce1cefe1253e400d1bf` | 固定source revisionと同じ。**§214.2の文書commitの前に実行された** |
+| 固定revisionとHEADの関係、`Stage5/`の差 | 祖先、差なし | 想定どおり |
+| `git status`（完全な出力） | `docs/stage5/s5-19/`の文書4件が` M`（管理書、報告書、監査資料、残事項計画） | **本体cleanの条件を満たさない。** sourceの差ではなく、§213・§214の未commitの文書である |
+| source候補 | 98件すべて`OK` | 一致 |
+| PointNeXt | `b7ec10fd8b9acdb1c3b18e557f0d3465eb919164`。記録するpointerは`db31e0d94ede35bc672ef06d1b6e4073a9c269d5`。作業ツリーの差は` M openpoints`、`?? openpoints_failed_submodule/`、`?? weight/` | 既知の差だけ（監査資料§1.1） |
+| OpenPoints | `c237b59d1f6ca65d66bb53abed19434a2aa09eee`、tree `42834d4120c6bd7ba8d767651cbd83acc92af9d8`、`status`は空 | 一致（pointer `db31e0d`とtreeが同じ） |
+| Python | `/home/kodaira/anaconda3/envs/dualtrack311/bin/python` 3.11.15 | 記録 |
+| torch | 2.7.1+cu128（CUDA build 12.8）、`…/envs/dualtrack311/lib/python3.11/site-packages/torch/` | 記録 |
+| `openpoints`の解決先 | `/mnt/data/3d_projects/models/Stage5/external/PointNeXt/openpoints/__init__.py` | 想定どおり（`external/`のもの） |
+| native拡張 | `/home/kodaira/anaconda3/envs/dualtrack311/lib/python3.11/site-packages/pointnet2_batch_cuda.cpython-311-x86_64-linux-gnu.so`、SHA-256 `b5be00ae267632eb2dcad4bf88328056faec6ed449804561e2bc3c3c65ae293d` | **初回の実機の観測値として記録する。** 読込み先はOpenPointsの`build/`ではなく環境のsite-packages。hashはworkspaceの`build/`の`.so`と同じ値だった（一致を条件にはしない、§213.2の4） |
+
+### 215.2 判断
+
+- **J-1の環境の記録としては、想定外のimport先、sourceの差、説明のない外部の変更はない。** 以後の正式段階では、native拡張のpath・hash、torch、OpenPointsの解決先が、この記録から変わっていないことを対応付ける。
+- **ただし、開始条件のうち「文書commitの後の本体clean」が満たされていない。** §214.3のコマンドは`git status`の出力を保存するだけで、dirtyのときに止まらなかった。このため**今回の記録だけでは正式S19-6を始めない。** 本記録は保持する。
+- 再実行は失敗による自動の再実行ではなく、文書commitの順序に合わせた記録のやり直しである。環境は変えない。
+
+### 215.3 J-1の手順の修正
+
+dirtyのときに止まるよう、`git status`の完全な出力を保存した直後に、空であることの検査を加えた（空でなければ、その時点で終了codeが0以外になる）。その他は§214.3と同じである。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_261108_s215_j1.log
+bash -euo pipefail -c '
+FIXED=75b794d0a261695127c13ce1cefe1253e400d1bf
+P=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+echo "== run revision (HEAD)"; git --no-optional-locks rev-parse HEAD
+echo "== fixed source revision"; git --no-optional-locks rev-parse "${FIXED}^{commit}"
+echo "== fixed is an ancestor of HEAD"; git --no-optional-locks merge-base --is-ancestor "${FIXED}" HEAD; echo yes
+echo "== Stage5 files changed between the fixed revision and HEAD (expected: none)"; git --no-optional-locks diff --name-only "${FIXED}" HEAD -- .; echo "(end)"
+echo "== git status, full (expected: empty)"; STATUS="$(git --no-optional-locks status --porcelain --untracked-files=all)"; printf "%s\n" "${STATUS}"; echo "(end)"
+test -z "${STATUS}"; echo "clean: yes"
+echo "== source candidates"; sha256sum -c ../docs/stage5/s5-19/stage5_s5_19_v0_source_candidate.sha256
+echo "== PointNeXt"; git --no-optional-locks -C external/PointNeXt rev-parse HEAD
+git --no-optional-locks -C external/PointNeXt ls-tree HEAD openpoints
+git --no-optional-locks -C external/PointNeXt status --short; echo "(end)"
+echo "== OpenPoints"; git --no-optional-locks -C external/PointNeXt/openpoints rev-parse HEAD "HEAD^{tree}"
+git --no-optional-locks -C external/PointNeXt/openpoints status --short; echo "(end)"
+echo "== python, torch, openpoints, native"
+CUDA_VISIBLE_DEVICES="" "${P}" - <<"EOF"
+import hashlib, sys
+sys.path.insert(0, "external/PointNeXt")
+import torch
+import openpoints
+import pointnet2_batch_cuda as native
+print("python", sys.executable, sys.version.split()[0])
+print("torch", torch.__version__, torch.__file__, "cuda_build", torch.version.cuda)
+print("openpoints", openpoints.__file__)
+print("native", native.__file__, hashlib.sha256(open(native.__file__, "rb").read()).hexdigest())
+EOF
+echo "== done"
+' > "${L}" 2>&1; rc=$?; echo "exit=${rc}" >> "${L}"; tail -n 3 "${L}"
+```
+
+**期待：** 実行時revisionが文書commitの後のHEAD（`75b794d`ではない）、`clean: yes`、98件`OK`、外部とPython・torch・`openpoints`・native拡張が§215.1と同じ、`exit=0`。
+
+### 215.4 次の工程
+
+1. **文書のcommit（ユーザー）：** §213〜§215の追記を含む文書4件（報告書、管理書、監査資料、残事項計画）。
+2. **§215.3のJ-1の実行（ユーザー）**と、本チャットによる照合。
+3. 開始条件がそろえば、正式S19-6のコマンドを提出する。
+
+GPU検証（V2）、実V3、P1/P2の実読取り、実E1〜E4、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、再推論の前の必須確認、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 216. 修正済みJ-1（§215.3）の実行結果（2026-11-08 JST）
+
+§215.3のコマンドを実機で実行した（ユーザー実行）。ログは`.tmp/log_261108_s215_j1.log`（SHA-256 `722241d3d9d098df63c898186b9d0ae4d3dce1ab3fcc307676b7fc6aa4c56a1f`）、`exit=1`。
+
+### 216.1 結果と判断
+
+| 項目 | 記録 |
+| --- | --- |
+| 実行時revision（HEAD） | `75b794d0a261695127c13ce1cefe1253e400d1bf`（文書commitの前） |
+| 固定revisionとの関係、`Stage5/`の差 | 祖先、差なし |
+| `git status`（完全な出力） | 文書4件が` M`（§213〜§215の未commit分） |
+| 以降 | `test -z`で停止。source候補、外部、import、native拡張の記録は出力されていない |
+
+- **§215.3で加えたclean検査は設計どおりに働き、dirtyな状態で止まった。** 失敗ではなく、文書commitがまだ行われていないことによる停止である。
+- 開始条件は満たされず、**正式S19-6は未開始。** 本記録は保持する（次の実行は別のログ名とし、上書きしない）。
+
+### 216.2 次の手順
+
+1. **文書のcommit（ユーザー）：** §213〜§216の追記を含む文書4件（報告書、管理書、監査資料、残事項計画）。commit後に`git status --porcelain --untracked-files=all`が空であること。
+2. **J-1の実行（ユーザー）：** §215.3と同じコマンドで、ログ名だけ`../.tmp/log_261108_s216_j1.log`に変える。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_261108_s216_j1.log
+bash -euo pipefail -c '
+FIXED=75b794d0a261695127c13ce1cefe1253e400d1bf
+P=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+echo "== run revision (HEAD)"; git --no-optional-locks rev-parse HEAD
+echo "== fixed source revision"; git --no-optional-locks rev-parse "${FIXED}^{commit}"
+echo "== fixed is an ancestor of HEAD"; git --no-optional-locks merge-base --is-ancestor "${FIXED}" HEAD; echo yes
+echo "== Stage5 files changed between the fixed revision and HEAD (expected: none)"; git --no-optional-locks diff --name-only "${FIXED}" HEAD -- .; echo "(end)"
+echo "== git status, full (expected: empty)"; STATUS="$(git --no-optional-locks status --porcelain --untracked-files=all)"; printf "%s\n" "${STATUS}"; echo "(end)"
+test -z "${STATUS}"; echo "clean: yes"
+echo "== source candidates"; sha256sum -c ../docs/stage5/s5-19/stage5_s5_19_v0_source_candidate.sha256
+echo "== PointNeXt"; git --no-optional-locks -C external/PointNeXt rev-parse HEAD
+git --no-optional-locks -C external/PointNeXt ls-tree HEAD openpoints
+git --no-optional-locks -C external/PointNeXt status --short; echo "(end)"
+echo "== OpenPoints"; git --no-optional-locks -C external/PointNeXt/openpoints rev-parse HEAD "HEAD^{tree}"
+git --no-optional-locks -C external/PointNeXt/openpoints status --short; echo "(end)"
+echo "== python, torch, openpoints, native"
+CUDA_VISIBLE_DEVICES="" "${P}" - <<"EOF"
+import hashlib, sys
+sys.path.insert(0, "external/PointNeXt")
+import torch
+import openpoints
+import pointnet2_batch_cuda as native
+print("python", sys.executable, sys.version.split()[0])
+print("torch", torch.__version__, torch.__file__, "cuda_build", torch.version.cuda)
+print("openpoints", openpoints.__file__)
+print("native", native.__file__, hashlib.sha256(open(native.__file__, "rb").read()).hexdigest())
+EOF
+echo "== done"
+' > "${L}" 2>&1; rc=$?; echo "exit=${rc}" >> "${L}"; tail -n 3 "${L}"
+```
+
+**期待：** §215.3と同じ（HEADが文書commitの後のrevision、`clean: yes`、98件`OK`、外部・Python・torch・`openpoints`・native拡張が§215.1と同じ、`exit=0`）。
+
+GPU検証（V2）、実V3、P1/P2の実読取り、実E1〜E4、正式学習は未承認で、実行していない。S19-4の受入、H4の原因未確定の留保、再推論の前の必須確認、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
