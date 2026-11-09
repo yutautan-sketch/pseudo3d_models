@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-09 JST |
-| 版 | 231（§231：§230の同期とS19-8（V3）の計画） |
+| 版 | 233（§233：S19-8の外側の手順・照合スクリプトとS8-0の実行手順） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **正式V2 `20261109T015726Z`を受入、S19-7完了（§230）。** H4 45行は管理確認済み、原因未確定・代表性の留保を維持。§231でS19-8（V3）の計画を提出：S8-0事前確認（実データなし）→S8-1 P1・P2→S8-2 pins固定→S8-3 V3（E1〜E3、GPU 1回）、E4は別承認の案。判断J8-1〜5を依頼。実V3、P1/P2実読取り・実E1〜E4・正式学習は未承認。internal_test封印を継続する。 |
+| 状態 | **正式V2を受入、S19-7完了（§230）。** S19-8（V3）：§231の計画を§232で採用（J8-1〜5）。§233で外側の手順・照合スクリプトを実装し、S8-0（実機CPU、実データなし）の手順を提出（未実行）。次はS8-0の結果の照合と再監査の後、S8-1の実読取りの承認判断。J8-2（過去hashの有無）はユーザー確認待ち。P1/P2・pinsの実値・E1〜E4・実V3・GPU・正式学習は未承認。H4等の留保とinternal_test封印を継続する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -538,6 +538,8 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 229 | 2026-11-09 | §229に正式V2（run `20261109T015726Z`）の結果を報告：両gate通過、122件pass、G evidence成立、V-CAP-1全9条件で余裕10%以上、exit 0、H4 45行。§222.2の余裕の記載（26〜28 GB→23.55〜28.29 GB）を訂正。受入とH4の扱いの判断を依頼 |
 | 230 | 2026-11-09 | §230にS228〜S229監査を追記。正式V2とS19-7を受入・完了。H4 45行を確認し留保継続、旧runの範囲表記を訂正。次はS19-8計画作成、実読取りは未承認 |
 | 231 | 2026-11-09 | §231に§230の同期（管理書版157、訂正3点）とS19-8（V3）の計画を報告：工程S8-0〜S8-4、読取り範囲と上限、外側の手順、失敗の扱い、pins記入の影響（prepareの34件の一致を確認）。判断J8-1〜5を依頼。実データ・GPUは未実行 |
+| 232 | 2026-11-09 | §232にS231とcommitの監査、J8-1〜5回答を追記。外側手順実装・S8-0を承認し、実読取りは別承認を維持。pins例外の照合方法と出力上限・checkpoint読込みの記述を明確化 |
+| 233 | 2026-11-09 | §233にS19-8の外側の手順・関数・照合スクリプト・S8-0(a)のgate確認・合成確認2件（lib 18件、check 52件）の実装とhash、S8-0の実行手順を報告。実データ・GPUは未実行 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
@@ -9797,3 +9799,118 @@ S19-7の`stage5_s5_19_s19_7_lib.sh`を変更せずに読み込み、S19-8用の�
 - 初期artifactは`Stage5/work_dirs/`の下にある（workspaceの中）。ただし、読取りは未承認なので、本チャットは開いていない。
 
 実V3、P1/P2の実読取り、実E1〜E4、正式学習は未承認である。S19-4の受入、S19-5〜S19-7の完了、H4の原因が未確定であることと代表性の留保、再推論の前の必須確認、旧15 inconclusive、旧S3のW2不成立、D案の未成立、internal_testの封印を維持する。
+
+## 232. 管理回答：S231・commit監査とS19-8計画（2026-11-09 JST）
+
+### 232.1 同期・commitの確認
+
+`54b10b689b49bdf0f00915ac34cab6067b201233`を確認した。変更は報告書と管理書の2件だけで、監査開始時の作業ツリーはclean、固定revision `75b794d`からStage5の差はない。管理書のS19-7完了・H4留保と、S231.1の数値・ログ終端・watchdogに関する訂正はS230と整合する。同期を受け入れる。
+
+S231の計画を4e-4計画§10、prepare／V3のコード、未記入pins、保存済みの合成記録と静的に照合した。prepareの親source33件とlauncher1件をS197のログのhashから再照合し、34件すべて現在と一致した。初期artifact、checkpoint、期待値ファイル、split実体、H5、領域Aは開いていない。gateや検査本体も実行していない。
+
+### 232.2 J8-1〜5への回答
+
+| 判断 | 管理回答 |
+| --- | --- |
+| J8-1：工程とE4 | **推奨案を採用。** S8-0 → S8-1（P1とP2）→ S8-2（pins承認・固定）→ S8-3（E1〜E3）→ S8-4。P1/P2を1回の承認範囲にまとめてよいが、P1失敗・不一致時はP2へ進まず報告する。E4はS19-9の開始前に別承認で実施し、合格・有効な記録を学習開始の必須条件として残す。S19-8の範囲から外すことはE4免除ではない。4e-4計画の工程表との対応も文書側で同期する |
+| J8-2：過去の独立hash | **ユーザー確認が必要。** 過去に独立して保存した期待値ファイルのSHA-256があれば、その値と患者情報を含まない記録の所在を提示いただく。ない場合は「なし」と確認した後で`none`を採用する。文書検索で見つからなかったことを不存在の確定にはしない。今回のファイルから新たに計算した値を「過去の独立hash」にしない。過去hashなしの場合でもK3に従って進めるが、P1受入時に同一性の限界を明示し、今後の基準として採用する |
+| J8-3：pinsと固定候補 | **推奨案を条件付きで採用。** 元の98件一覧は履歴として不変。S8-3では正確にpinsの1 pathだけを例外とし、残り97件のpath集合・各hashと、別途承認されたpins全体digestを検査する。単にhash検査の失敗を1件許容する実装は不可。旧pins hash、新pins hash、承認節、pinsのcommit、実行HEADを対応付ける。S19-6の4e-4結果は当時の未記入pinsに結び付いた受入として維持し、現行pinsでも実行済みとは説明しない。S19-9でもこの履歴と、承認後pinsを使ったV3／E4等の確認を区別する |
+| J8-4：150分 | **技術上は妥当な推奨値。ユーザー了承はS8-3の実行承認までに必要。** launcher本体150分、TERM後60秒でKILL、回収・前後処理は別とする。内部上限約110分に対する余裕であり完走保証ではない。先のV2の3時間承認は今回へ流用しない。現段階ではこの予算を設計値として外側手順を実装してよい |
+| J8-5：事前確認 | **採用。** S8-0(a)のV3自身のV1／V2 gate成功と、prepare34件の一致をS8-1承認の前提にする。S8-0(b)の合成確認と外側手順の監査も完了してから、具体的な読取り承認へ進む |
+
+### 232.3 実装に反映する明確化
+
+1. **S8-0は実データを開かない。** (a)は保存済みの正式V1／V2の共有記録とsourceだけを入力に、該当gate関数を限定して呼ぶ。V3の通常launcherを「pinsで止まるはず」として起動する方式にはしない。(b)は隔離した合成入力・stubとダミーprocessだけを使用し、P1/P2やE1〜E4の固定実パスへのアクセスへ到達しない。外側手順と確認用コード・コマンドを提出する。
+2. **S231.4のKB／MBは出力容量上限。** P1/P2の100 KB、E1/E2の100 KB、E3の1 MB等はprivate記録の上限であり、入力読取り量やcheckpointサイズの上限ではない。コードのKBは1024 bytes、MBは1024² bytesである。共有上限も別に記述する。P1はファイル全バイトをhashのため読むがJSON内容を解釈しない。P2はcheckpoint全体のhashに加え、CPUでcheckpointをロードしてepoch／configを検査するため、「epoch／configだけを部分読取りする」と説明しない。重みの比較・保存・推論をしない範囲は維持する。
+3. **pinsの値の承認と実行承認を分ける。** P1/P2受入後に4区分をまとめて記入する方針を採用する。`approval_report_section`を含む完成バイト列とdigestを管理側が確認し、報告書へ承認を記録する。承認節やdigestを変更して循環的に再計算しない。pins専用commitとは別に承認報告・文書同期もcommitし、S8-3開始時には全体をcleanにする。現在のファイルから実行時にdigestを自動採用しない。
+4. **外側の合否と受入を区別する。** schema・source・今回のrunとの対応・必須statusを機械的に検査し、失敗時は後続を止める。管理側の受入判断だけを自動化しない。P1失敗後のP2停止、pins以外の変更拒否、別digest拒否、停止時のprocess回収、private内容を共有しないことを合成確認へ含める。既存の広い`pkill -f`を使うtest cleanupは流用せず、今回開始したPID／PGIDへ限定する。
+
+これらは新しい実験条件の追加ではなく、提案済みの読取り・承認・停止境界を明確にするものである。固定コード・閾値・候補一覧の改修を求めない。
+
+### 232.4 次の作業と承認境界
+
+**外側手順・照合スクリプトの実装と、上記範囲でのS8-0（実機CPU、保存済み合成記録のgate確認と合成検査）を承認する。** 作業環境の規則に従い、workspaceでは静的・構文確認に限り、動作確認はユーザーが実機で行う。実装・コマンド・合成結果を提出し、再監査後にS8-1の具体的な実読取り承認を判断する。
+
+ユーザーにはJ8-2の過去hashの有無を確認する。J8-4の150分予算は今回答いただいてもよいが、現段階の実装・S8-0はその回答を待たず進められる。P1/P2、pinsの実値・digest、E1〜E4、実V3・GPU、正式学習は本回答では承認していない。internal_test封印とH4等の既存留保を継続する。
+
+## 233. S19-8の外側の手順と照合スクリプト、S8-0の実行手順（2026-11-09 JST）
+
+§232.4の承認に従い、S19-8の外側の手順と照合スクリプトを実装した。S8-0（実機、CPU）の実行手順も用意した。**固定source、候補一覧、pins、launcher、閾値、期待値は変えていない。** 追加したファイルは`docs/stage5/s5-19/`だけである。S19-7の関数（`stage5_s5_19_s19_7_lib.sh`）も変えずに読み込む。本チャットが行った確認は、`bash -n`、`py_compile`、静的な照合だけである。実データ、領域A、GPUは使っていない。S8-0も、ユーザーが実機で実行する（§233.4）。
+
+### 233.1 ファイル
+
+| ファイル | 内容 | SHA-256 |
+| --- | --- | --- |
+| `stage5_s5_19_s19_8_run.sh` | 実行手順。<br>・`prepare --past none\|<64桁>`：S8-1。P1の後にP2<br>・`v3 --approved <64桁>`：S8-3<br>・引数に既定値はなく、ファイルから値を求めることもしない | `b9f9d4dd77752d61aa181e57758a3d1be98366ed652f9e2ea1259f3b67470cc9` |
+| `stage5_s5_19_s19_8_lib.sh` | 関数。<br>・`s8_stage`：1段階を専用のprocess群で実行し、照合する<br>・`s8_in_order`：段階を順に実行し、通らなければ後の段階を開始しない<br>・S19-7のlibを読み込む | `894cea71de946a6d6e3978cd2cf213e049c8aef8c9840fe233b37a2c9fd68a00` |
+| `stage5_s5_19_s19_8_check.py` | 照合スクリプト（標準libraryだけで動く。Stage5のコード、領域A、実データは開かない） | `a28c89b521af3ebf45eba690207fe1f0bd19e3574fac9b11eba73e6817189b86` |
+| `stage5_s5_19_s19_8_gates.py` | S8-0(a) | `52d3a3940bee791c0e25fc5435ad23436b919e024e2c87c9e2719fa13ee33dc2` |
+| `stage5_s5_19_s19_8_lib_test.sh` | S8-0(b)：段階の順序とprocess群（ダミーprocessだけ） | `73bff5e42588e019f24f9fa3c64d36f12156315c51da7e2f0a61fc15417642ef` |
+| `stage5_s5_19_s19_8_check_test.py` | S8-0(b)：照合スクリプトの拒否（合成の記録だけ） | `adbc4effb96ed269766cb5f1f93439251e699a0d569316d3bfbfc9b980303267` |
+| `stage5_s5_19_s19_7_lib.sh` | 変更なし（§225.4と同じ） | `811e0a4e6f32f3ce2a4295d65cce9b6f66062a6e3c6c5df39d52b29b029e9e6d` |
+
+### 233.2 実行手順
+
+| 項目 | `prepare`（S8-1） | `v3`（S8-3） |
+| --- | --- | --- |
+| 前後のgate（共通） | HEADが変わっていない、clean、正式V1と正式V2のsummaryが変わっていない、J-1の環境（S19-7のR1と同じ1つの環境） | 同左 |
+| 前後のgate（固定revisionとの差） | `Stage5/`の差がない。98件が一致する。prepareの34件が§197の記録と一致する（記録のログ自体もSHA-256で特定する） | `Stage5/`の差が**pinsの1ファイルだけ**（空でも、ほかのファイルが混じっても拒否する）。ほかの97件は候補一覧のhashと一致する。pinsは承認したdigestと一致し、候補一覧の未記入のhashとは異なる |
+| pinsの照合（`v3`だけ） | — | 外側の手順で、pinsを独立に検査する。固定のschema、`approved`、承認の節が空でない、4区分すべてが記入済み、V1/V2が正式run、S5-18はepoch 20と`checkpoint_epoch_0020.pt` |
+| 段階 | P1、P2を`s8_in_order`で順に実行する。**P1が通らなければ、P2は開始しない。** 上限は各900秒（launcher自身の上限は10分） | GPUの事前確認（1台、ほかのprocessなし）、記録だけのsampler、V3 launcher。上限は9000秒（150分、J8-4） |
+| 停止 | 時間上限、TERM、HUP、INTでは、process群全体にTERMを送り、60秒後にKILLを送る。launcherの後まで残ったprocessは、止めたうえで不合格とする（S19-7のlibでは「残り0」として扱われるところを、S19-8では不合格にする） | 同左 |
+| 照合する記録 | 今回の段階の共有summaryだけ（`prepare/<UTC>/summary.json`） | 今回のrunの共有ファイルだけ（`v3_runs/<UTC>/`） |
+| 記録 | `../.tmp/s5_19_s19_8/<UTC>_<mode>/`（新しく作る。終了時に読取り専用にし、hashを出す）。**領域Aは開かず、一覧も出さない** | 同左 |
+
+### 233.3 照合スクリプト
+
+| サブコマンド | 確かめること |
+| --- | --- |
+| `stage5_diff` | 固定revisionとの差が、modeの許す範囲と完全に一致すること（`prepare`は空、`v3`はpinsだけ） |
+| `prepare_sources` | §197の記録ログ（`b3a5dfaf…ace1`）にある親source 33件とlauncher 1件が、今のファイルと一致すること |
+| `candidates_pins` | 例外はpinsの1つのpathだけで、件数で許すのではない（§232.2 J8-3） |
+| `pins` | §233.2の内容 |
+| `prepare` | ・新しい共有ディレクトリが1つだけ、ファイルは`summary.json`だけ（`failure.json`があれば拒否）<br>・項目の集合が固定のもの、`pass`、固定codeなし、検査項目がすべて真<br>・HEADとcleanの記録が今回の実行と一致する<br>・scriptの3件と、pinsが変わっていないことが今と一致する<br>・P1は`independent_past_hash`が`--past`と対応する（`none`→`none_recorded`、64桁→`matched`）<br>・launcherの行が`[P1] passed`だけ |
+| `v3` | ・新しいrunが1つだけ、ファイルは許可した5種だけ<br>・`gate.json`の全部分がpass、全checkが真、V1/V2のrun ID、pinsのdigest<br>・4件の順序、すべてpass<br>・source記録が1つで、名前の集合が正式V2の82件とV3の7件。pins以外は候補一覧のhash、pinsは承認したdigest。fixtureも承認したdigest<br>・invocation 2件の範囲<br>・V-KEY-2：Policyの64桁hash、9 presetが厳密読込みとstateの一致<br>・V-INF-2：pinsのcheckpoint hash、`cuda`、RTX 5090<br>・`selection.json`：pass、ΣM＝87、`m_min ≤ m_median ≤ m_max` |
+| 共通 | 共有記録のすべての文字列（keyを含む）に、`/`または`\`があれば拒否する。source記録のkey（リポジトリ内の名前）だけは対象外。例外の文字列は出さず、型名だけを出す |
+
+`ok`は機械的な照合の結果であり、受入ではない（§232.3-4）。
+
+### 233.4 S8-0の実行手順（実機、CPU、実データなし）
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_$(date +%y%m%d)_s233_s8_0.log
+if [ -e "${L}" ]; then echo "log exists; refusing to overwrite"; else
+  { echo "== tool hashes"; sha256sum ../docs/stage5/s5-19/stage5_s5_19_s19_8_* ../docs/stage5/s5-19/stage5_s5_19_s19_7_lib.sh
+    echo "== git"; git rev-parse HEAD; git status --porcelain --untracked-files=all; echo "(end)"
+    echo "== S8-0(a): V3's own V1 and V2 gates on the formal runs, under the real-read guard"
+    env -i PATH="${PATH}" HOME="${HOME}" CONDA_PREFIX=/home/kodaira/anaconda3/envs/dualtrack311 CUDA_VISIBLE_DEVICES= \
+      /home/kodaira/anaconda3/envs/dualtrack311/bin/python -I ../docs/stage5/s5-19/stage5_s5_19_s19_8_gates.py; echo "gates exit=$?"
+    echo "== S8-0(a): the 34 sources of the accepted P1/P2 check"
+    /home/kodaira/anaconda3/envs/dualtrack311/bin/python -I ../docs/stage5/s5-19/stage5_s5_19_s19_8_check.py prepare_sources --log ../.tmp/log_261107_s196_drafts.log; echo "prepare_sources exit=$?"
+    echo "== S8-0(b): lib test (dummy processes)"; bash ../docs/stage5/s5-19/stage5_s5_19_s19_8_lib_test.sh; echo "lib_test exit=$?"
+    echo "== S8-0(b): check test (synthetic records)"
+    /home/kodaira/anaconda3/envs/dualtrack311/bin/python -I ../docs/stage5/s5-19/stage5_s5_19_s19_8_check_test.py; echo "check_test exit=$?"
+  } > "${L}" 2>&1; tail -n 12 "${L}"
+fi
+```
+
+| 確認 | 内容 | 期待 |
+| --- | --- | --- |
+| (a) gate | `check_stage5_s5_19_v3.gate_v1`と`gate_v2`だけを呼ぶ（変更しない）。launcher、parent、段階、pinsは起動も読込みもしない。<br>入力は、正式V1と正式V2の保存済みの共有記録（summaryのhashも照合する）と、リポジトリのsource。<br>実読取りガード（`s5_19_real_read_guard.py`）を有効にしたうえで実行する。実データの領域（`stage5_splits`、`stage5_private_work`、`pseudo3d_dataset`、`stage5_runs`、`stage5_evaluations`、`Stage5/work_dirs`）へのopen、一覧、`h5py.File`、processの起動は、実行の前に拒否し、件数を数える | 両方pass、全checkが真、run IDが一致、拒否0、`gates exit=0` |
+| (a) prepare | §233.3の`prepare_sources` | 34件一致、exit 0 |
+| (b) lib test（18件） | ・順序：2段階とも通る<br>・P1がexit 4、照合の失敗、時間上限（孫processを含む）、外れたprocessの残り、driverへのTERMとHUPのいずれでも、P2を開始しない（目印のファイルが作られない）。P1の群が残らない<br>・後片付けは、test自身が開始したPGIDだけを止める（名前の一致は使わない）。最後に、それらの群が残っていないことを確かめる | `lib_test: 18 passed, 0 failed`、exit 0 |
+| (b) check test（52件） | ・`stage5_diff`の6件（prepare：空/変更あり、v3：pinsだけ/pins＋ほか/ほかだけ/空）<br>・候補とpins：pins以外の変更、別のdigest、未記入のhashを承認したことにする場合を拒否する<br>・pinsの5件：未承認、別のV2、未記入、承認の節が空、epoch 19<br>・記録ログの取違え<br>・prepareの2件（P1、P2）の正常、12件の拒否：stopped、固定code、checkの偽、pathの形の値、過去hashの不一致、dirty、別のHEAD、pinsの変化、scriptのhash、余分な項目、`failure.json`、launcherの行。新しいディレクトリが2つの場合<br>・v3の正常と18件の拒否：gateのpins、別のdigest、別のV2、pins以外のsource、sourceのpins、sourceの欠落、caseの入替え、`needs_review`、selectionと結果行のpath、ΣM 86、selectionの欠落、余分なファイル、別のGPU、別のcheckpoint、presetの厳密読込み、invocationの範囲、launcherの行 | `failed: 0`、exit 0 |
+
+どちらのtestも一時ディレクトリだけに書き、終了時に削除する。check testの合成記録には実データの値を入れていない。候補の名前だけは実際の一覧のものを使うが、中身は合成である。
+
+**確認できない範囲（合成確認の限界）：** 実行手順の本体（`stage5_s5_19_s19_8_run.sh`）は、固定のpathとlauncherを使う。実データに届くので、合成では起動しない。確かめるのは、使っている関数（lib test）と照合（check test）、`bash -n`、静的な読取りまでである。S8-1とS8-3で初めて全体が動く。
+
+### 233.5 次の手順
+
+1. **commit（ユーザー）：** 報告書、管理書、`FILES.md`、S19-8の6ファイル。
+2. **S8-0（ユーザー、実機、CPU）：** §233.4のコマンドで実行する。
+3. 本チャットが照合して報告する。そのあと、管理チャットの再監査と、S8-1の承認の判断を受ける。
+4. **J8-2（ユーザー）：** 期待値ファイルについて、過去に独立して記録したSHA-256がありますか。ある場合は、その64桁の値と、記録の所在を教えてください（患者情報を含まない形で）。ない場合は「なし」と確認していただければ、`--past none`を使う。S8-1の承認までに必要である。
+
+P1/P2、pinsの実値とdigest、E1〜E4、実V3、GPU、正式学習は未承認で、実行していない。H4の原因が未確定であることなどの既存の留保と、internal_testの封印を維持する。
