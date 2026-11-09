@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-09 JST |
-| 版 | 221（§221：S219・S220監査、正式S19-6受入） |
+| 版 | 224（§224：§223のR1〜R3の修正） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **正式S19-6（CPU合成検証）完了・受入（§221）。** S220の5段階・6 gateと保存証跡を照合。固定source `75b794d`、実行revision `b98bf32`。次はS19-7の実行計画作成・事前確認。GPU検証（V2）、実V3、P1/P2実読取り・実E1〜E4・正式学習の実行は未承認。S19-4受入、S19-5完了、H4等の留保、再推論前の必須確認、旧結果、internal_test封印を維持する。 |
+| 状態 | 正式S19-6完了・受入（§221）。§224で§223のR1〜R3（環境の固定、process群の停止・回収、invocation・V-CAP条件の独立照合）をS19-7の外側手順に反映し、実機の合成確認（GPUなし）を提出。GPU実行は再監査・時間予算の了承の後の別承認で未実行。GPU検証（V2）の実行、実V3、P1/P2実読取り・実E1〜E4・正式学習は未承認。S19-4受入、H4の留保、再推論前の必須確認、旧結果、internal_test封印を維持する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -528,6 +528,9 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 219 | 2026-11-08 | §219に§218のR1〜R3の反映（実行手順と照合スクリプト、合成の動作確認）と正式S19-6の実行計画を報告。§217.3は廃止。正式S19-6は未実行 |
 | 220 | 2026-11-09 | §220に正式S19-6の結果を報告（5段階・6つのgateすべて通過、独立の照合も一致）。S19-6完了の判断を依頼 |
 | 221 | 2026-11-09 | §221にS219の手順とS220正式結果の監査を追記。正式S19-6を受入・完了。S19-7の計画作成へ移行し、GPU等の実行承認は分離 |
+| 222 | 2026-11-09 | §222にS19-7（V2）の実行計画、事前確認（開発時V2は現行sourceと不一致で結果に数えない、照合スクリプトの合成確認）、実行手順・照合スクリプトを提出。計画・3時間上限・GPU実行の判断を依頼 |
+| 223 | 2026-11-09 | §223にS222監査を追記。対象・比較方針は整合。実行環境の束縛、中断時の子process停止、照合の件数・対応を修正依頼。GPU実行は保留、3時間＋終了猶予のユーザー判断を依頼 |
+| 224 | 2026-11-09 | §224に§223のR1〜R3と補足の反映（実行手順の関数化、照合の追加、実機の合成確認2件）を報告。GPU実行は未承認 |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -9105,3 +9108,231 @@ S218-R1〜R3は、今回の正式結果の受入に必要な範囲で解消し�
 報告書・管理書にS19-6完了と次の計画作成範囲を同期し、2ファイルを文書commitする。S219の実行手順・照合コード・FILES.mdは既に`b98bf32`へcommit済みであり、今回の追加対象には含めない。管理側ではcommitを実行していない。
 
 **今回の受入とS19-7計画作成に追加のユーザー判断は不要。** GPU実行は計画確認後の別承認とし、GPU時間・資源上限等で新たな選択が必要なら、その時点で具体的な案を示す。実V3、P1/P2実読取り、実E1〜E4、正式学習も未承認のままとする。S19-4受入、S19-5完了、H4の原因未確定、旧15 inconclusive・旧S3のW2不成立・D案全体の未成立、再推論前の必須確認、internal_test封印を維持する。
+
+## 222. S19-7（V2、GPU合成検証）の実行計画と事前確認（2026-11-09 JST）
+
+§221.1に基づき、S19-7の実行計画と事前確認をまとめた。**計画と手順の提出のみで、GPUは使っていない。V2は実行していない。** 固定source（95ファイル）、候補一覧、catalog、閾値、期待値、比較仕様は変えていない。新しいファイル2件は、S19-6と同じく`docs/stage5/s5-19/`に置き、`Stage5/`には置かない。本チャットが行ったのは次だけである。
+- 文書、コード、保存済みの記録の静的な読取り
+- 新しい照合スクリプトを、保存済みの記録に対して実行すること
+- `py_compile`と`bash -n`
+
+### 222.1 対象と既存条件との対応
+
+| 項目 | 内容 | 根拠 |
+| --- | --- | --- |
+| 対象 | V2の19 ID、122件（matrix §4のV2の行。V-INIT-4、V-ADP-1〜5、V-GRAD-1〜5、V-VID-1・3・4、V-SR-2、V-INF-1・3、V-CAP-1・2） | catalog `cf1da5ce…0b1a` |
+| IDごとの件数 | V-ADP-4、V-GRAD-4、V-VID-1、V-VID-4、V-SR-2、V-CAP-1、V-CAP-2が各9件<br>V-INIT-4、V-ADP-2、V-GRAD-1、V-GRAD-2、V-VID-3、V-INF-3が各8件<br>V-ADP-3が4件、V-ADP-5とV-GRAD-3が各2件、V-ADP-1、V-GRAD-5、V-INF-1が各1件 | 開発時run `20261105T141026Z`の記録と一致することを照合スクリプトで確認 |
+| 前段 | 比較器の自己検査129件、G記録の自己検査276件、V1 gate | launcherの順序（§153.4と同じ） |
+| V1 gate | 正式V1 run `20261108T153247Z`（S19-6、§221で受入）。`summary.json`のSHA-256は`016a332d…950d`。gateの9 checksと`sources_unchanged_now`（74件） | 開発時のV1 runは使わない |
+| G | 93 target（U0-R、U0-P、FIX 9件、41条件のRとP）。論理passは1,214（固定予算）。比較規則は採用済みの統合仕様（版6、J1〜J8）のG-RとG-P、H1。W2とH4はJ4のとおり合否に使わず、管理側の確認事項とする | 統合仕様、§155 |
+| M-1、最大規模L、K=2、全9条件 | V-CAP-1が全9条件（C0、C1-1〜4、C2-1〜4）で、`checkpoint=M-1`、最大L（K=2、30 window）の容量を測る | matrix（V-CAP-1の行、§4のV2の行） |
+| 有効メモリ余裕10%以上 | V-CAP-1の`C`で、`margin_effective ≥ m_safe`かつ`m_safe = 0.10 × total_bytes`であること。照合スクリプトでも全9条件を再確認する | matrix §4のV2の行（`margin_effective ≥ M_safe`）、`s5_19_verify_common.py`の`M_SAFE_FRACTION = 0.10` |
+| V-CAP-2 | 記録のみ（9件、`record_only`）。合成Lの時間で、実データの時間ではない | matrix（V-CAP-2の行） |
+| source | V2の記録は82件（V1の74件とV2のharness 8件）。82件すべてが候補一覧に含まれる（本チャットで確認） | 監査資料（V2：63→82） |
+
+### 222.2 事前確認（本チャット、静的）
+
+| 確認 | 結果 |
+| --- | --- |
+| 開発時のV2 run `20261105T141026Z`（§154、§155で受入） | 当時のsourceは61件。そのうち16件が現行の候補一覧と違う（`check_dummy_s5_19_v2.py`、`s5_19_v2_fixtures.py`、`s5_19_verify_common.py`、`train_stage5_s5_19.py`など）。selftestも128件で、現行は129件。**このrunは、S19-4e-3の受入の証拠として残すが、S19-7の結果には数えない**（§157.4、監査資料のV2の行） |
+| V2 harness 8件 | すべて候補一覧に1件ずつある（`check_dummy_s5_19_v2.py`・`.sh`、`s5_19_v2_fixtures.py`、`s5_19_v2_cases_model.py`、`s5_19_v2_cases_run.py`、`s5_19_v2_g_path.py`、`s5_19_v2_reference_backward.py`、`check_dummy_s5_19_v2_g_selftest.py`） |
+| 正式V1 run | 照合スクリプトの`v1`で`ok`（hash、run_id、`all_required_pass`）。開発時のV1 run `20261108T121609Z`を与えると`not ok` |
+| 照合スクリプトの`stage`（開発時のV2 runに対して実行） | 出た問題は旧sourceによるものだけだった（source 61件で、82件でない・hashの違い、selftest 128件、V1 gateが正式V1でない）。summary、G evidence（41条件pass、H1 41 met、論理pass 1,214、U0とFIX）、IDごとの件数、runtime（`cuda:0`、実PointNeXt-S、RTX 5090）、G記録93件、invocation、V-CAP-1（9条件。実効余裕26〜28 GB、`m_safe` 3.37 GB）の項目は構造として一致した |
+| `gpu`（GPUの事前記録） | §154の事前記録（compute processなし）で`ok`。compute processが1つある合成の記録では`not ok` |
+| `candidates`、`env` | S19-6のgate記録（`gate_end`）で`ok` |
+
+実行手順の全体は、GPUとlauncherを使うので、本チャットでは実行していない（`bash -n`だけ）。
+
+### 222.3 実行手順と照合スクリプト
+
+| ファイル | 役割 | SHA-256 |
+| --- | --- | --- |
+| `stage5_s5_19_s19_7_run.sh` | V2を1回だけ実行する手順。前後のgate、GPUの事前確認と実行中の記録、時間上限、今回のrunの照合を行う | `c81457e4c898f9a09fbf9b5ec80df95a41d19cf64937c3d5e134180ccac57916` |
+| `stage5_s5_19_s19_7_check.py` | V2の照合。標準libraryだけで、GPUを使わない。候補一覧と環境の照合は、S19-6の照合スクリプト（変更しない。`c93a2922…5791`）をpathで読み込んで使う | `6731af52bffdd5fae6fc8fa68bd3142b19eedc27e88252b2fb3dff2bbc600e88` |
+
+**順序：**
+1. **gate**：S19-6と同じ項目に、正式V1の`summary.json`が変わっていないことの確認を加える。
+2. **GPUの事前記録**：期待する装置（RTX 5090、32607 MiB）で、compute processがないこと。満たさなければ開始しない。
+3. **実行中の記録**：60秒ごとに、GPUの使用量とcompute processを`gpu_samples.txt`に記録する。合否には使わない。
+4. **V2 launcher**：変更せずに実行する（`CONFIRM_S5_19_V2=1`、`S5_19_V1_SUMMARY`は正式V1）。時間上限は3時間。
+5. **今回のrunの照合**（§222.5）
+6. **最後のgate**と、GPUの事後記録
+
+**§221.3の補足の反映：**
+- 環境記録の各コマンドの終了codeを、それぞれ検査する。
+- 正常・停止・中断のどの終了でも、`trap`で次を行う。
+  - 実行中の記録を止める
+  - sessionを読取り専用にする（失敗すれば`WARNING`を出す）
+  - sessionの全ファイルのSHA-256を出す
+- S19-6の実行手順と照合スクリプトは、S19-6の証跡として変更しない。
+
+### 222.4 資源と上限
+
+| 項目 | 計画 |
+| --- | --- |
+| GPU | RTX 5090（32607 MiB）を専有する。開始時にcompute processがあれば開始しない。実行中の他processは記録する（§154.9の留保を一部補う。自動の停止には使わない） |
+| 時間 | 前回の開発時runは約83分だった（G測定 約7分、V-CAP-1 約50分、V-CAP-2 約25分。§154.2）。上限は**3時間**（約2倍）とし、`timeout`で止める（5分後に強制終了） |
+| メモリ | V-CAP-1が全9条件で`margin_effective ≥ m_safe`（10%）を判定する。前回のピークは4.30〜9.02 GBだった |
+| 回数 | **1回。** 自動再実行はしない |
+| ディスク | 記録はrunとsessionの小さなファイルだけ。作業ファイルはlauncherが削除する |
+
+### 222.5 照合の項目（今回のrunに限る）
+
+- **今回のrunの特定**：段階の前の一覧になかったただ1つの新しいディレクトリで、launcherが印字したもの。9ファイルがそろい、印字されたSHA-256が実ファイルと一致する。
+- **前段**：
+  - 自己検査が129件すべてpass。
+  - G自己検査が276件すべてpass。
+  - `v1_gate.json`が次をすべて満たす：status pass、`v1_run_id`が`20261108T153247Z`、9 checksがすべてtrue、`changed_sources`が空、記録sourceが74件。
+- **summary**：
+  - schema、stage `V2`、`run_id`、catalogが期待どおり。
+  - 期待122件と受領122件、`collection_complete`と`all_required_pass`が`true`。
+  - `missing`、`duplicated`、`unknown`、`invalid_lines`、`not_passed`、`problems`が空。
+  - `pass`が122件で、`record_only`がV-CAP-2の9件。
+- **G evidence**：
+  - `ok`がtrue、`problem_count`が0。G記録とinvocationのhashが実ファイルと一致する。
+  - 41条件がpass、H1が41件met。
+  - 論理passは数えた値と固定予算がともに1,214。
+  - 停止なし、必須負例の未実行0、U0-RとU0-Pがmet、FIX 9件がcompleted。
+- **結果行**：
+  - 122件が固有で、すべてpass。IDごとの件数が§222.1と同じ。
+  - runtimeが1種類で、`cuda:0`、RTX 5090、実PointNeXt-S（FX-STUBなし）。
+  - sourceは全行で同じ82件で、候補一覧のhashと一致する。invocation 19件がexit 0で、行範囲が連続する。
+- **G記録**：93 targetが固有で、すべて`completed`かつ`valid`。sourceは結果行と同じ。invocation 93件がexit 0で連続する。
+- **V-CAP-1**：§222.1のとおり。実効余裕、`m_safe`、ピークを条件ごとに出力する。
+- **`review_required`**（H4、`b_tol_margin`、`not_measured`、`w2_undefined`）：件数を出力する。照合の`ok`には影響させず、別に報告する。
+
+### 222.6 結果の扱い
+
+| 結果 | 扱い |
+| --- | --- |
+| launcherがexit 0、照合が`ok`、両方のgateが通過 | 結果を提出する。受入は管理チャットが判断する（`all_required_pass=true`は受入ではない） |
+| H4がある | §155の判断（J4：合否に使わない、原因未確定の留保）のとおり、全行を経路・単位・比で報告する。前回（54行、22条件、比の最大3.77）と比べる。前回の値は新しい閾値ではない |
+| `b_tol_margin`、`not_measured`、`w2_undefined`が空でない | 該当を報告し、判断を求める。読み替えない |
+| launcherがexit 4（fail、error、inconclusive、needs_reviewのどれか） | 止まる。照合の記録は残し、該当caseと理由を報告する。期待値・閾値は変えず、再実行しない |
+| launcherがexit 2（収集の不完全、G記録の不整合、前段の失敗） | 同上。前段が失敗した場合、G測定は開始されず、全caseが`not_run`になる |
+| 時間上限に達した | 未完了として止める。runとsessionは残す。延長も再実行もしない |
+| gate、GPUの事前確認、照合の失敗 | その時点で止まり、記録を残す |
+| 中断（Ctrl-Cなど） | sessionの保存処理を行って止まる。再開は新しいsessionで、改めて承認を得る |
+
+旧run（初回V2の15 inconclusive、開発時V2）、旧S3のW2不成立、D案全体の未成立は、今回の結果で読み替えない。
+
+### 222.7 出力先
+
+- **session**：`.tmp/s5_19_s19_7/<UTC>/`（読取り専用にする）。次を含む。
+  - gateごとの`stage5_diff.txt`、`status.txt`、`candidates.txt`、`env.txt`
+  - `gpu_before.txt`、`gpu_samples.txt`、`gpu_after.txt`
+  - `v2.before.txt`、`v2.log`
+- **run**：`.tmp/s5_19_verify/v2_runs/<UTC>/`（launcherの9ファイル）。
+- **ログ**：`.tmp/log_<yymmdd>_s222_v2.log`（実行日。既存のファイルがあれば上書きしない）。
+
+### 222.8 判断をお願いする点
+
+1. 本計画（§222.1〜§222.7）と、実行手順・照合スクリプト（§222.3）。
+2. **時間上限の3時間**：前回の約2倍。短くすると、合成L・全9条件のV-CAPの途中で止まるおそれがある。長くすると、GPUを専有する時間が延びる。
+3. **GPU実行の承認**（§221.1の別承認）：上の手順で、V2を1回。
+
+### 222.9 承認の後の手順（未実行）
+
+1. **文書のcommit（ユーザー）：** 報告書、管理書、`FILES.md`、新しい2件。commitの後にcleanであること。
+2. **GPUを専有した状態で実行（ユーザー）：**
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_$(date +%y%m%d)_s222_v2.log
+if [ -e "${L}" ]; then echo "log exists; refusing to overwrite"; else
+  bash ../docs/stage5/s5-19/stage5_s5_19_s19_7_run.sh > "${L}" 2>&1; rc=$?; echo "exit=${rc}" >> "${L}"; tail -n 3 "${L}"
+fi
+```
+
+ログ名の日付は実行日（`yymmdd`）になる。
+
+GPU検証は本節では承認されておらず、実行していない。実V3、P1/P2の実読取り、実E1〜E4、正式学習も未承認である。S19-4の受入、S19-5とS19-6の完了、H4の原因未確定の留保、再推論の前の必須確認、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 223. 管理回答：S222のS19-7計画・実行手順の監査（2026-11-09 JST）
+
+### 223.1 結論とS222.8への回答
+
+1. **計画の対象・比較方針は妥当。ただし外側手順・照合コードには下記R1〜R3の修正が必要で、現状のまま実行は承認しない。** V2の19 ID・122件、Gの93 target・41条件・1,214論理pass、正式V1 `20261108T153247Z`の使用、旧runを正式結果に含めない方針は既存仕様と整合する。V-CAP-1はM-1、K=2（各15 windowの2動画、計30 window）、全9条件、有効メモリ余裕10%以上。V-CAP-2は記録のみで、実データの速度や本番trainer全体の成立と混同しない。H4／W2を合否へ戻さず、要確認一覧を受入時に別途確認する方針も維持する。
+2. **時間予算はV2 launcher本体3時間を推奨する。** 前回約83分に対して余裕があり、条件・閾値を弱めず全対象を測る計画として妥当。ただし`timeout --kill-after=5m 3h`なので強制終了まで最大3時間5分となり、前後のgate・保存時間は別である。「GPU専有時間が厳密に3時間以内」という保証ではない。この予算で1回実行することについてユーザー判断をお願いする。
+3. **GPU実行承認は保留する。** R1〜R3の修正・静的再監査、必要なCPU合成確認、上記時間予算のユーザー了承を揃え、文書・外側手順をcommitしてcleanを確認した後に、V2を1回実行する承認を判断する。今回の監査依頼をGPU実行の依頼とは解釈しない。
+
+### 223.2 実行前の修正事項
+
+| ID | 確認した問題 | 修正内容・確認方法 |
+| --- | --- | --- |
+| S223-R1 | 外側のJ-1は固定変数`P`のPythonを調べるが、既存V2 launcherは継承した`PYTHON`、`STAGE5_DIR`を優先する。`CONDA_PREFIX`も継承値からCUDA／library pathを組み立てる。別環境変数が残っている場合、gateと実際の検証の環境が分かれうる | 呼出し時に`PYTHON`と`STAGE5_DIR`をgateと同じ値へ明示的に束縛する。`CONDA_PREFIX`も検証済みの環境と対応する値を使用するか、不一致なら開始前に拒否する。CUDA可視device等の実行に関わる継承設定を記録し、GPU事前確認と実行deviceの対応を明記する。固定launcher自体の改修は不要。別のPYTHON等を与えても意図した環境へ固定されるか、GPU起動前に拒否されることをCPUのダミーコマンドで確認する |
+| S223-R2 | `timeout ... bash ...`をforegroundで待機している間の親shellへのTERM／HUPは、trapの実行が待機後まで遅延しうる。`finish()`はsamplerだけを停止し、V2の子孫processを明示的に停止・回収していない。「中断のどの終了でも止めて保存」というS222の契約を十分に実装していない | 自分が開始したV2 process群を識別・管理し、中断時にその群へ終了要求、猶予後の強制終了、waitによる回収を行ってからsessionを保存する。外部の無関係なGPU processは停止しない。samplerも子のsleepを含む終了を整理する。CPUのダミー親子processでTERM／HUP・timeoutを模擬し、子孫が残らず後続が実行されないことを確認する。GPU検査のための再実行で確認しない |
+| S223-R3 | `_contiguous()`は行境界と最終行数を確認するが、S222.5に記載されたinvocation 19件／93件を検査せず、label／targetと結果行の対応も確かめない。空範囲・逆向き範囲も個別には拒否していない。またV-CAP-1の9件は件数だけで、C0＋C1/C2各4条件の集合との一致を外側では確認しない | invocation件数、期待label／target集合と順序、整数で非空・単調な行範囲、対象結果ID／targetとの対応を検査する。V-CAP-1の条件集合を正確に照合する。既存固定summaryの検査があることは認めるが、外側の照合が独立に確認するとした契約も満たす。invocation欠落・余分な空行範囲・target入替・CAP条件置換を保存出力のコピーまたは合成fixtureで検出する確認を追加する |
+
+修正対象は今回追加した外側2ファイルとその文書であり、固定source・catalog・比較閾値の変更を求めない。必要な合成確認は実装チャット／ユーザー側で行い、今回のGPU実行承認に先行して報告する。3点が解消すれば本題のV2へ進むための再確認を行い、診断範囲を拡大しない。
+
+### 223.3 補足・監査の範囲
+
+- `gpu_samples.txt`は参考記録で、60秒間隔では他processの不在を連続的には証明できない。他processや採取失敗があれば受入報告へ明記し、資源測定の解釈を管理側で確認する。自動的に合否へ混ぜないという計画は維持する。
+- timeout／中断では既存launcherの正常終了時cleanupへ到達せず、run配下の作業ファイルが残りうる。S222.4の「小さなファイルだけ」「作業ファイルは削除する」は正常終了時の説明とし、異常時には保存し、読取り専用化・残存容量・終了codeを報告する。削除や再実行は自動で行わない。
+- 外側手順・照合コードのhashはS222.3と一致した。`bash -n`とPython AST構文確認は通過。既存V2 launcher、容量測定コード、fixture、G統合仕様も静的に照合した。管理側ではGPU・torch import・検証本体・合成テストの実行は行っていない。
+- S19-6の受入とS19-5の固定は維持する。今回の外側手順の修正により正式CPU検証をやり直す必要はない。実V3、P1/P2実読取り、実E1〜E4、正式学習は未承認。H4等の既存留保とinternal_test封印は継続する。
+
+## 224. §223の修正（S19-7の外側手順のR1〜R3）（2026-11-09 JST）
+
+§223.2のR1〜R3を、S19-7の外側の手順と照合スクリプトに反映した。§223.3の補足も合わせて反映した。**固定source、候補一覧、catalog、閾値、期待値、比較仕様、V2 launcherは変えていない。** 変更と追加をしたファイルは`docs/stage5/s5-19/`だけである。GPU、V2、合成の確認はどれも実行していない。
+
+本チャットでの確認は、`bash -n`、`py_compile`、照合スクリプトの定数と保存済みの記録との静的な照合だけである。合成の確認（R1とR2はダミーのprocess、R3は保存runの複製の改変）は、作業環境の規則（ローカルでは構文確認だけ）に従い、実機で実行するスクリプトとして用意した（§224.4）。
+
+§219.3と§222.2の照合スクリプトの動作確認は、この規則に反してworkspaceで実行していた。対象は保存済みの記録で、GPU、torch、実データは使っていない。今後は、合成の確認を実機で行う。
+
+### 224.1 ファイル
+
+| ファイル | 状態 | SHA-256 |
+| --- | --- | --- |
+| `stage5_s5_19_s19_7_run.sh` | 修正（R1、R2、§223.3） | `451cf1f3d7b576d8dd4cad25ee85a0c0a24eb4f3b5658eb599d2813aed535931` |
+| `stage5_s5_19_s19_7_lib.sh` | 新規。実行手順の関数（R1の環境、R2のprocess群）。実行手順と確認スクリプトの両方が読み込む | `1d20ab2ee9d3e88e4a003557e9491cbf51fa6422f103faa5fefbd85206c847e5` |
+| `stage5_s5_19_s19_7_check.py` | 修正（R3、R1の記録の確認） | `b85c09cd761165acb9efb6e87f7318d46a0ea99f53423a8a44c71eb494674b3d` |
+| `stage5_s5_19_s19_7_lib_test.sh` | 新規。R1とR2の確認（CPU、ダミーのprocessだけ） | `4c35a4afd60b93a3049671a4b9d0385b2b6a8195d58f1333c067fe65f50a918d` |
+| `stage5_s5_19_s19_7_check_test.py` | 新規。R3の確認（保存runの複製を改変） | `b343e3553be9caa1831fcb72fb41bf5058254cc637f75bbde099bf9988b35aeb` |
+
+§222.3のhash（`c81457e4…`、`6731af52…`）は廃止する。
+
+### 224.2 R1〜R3の反映
+
+| ID | 反映 |
+| --- | --- |
+| R1 | J-1の環境照合のPythonとV2 launcherを、**同じ1つの環境**（`s7_child_env`）で実行する。<br>・`env -i`で受け継いだ値を捨て、`PYTHON`、`STAGE5_DIR`、`CONDA_PREFIX`をgateと同じ値に固定する。`CONDA_PREFIX`は`P`の環境から求める<br>・受け継いだ`CONDA_PREFIX`が別の環境を指していれば、開始前に拒否する<br>・ほかに渡すのは`PATH`、`HOME`、`USER`、`LOGNAME`、`LANG`、`LC_ALL`、`TERM`、`TMPDIR`だけ。`PYTHONPATH`、`LD_PRELOAD`、`CUDA_VISIBLE_DEVICES`、`CUBLAS_WORKSPACE_CONFIG`などは渡らない<br>・`CUDA_HOME`、`TORCH_CUDA_ARCH_LIST`、`LD_LIBRARY_PATH`は、launcherが従来どおりに組み立てる<br>・受け継いだ値（`PYTHON`、`CUDA_VISIBLE_DEVICES`、`LD_LIBRARY_PATH`など20項目）は`inherited_env.txt`、実際に渡した環境は`child_env.txt`に記録する<br>・`CUDA_VISIBLE_DEVICES`を設定しないので、launcherが使う`cuda:0`は、GPUの事前確認で1台だけと確かめた装置になる。照合スクリプトは、結果行の`runtime.cuda_visible_devices`が未設定であることも確かめる |
+| R2 | V2 launcherを、`setsid`で専用のsessionとprocess群で開始する（process群のIDはlauncherのPID）。時間上限は、別のprocess群のwatchdogが通知する。<br>・**時間上限、または実行手順へのTERM、HUP、INT**で、process群の全体にTERMを送り、60秒後にKILLを送り、waitで回収する。残りの数を記録し、そのあと停止する。後続の照合、gate、`exit 0`には進まない<br>・launcherが正常に終わっても同じ群のprocessが残っていれば、止めて報告する<br>・GPU使用の記録（sampler）も専用のprocess群で動かし、その中の`sleep`や`nvidia-smi`ごと止める<br>・無関係なGPUのprocessは止めない<br>・`EXIT`の`trap`で、必要ならlauncherの群を止めてから、samplerを止め、sessionを読取り専用にし、hashを出す |
+| R3 | 照合スクリプトがinvocationを独立に検査する。<br>・件数が19件と93件であること<br>・labelとtargetの集合と順序が期待と同じであること。19 IDはcatalogの順、93 targetは`s5_19_v2_g_path.TARGETS`の構成（U0、FIX 9件、条件ごとのRとP）<br>・行範囲が整数で、空でなく、連続して全行を覆うこと<br>・exit 0であること<br>・範囲内の結果行が、そのlabelの`verification_id`と`expected_ids`に一致すること（件数もIDごとの期待どおり）。G記録は、範囲内の1行がそのtargetであること<br>・G記録の並びが期待の順序であること<br>・V-CAP-1は、件数ではなく条件の集合（C0、C1-1〜4、C2-1〜4）と一致すること<br>定数（19 IDの順序、93 targetの順序、IDごとの件数の合計122）は、保存済みの開発時run `20261105T141026Z`の記録と一致することを静的に確かめた。`s5_19_v2_g_path.py`は、その当時から候補一覧の値と変わっていない |
+
+### 224.3 §223.3の反映と時間予算
+
+- **`gpu_samples.txt`**：参考の記録とし、合否には使わない。報告のときに、他のprocessや採取の失敗があれば明記する。
+- **異常終了の後の状態**：時間上限、中断、停止でlauncherの後始末に届かなかった場合、終了時に今回のrunディレクトリの容量と、`work/`が残っているかを出力する。§222.4の「作業ファイルは削除する」は、正常終了のときの説明に改める。異常のときは削除も再実行もせず、読取り専用にした状態、容量、終了codeを報告する。
+- **時間予算**（§223.1-2）：上限の3時間（10800秒）は**launcher本体**に対するもの。上限に達すると、TERMから最大60秒の猶予でKILLになる。前後のgate、GPUの記録、保存の時間はこれとは別にかかる。したがって、GPUを専有する時間が厳密に3時間以内になる保証ではない。前回は約83分だった。
+
+### 224.4 実機での合成確認（GPUを使わない）
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_$(date +%y%m%d)_s224_s19_7_checks.log
+if [ -e "${L}" ]; then echo "log exists; refusing to overwrite"; else
+  { echo "== tool hashes"; sha256sum ../docs/stage5/s5-19/stage5_s5_19_s19_7_*
+    echo "== lib test (R1, R2; CPU, dummy processes)"; bash ../docs/stage5/s5-19/stage5_s5_19_s19_7_lib_test.sh; echo "lib_test exit=$?"
+    echo "== check test (R3; altered copies of the saved V2 run)"
+    /home/kodaira/anaconda3/envs/dualtrack311/bin/python -I ../docs/stage5/s5-19/stage5_s5_19_s19_7_check_test.py; echo "check_test exit=$?"
+  } > "${L}" 2>&1; tail -n 4 "${L}"
+fi
+```
+
+| 確認 | case |
+| --- | --- |
+| lib test（R1、R2） | 12件。<br>・**R1**：誤った`PYTHON`、`STAGE5_DIR`、`PYTHONPATH`、`CUDA_VISIBLE_DEVICES`、`LD_PRELOAD`、`CUBLAS_WORKSPACE_CONFIG`がchildに届かない。別の`CONDA_PREFIX`を拒否し、同じ値は受け入れる。受け継いだ値を記録する<br>・**R2**：exit 0と4がそのまま伝わる。時間上限で孫processまで群全体が止まる。watchdogが残らない。TERMを無視するprocessもKILLで止まる。実行手順と同じ形のdriverへのTERMとHUPで群が止まり（`rc 130`、残り0）、waitの後の行が実行されない。正常終了の後に残ったprocessを止めて報告する |
+| check test（R3） | 14件。<br>・基準（複製のまま）：出る問題が旧sourceによるものだけ<br>・invocationの欠落、余分な空範囲（件数と範囲）、逆向きの範囲、整数でない範囲、labelの入替え（順序と行の対応）<br>・G invocationのtargetの入替え（順序と記録の対応）、G記録の入替え<br>・V-CAP-1の条件の置換<br>・`cuda_visible_devices`が設定されている<br>・GPUにcompute processがある |
+
+どちらも一時ディレクトリだけに書き、終了時に削除する。保存済みのrunは変更しない（check testは、複製の前に基準runの`summary.json`のhashが§154.1と同じであることを確かめる）。
+
+### 224.5 次の手順
+
+1. **文書と外側手順のcommit（ユーザー）**：報告書、管理書、`FILES.md`、S19-7の5件。
+2. **§224.4の合成確認（ユーザー、実機、GPUなし）**と、本チャットによる照合と報告。
+3. 管理チャットによる静的な再監査と、**GPU実行の承認の判断**。時間予算（launcher本体3時間）についてのユーザーの了承も、ここで必要である（§223.1-2）。
+4. 承認の後、§222.9のコマンドでV2を1回実行する（GPUを専有、cleanを確認してから）。
+
+GPU検証（V2）は未承認で、実行していない。実V3、P1/P2の実読取り、実E1〜E4、正式学習も未承認である。S19-4の受入、S19-5とS19-6の完了、H4の原因未確定の留保、再推論の前の必須確認、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。

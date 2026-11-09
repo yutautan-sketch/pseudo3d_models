@@ -108,6 +108,7 @@
 - [V0残事項の計画](s5-19/stage5_s5_19_v0_remaining_plan.md): 下書きの結果とsource hashの対応付け、P1/P2の入口からの合成確認の範囲、window集計の入力来歴、D-14／15の測定方法、V0の残監査範囲。版12（報告書§210：(1)〜(5)すべて受入、V0静的監査通過／最終固定作業待ち）。
 - [V0残範囲の静的照合](s5-19/stage5_s5_19_v0_static_review.md): 残事項(5)。`errors.py`、`evaluation_records.py`、推論CLI、学習launcher、diagnose-s519、`stage5/geometry/*`の変更の有無、43 IDとcatalogの対応、V1の一部の本体、Policy §1〜2・§7.3の照合。差異R5-1〜6と回答、照合済み・既存証拠に依拠・後続工程の3区分による全対象の整理（§8）。版6（報告書§210で(5)完了、R5-6解消）。
 - [S19-6の実行手順](s5-19/stage5_s5_19_s19_6_run.sh)と[照合スクリプト](s5-19/stage5_s5_19_s19_6_check.py): 正式S19-6（CPU合成：selftest→A-CMP→4e-4自己検査→V1→回帰）を、段階ごとのgate（HEAD不変、clean、候補98件、J-1環境）と今回のrunの照合つきで実行する外側の手順。`Stage5/`の外に置き、固定sourceは変えない。報告書§219（2026-11-08）。
+- [S19-7の実行手順](s5-19/stage5_s5_19_s19_7_run.sh)、[関数](s5-19/stage5_s5_19_s19_7_lib.sh)と[照合スクリプト](s5-19/stage5_s5_19_s19_7_check.py): 正式S19-7（V2、GPU合成）を、gate（S19-6と同じ項目と正式V1の不変）、launcherと同じ固定環境でのJ-1照合、GPUの事前確認・実行中の記録、専用process群での実行（時間上限3時間、中断時の停止・回収）、今回のrunとinvocationの照合つきで1回実行する外側の手順。合成確認は[lib test](s5-19/stage5_s5_19_s19_7_lib_test.sh)と[check test](s5-19/stage5_s5_19_s19_7_check_test.py)（実機、GPUなし）。`Stage5/`の外。報告書§222・§224（2026-11-09、GPU実行は未承認）。
 - [S5-19 並行作業報告](s5-19/stage5_s5_19_parallel_work_report.md): 再監査待ちの間の調査（Policyとの照合、`openpoints`の依存、H4の集計、資源計画）と下書き（P1/P2、window不一致、E4の手順）、ユーザー判断J-1〜J-12、差異D-01〜D-19。受入ではない。統合は本体報告書§183（2026-11-06）。
 
 - [S5-17共有JSON](../../research/stage5/s5-17/README.md)：S17-4/S17-5と補完集計の共有結果6件
