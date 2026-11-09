@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 265（§265：合成検査の結果、run testの8件失敗とテストの修正） |
+| 版 | 266（§266：run testの再実行の結果、E4の実行手順、実行承認の依頼） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **正式V3受入・S8-4完了（§256）。D0の合成15件とサイズ確認を受入（§263）：162件、810,648,410 bytes。E4時間予算はユーザー了承済み（内側120分、外側130分、TERM後60秒でKILL、gate・回収等は別）。** 外側e4を実装（run.sh・check.py・check test 95件・run test 43件・e4_record）し、コード監査と実機の合成検査を依頼（§264）。合成検査：check test 95件pass、run testは同じ秒のsession名の衝突で8件失敗（テスト側の原因）。run_testを修正し再実行を依頼（§265）。E4本体実行・S19-9正式学習は未承認。既存留保とinternal_test封印を継続する。 |
+| 状態 | **正式V3受入・S8-4完了（§256）。D0の合成15件とサイズ確認を受入（§263）：162件、810,648,410 bytes。E4時間予算はユーザー了承済み（内側120分、外側130分、TERM後60秒でKILL、gate・回収等は別）。** 外側e4を実装（run.sh・check.py・check test 95件・run test 43件・e4_record）し、コード監査と実機の合成検査を依頼（§264）。合成検査：check test 95件pass、run testは同じ秒のsession名の衝突で8件失敗（テスト側の原因）。run_testを修正（§265）、再実行で43件pass。合成検査はすべて通過、E4の実行手順を提出し、コード監査と実行承認を依頼（§266）。E4本体実行・S19-9正式学習は未承認。既存留保とinternal_test封印を継続する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -572,6 +572,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 263 | 2026-11-10 | §263にS261〜S262監査を追記。3ログと固定hash・算定を照合しD0を受入。内側120分・外側130分等へのユーザー了承を記録。E4実行はコード・合成結果・手順の受入後に別承認 |
 | 264 | 2026-11-10 | §264に§263の同期（管理書版178）、外側e4の実装（run.sh `54553d0e…7477`、check.py `c2faa358…4a5a`、check test 95件、run test 43件（4行だけ差し替えた複製）、e4_record）と合成検査のコマンドを記載し、コード監査を依頼 |
 | 265 | 2026-11-10 | §265に合成検査の結果（commit `afc5719`、check test 95件pass、run test 35件pass・8件FAIL）、原因（すぐに終わるcaseの直後に同じ秒でsession名が衝突し、gateの前で拒否）、`run_test.sh`の修正（`next_second()`、`6f645ff5…02ed2`）と再実行のコマンドを記載 |
+| 266 | 2026-11-10 | §266にrun testの再実行の結果（commit `c8d20f9`、43件pass、exit 0）とE4の実行手順（外側ツール6件のhash確認、`run.sh e4 --approved 7cfaf437…4690 --walltime 120`、通過時だけ`e4_record.py`）を記載し、§264のコード監査とE4の1回の実行承認を依頼 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -11631,5 +11632,89 @@ fi
 ```
 
 **期待する結果：** `run_test: 43 passed, 0 failed`、`exit=0`、作業ツリーはclean。
+
+E4の実行とS19-9の正式学習は、未承認である。既存の留保とinternal_testの封印を維持する。
+
+## 266. run testの再実行の結果、E4の実行手順、実行承認の依頼（2026-11-10 JST）
+
+§265.3のcommitとrun testの再実行を実機で行った。**run testは43件すべて通った（exit 0）。** §264のcheck test 95件と合わせ、外側`e4`の合成検査はすべて通った。本節では、§264のコード監査と、E4の1回の実行承認をお願いする。
+
+### 266.1 ログ
+
+| ログ | SHA-256 | 内容 |
+| --- | --- | --- |
+| `.tmp/log_261110_s265_commit.log` | `a35aa6b15879776f785fc13a77f0569af191f73db4415b8a6842439201eb76c5` | commit `c8d20f9`（親`afc5719`）。報告書・管理書・`run_test.sh`の3件だけ。`run_test.sh`のhashは`6f645ff5…02ed2`。clean、exit 0 |
+| `.tmp/log_261110_s265_run_test.log` | `7c17b1e0c82a6d49ec30c6d4f1c32d62544dd7d91f624464778497dcfeb24057` | `pass`の行が43件、`FAIL`の行は0件、`run_test: 43 passed, 0 failed`、exit 0 |
+
+本チャットはログを全文で照合した。テストの後の作業ツリーの状態は、端末に出してログには残していない。ただし、本チャットが現在の作業ツリー（HEAD `c8d20f9`）を見て、cleanであることを確かめた。
+
+### 266.2 合成検査の全体
+
+| 検査 | 結果 | 対象のhash |
+| --- | --- | --- |
+| check test | 95件pass（§264、`.tmp/log_261110_s264_check_test.log` `15e83c37…bfbb`） | check.py `c2faa358…4a5a`、check test `bc5b6862…7e97`、e4_record `145ef6a7…1fd0` |
+| run test | 43件pass（本節） | run.sh `54553d0e…7477`、run test `6f645ff5…02ed2`、lib `e7dccba3…d577` |
+
+### 266.3 E4の実行手順（承認されたら実行）
+
+**前提：**
+- 本節の後の管理側の承認を同期し、文書をcommitしてから実行する。作業ツリーはcleanであること。
+- 実行中は、文書の編集もcommitもしない。
+- 入力の更新、prepare、V3、学習と並行させない。
+- 接続が切れても止まらない端末（tmuxなど）で実行する。
+- 時間予算は§263.2のとおりである。内側120分、外側130分（7800秒）、TERMの後60秒でKILL。gateと回収はこの時間に含まない。CPUだけを使う。
+- 実行は1回だけで、自動の再実行はしない。
+
+**流れ：**
+1. 外側のツール6件のhashを確かめる。
+2. `run.sh e4 --approved 7cfaf437…4690 --walltime 120`を実行する。開始gate、固定launcher、`check e4`、終了gateの順に進む。
+3. 2がexit 0のときだけ、ログから今回の共有runのIDを取り出し、`e4_record.py --run <ID>`で確定記録のhashを確かめる。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+D=../docs/stage5/s5-19
+L=../.tmp/log_$(date +%y%m%d)_s266_e4.log
+K=../.tmp/log_$(date +%y%m%d)_s266_e4_record.log
+if [ -e "${L}" ] || [ -e "${K}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not started"
+elif ! printf '%s\n' \
+  "54553d0eb9660a6ab058dcb69c7f308df3f9c7c6ca6cf4afde29d6a30d097477  ${D}/stage5_s5_19_s19_8_run.sh" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  "c2faa358fab690b34de1d38c4c13d06c752b7a93a61208dfa0c6b7efc5634a5a  ${D}/stage5_s5_19_s19_8_check.py" \
+  "145ef6a7021befff885af6cf291f104ac5fc01acac928a10c161bb8e83941fd0  ${D}/stage5_s5_19_s19_8_e4_record.py" \
+  "c93a29223bec59a072c3003c55c1380c595ee1d7a8e6fdac06e41502203f5791  ${D}/stage5_s5_19_s19_6_check.py" \
+  "b85c09cd761165acb9efb6e87f7318d46a0ea99f53423a8a44c71eb494674b3d  ${D}/stage5_s5_19_s19_7_check.py" \
+  | sha256sum -c --quiet; then echo "outer tools differ; not started"
+else
+  bash ${D}/stage5_s5_19_s19_8_run.sh e4 --approved 7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690 \
+    --walltime 120 > "${L}" 2>&1
+  echo "exit=$?" >> "${L}"; tail -n 5 "${L}"
+  if grep -qx 'exit=0' "${L}"; then
+    RUN="$(sed -n 's#^== shared run \.\./\.tmp/s5_19_verify/input_check/\([0-9]\{8\}T[0-9]\{6\}Z\): .*#\1#p' "${L}")"
+    "${PY}" -I ${D}/stage5_s5_19_s19_8_e4_record.py --run "${RUN}" > "${K}" 2>&1; echo "exit=$?" >> "${K}"; cat "${K}"
+  else echo "E4 did not pass; the record is not hashed"; fi
+fi
+```
+
+**期待する結果：**
+- E4のログの末尾が`== S19-8 e4: every stage, its check and both gates passed`で、`exit=0`
+- `e4_record`が`"status": "pass"`、`"matches_summary": true`、64桁、`exit=0`
+
+**止まった場合：** 記録をそのまま残して報告し、再実行はしない。E4のログには、固定の進行表示、照合の出力（hashと固定コード）、共有runとsessionの一覧が出る。privateの内容は出ない。`e4_record`のログは1行のJSONだけである。
+
+**受入の材料（§257.3）：**
+- 両方のgate
+- launcherのexit 0
+- `check e4`の全項目
+- sessionと共有runのhash
+- 確定記録のhashがsummaryの`record_sha256`と一致すること
+
+受入の後、run ID、summaryのhash、`input_content_fingerprint`、`record_sha256`を、S19-9の開始条件として固定する。
+
+### 266.4 管理側への依頼
+
+1. §264のコード（run.sh、check.py、e4_record.py、2つのテスト）を監査してほしい。
+2. §266.3の手順によるE4の1回の実行を承認するかを判断してほしい。時間予算は§263.2で了承済みである。
 
 E4の実行とS19-9の正式学習は、未承認である。既存の留保とinternal_testの封印を維持する。
