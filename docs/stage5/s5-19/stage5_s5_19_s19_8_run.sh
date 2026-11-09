@@ -174,7 +174,8 @@ gate() {
   head="$(git_ rev-parse HEAD)" || fail "gate ${tag}: rev-parse HEAD"
   [[ "${head}" == "${RUN_HEAD}" ]] || fail "gate ${tag}: HEAD changed to ${head}"
   git_ merge-base --is-ancestor "${FIXED}" HEAD || fail "gate ${tag}: fixed revision is not an ancestor"
-  git_ diff --name-only "${FIXED}" HEAD -- . > "${d}/stage5_diff.txt" || fail "gate ${tag}: git diff"
+  # --relative: paths as the checker names them (checks/...), not from the repository root (Stage5/checks/...)
+  git_ diff --relative --name-only "${FIXED}" HEAD -- . > "${d}/stage5_diff.txt" || fail "gate ${tag}: git diff"
   check stage5_diff --record "${d}/stage5_diff.txt" --mode "${MODE}" || fail "gate ${tag}: Stage5 differs from the fixed revision beyond what the mode allows"
   git_ status --porcelain --untracked-files=all > "${d}/status.txt" || fail "gate ${tag}: git status"
   if [[ -s "${d}/status.txt" ]]; then cat "${d}/status.txt"; fail "gate ${tag}: not clean"; fi
