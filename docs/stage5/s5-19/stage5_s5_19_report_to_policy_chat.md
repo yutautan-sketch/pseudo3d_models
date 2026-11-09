@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-09 JST |
-| 版 | 240（§240：§239の同期とS8-1の追加1回の実行手順） |
+| 版 | 241（§241：S8-1の追加1回の結果、P1・P2とも通過） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **正式V2を受入、S19-7完了（§230）。** S19-8（V3）：S8-1の初回はP1通過（観測hash `2c0187c7…2775`、`none_recorded`）、P2はrun IDの衝突で読取り前に停止（§237）。外側手順の修正とlib test 22件を§239で受入、**案A（`prepare --past none`の追加1回、P1は2回目・P2は1回目の読取り）を承認**。§240で同期（秒待ちの保証範囲を限定、並行実行しない）と実行手順を提出、文書commit・cleanの後に実行する（未実行）。S8-1全体の受入とpins工程は結果の後に別途判断。pinsの実値・E1〜E4・実V3・GPU・正式学習は未承認。H4等の留保とinternal_test封印を継続する。 |
+| 状態 | **正式V2を受入、S19-7完了（§230）。** S19-8（V3）：S8-1の追加1回（§239の案A）を実行し、**両gate通過、P1・P2とも通過、exit 0（§241）**。P1の2回目のhashは初回と一致（`2c0187c7…2775`、`none_recorded`）。P2：provenance `aac5cc6e…ad13`、checkpoint `92514ec0…779b`、epoch 20、検査9項目すべて真。S8-1全体の受入、期待値hashの基準採用、S8-2（pins記入）への移行の判断を依頼。pinsの実値・E1〜E4・実V3・GPU・正式学習は未承認。H4等の留保とinternal_test封印を継続する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -547,6 +547,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 238 | 2026-11-09 | §238に修正のcommit `c82506d`とlib testの再実行の結果（22件すべてpass）を報告し、再監査と再実行の方法の判断を再度依頼 |
 | 239 | 2026-11-09 | §239にS236〜S238監査を追記。P1成功とP2の読取り前停止を確認、秒待ち修正・合成22件を受入。案Aを追加1回承認、旧記録保持と版・ログ更新を指定 |
 | 240 | 2026-11-09 | §240に§239の同期（秒待ちの保証範囲の訂正、並行実行しない条件）と、修正版のhash照合つきの追加1回の実行手順を記載。未実行 |
+| 241 | 2026-11-09 | §241にS8-1の追加1回の結果（両gate通過、P1・P2とも通過、exit 0。P1のhashは初回と一致、P2のhashとepoch）を報告し、S8-1の受入とS8-2への移行の判断を依頼。pinsの値の案を記載 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
@@ -10288,3 +10289,78 @@ fi
 - **その後：** S8-1全体の受入と、pinsの工程（S8-2）へ移るかどうかは、管理側が別に判断する。
 
 pinsの記入、digestの採用、E1〜E4、実V3、GPU、正式学習は未承認である。J8-4（150分）についてのユーザーの了承は、S8-3の承認までに必要である。H4などの既存の留保と、internal_testの封印を維持する。
+
+## 241. S8-1の追加1回の結果：P1・P2とも通過（2026-11-09 JST）
+
+ユーザーが§240の文書2件をcommitし、§240.3のコマンドでS8-1の追加1回を実行した。本チャットは、ログ、session、共有summaryを静的に照合した（領域Aは開いていない）。**開始と終了のgateを通過し、P1、P2とも通過した。終了codeは0である。** 初回の記録（P1 `20261109T130859Z`、session `20261109T130858Z_prepare`）は変わっていない（P1初回のsummaryは`344dfc20…f9b7`）。
+
+### 241.1 commitと実行の記録
+
+| 項目 | 記録 |
+| --- | --- |
+| commit | `.tmp/log_261109_s240_commit.log`（SHA-256 `f99d3bcfa26fe2a97765cf5ac729f19dab1a3887191730116af8b455323f6b11`）、`exit=0`、`clean: yes`。commitは`6bf22e4`（親`cfe142c`） |
+| 実行ログ | `.tmp/log_261109_s240_prepare.log`（SHA-256 `386a10a4d9c0b4966ce8c6cbb4a5efa3720273079a00282db346061c69b2d505`）、`exit=0`。外側6ファイルのhashは§238.1と一致。実行時のHEADは`6bf22e4` |
+| session | `.tmp/s5_19_s19_8/20261109T134937Z_prepare`（読取り専用、17ファイル） |
+| gate（開始時と終了時） | どちらも同じ結果だった：固定revisionとの差なし、98件一致、prepareの34件一致、J-1の環境（16行）、正式V1と正式V2が変わっていない、clean |
+| 時間 | 13:49:37〜13:49:41 UTC。P1は13:49:38、P2は13:49:39に開始した（秒待ちによって、run IDが別になった） |
+| process群 | P1、P2とも、残り0。launcherより後まで残ったprocessはない |
+
+### 241.2 P1（2回目）
+
+| 項目 | 値 |
+| --- | --- |
+| run | `20261109T134938Z`（summary `36d6e2ac…b1e2`） |
+| 状態 | `pass`、`failure_code: null`、exit 0、照合`ok` |
+| 検査4項目 | すべて真 |
+| `independent_past_hash` | `none_recorded` |
+| 期待値ファイルのSHA-256 | `2c0187c7635ce23fe1d4e5506410df6153d902575f4cb0c12374e9c1b7f92775` |
+| 初回との比較 | **一致した**（初回は13:08:59、2回目は13:49:38） |
+| pins | `105ea7bb…39a4`、`pins_unchanged: true` |
+| 記録 | `git_head` `6bf22e4`、`git_dirty: false`、scriptの3件は現在と一致。0.032秒 |
+
+一致は、2つの観測時点の間でファイルが変わっていないことを示すだけである。過去の独立hashでも、S5-18の当時の同一性の証明でもない（§239.3-5）。
+
+### 241.3 P2
+
+| 項目 | 値 |
+| --- | --- |
+| run | `20261109T134939Z`（summary `88d433e2…0784`） |
+| 状態 | `pass`、`failure_code: null`、exit 0、照合`ok` |
+| 検査9項目 | `contract_resolved`、`provenance_loaded`、`entry_unique_for_epoch`、`file_name_matched`、`checkpoint_sha256_matched`、`run_contract_matched`、`not_an_s5_19_checkpoint`、`checkpoint_epoch_matched`、`config_matched`がすべて真 |
+| provenanceのSHA-256 | `aac5cc6e4c756069080d99bdc56c856279fde6516d5c2203d01aeaf1cccbad13` |
+| checkpointのSHA-256 | `92514ec0d14098e9099d1222e38b36ce329878c47d5ca3a3c3e5481554b1779b` |
+| epoch | 20 |
+| pins | `105ea7bb…39a4`、`pins_unchanged: true` |
+| 記録 | `git_head` `6bf22e4`、`git_dirty: false`。0.767秒 |
+
+**補足（文書との照合）：**
+- checkpointのSHA-256は、provenanceのepoch 20の項目（`checkpoint_entry`）と一致した（`checkpoint_sha256_matched`）。provenanceの契約による検証（`verify_checkpoint`、`verify_run_contract`）も通った。
+- S5-18のconfigは、V3の固定値（`S5_18_CONFIG`）と一致した。
+- S5-18の報告書§15.10.2には、arm Aの`run_provenance_sha256`が先頭8桁（`aac5cc6e…`）で記録されている。今回の値と先頭8桁は一致する。ただし8桁だけなので、補助的な整合の記録にとどまる。
+- checkpointのhashについて、それより前の記録は、文書の検索では見つからなかった。
+
+### 241.4 判断をお願いする点
+
+1. **S8-1全体の受入**
+2. **期待値ファイルの観測hashを、今後の基準として採用するかどうか**（K3。過去の独立hashはない、という限界を明示したうえで）
+3. **S8-2（pinsの記入）への移行**
+
+S8-2に移る場合、記入する値の案は次のとおりである（4e-4計画§10.2）。
+
+| 区分 | 値 |
+| --- | --- |
+| `v1` | `run_id` `20261108T153247Z`、`summary_sha256` `016a332d3049d57a1fe4c936664b9e6c732ef3f59afe45e99098679cf419950d` |
+| `v2` | `run_id` `20261109T015726Z`、`summary_sha256` `295b39621065b0ad04953a04588c3544f40dcb3421c40943503b2f89230ff619` |
+| `teacher_expected` | `sha256` `2c0187c7635ce23fe1d4e5506410df6153d902575f4cb0c12374e9c1b7f92775`、`independent_past_hash` `none` |
+| `s5_18_checkpoint` | `sha256` `92514ec0d14098e9099d1222e38b36ce329878c47d5ca3a3c3e5481554b1779b`、`epoch` 20、`file_name` `checkpoint_epoch_0020.pt`、`provenance_sha256` `aac5cc6e4c756069080d99bdc56c856279fde6516d5c2203d01aeaf1cccbad13` |
+| `status`、`approval_report_section` | `approved`と、承認を記録する節の番号（管理側が決める） |
+
+`approval_report_section`が決まるまでは、完成したバイト列もdigestも決まらない。承認の節番号を管理側が示した後に、次の順で進める（§232.3-3）。
+1. ユーザーが記入する。
+2. 本チャットが照合スクリプト（`pins`）の確認手順を出す。
+3. ユーザーが`sha256sum`の値を提出する。
+4. 管理側がdigestを承認する。
+
+pinsは、まだ記入も承認もしていない。
+
+pinsの実値とdigest、E1〜E4、実V3、GPU、正式学習は未承認である。J8-4（150分）についてのユーザーの了承は、S8-3の承認までに必要である。H4などの既存の留保と、internal_testの封印を維持する。
