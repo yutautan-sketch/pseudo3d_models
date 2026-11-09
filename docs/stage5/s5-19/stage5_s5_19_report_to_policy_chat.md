@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 254（§254：§253の同期と実行の前の確認） |
+| 版 | 255（§255：S8-3 V3 E1〜E3の実行結果、S8-4への提出） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **正式V2受入・S19-7完了（§230）、S8-1完了（§242）、S8-2固定完了（§251）。** J8-4時間予算はユーザー了承済み（§251.4）。**S252の手順を受入、文書同期・commit後のclean確認と開始gate通過を条件に、S8-3 V3（E1〜E3）の1回のGPU実行を承認（§253）。** 実行結果は未提出、S8-4受入は未判断。E4・正式学習は未承認。H4等の留保とinternal_test封印を継続する。 |
+| 状態 | **正式V2受入・S19-7完了（§230）、S8-1完了（§242）、S8-2固定完了（§251）。** J8-4時間予算はユーザー了承済み（§251.4）。**S252の手順を受入、文書同期・commit後のclean確認と開始gate通過を条件に、S8-3 V3（E1〜E3）の1回のGPU実行を承認（§253）。** **V3を1回実行し、両gate・launcher・照合がすべて通過、exit 0（run `20261109T173211Z`、4件pass、§255）。** S8-4受入は未判断。E4・正式学習は未承認。H4等の留保とinternal_test封印を継続する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -561,6 +561,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 252 | 2026-11-10 | §252に§251の同期（管理書版171、古い表記の訂正）、S8-3の実行手順・開始gate・コマンド（承認digestを明示、外側ツール3件のhash確認、1回、自動再実行なし）を記載し、V3（E1〜E3）の実行承認を依頼 |
 | 253 | 2026-11-10 | §253にS252の手順・gate監査を追記。固定hashと構文・コードとの整合を確認し、同期・commit・cleanと開始gateを条件にV3 E1〜E3を1回承認。追加ユーザー判断不要、E4・正式学習は対象外 |
 | 254 | 2026-11-10 | §254に§253の同期（管理書版172）、§252.2-6の「確認フラグ＋3入力」への表記訂正、実行の条件と実行後の照合を記載 |
+| 255 | 2026-11-10 | §255にV3（E1〜E3）の実行結果（session `20261109T173209Z_v3`、run `20261109T173211Z`、HEAD `497deec`、両gate通過、4件pass、ΣM 87、E3の差0、exit 0）を報告し、S8-4の受入を依頼 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -10947,3 +10948,71 @@ E1〜E4、実V3、GPU、正式学習は未承認である。H4などの既存の
 - **実行の後：** ユーザーがログのpathを提出する。本チャットはログ全文、session、今回の共有runを照合して、S8-4として報告する。止まった場合も、記録を残したまま報告し、再実行はしない。
 
 E4は別承認であり、正式学習は未承認である。H4などの既存の留保、期待値の来歴と内容に関する留保、旧結果、internal_testの封印を維持する。
+
+## 255. S8-3（V3、E1〜E3）の実行結果とS8-4への提出（2026-11-10 JST）
+
+§253の承認に基づき、文書のcommitの後に§252.3のコマンドを1回だけ実行した。**開始gate、launcher、今回のrunの照合、終了gateのすべてが通り、exit 0だった。** 再実行はしていない。本チャットはログ全文、session、今回の共有runを静的に照合した。private領域、H5、checkpointは開いていない。S8-4として、結果の受入の判断をお願いしたい。
+
+### 255.1 ログとcommit
+
+| 対象 | 内容 |
+| --- | --- |
+| 文書commitのログ | `.tmp/log_261110_s254_commit.log`（SHA-256 `7d9d9c4e4164bed33f48648c0d7cf64880f66ab1efaa2620255bceeaa2830cdf`）：commit `497deecd278ee4c7c7728dfb5e91f88b2fb13689`（親`232ebbf`）。含むのは文書2件だけ。固定revisionからの差はpinsだけで、pinsは承認値、clean、exit 0 |
+| V3のログ | `.tmp/log_261110_s252_v3.log`（72行、SHA-256 `4c2261fe2435d723f36d3cb431bc04d32b0ed27e313a04dfa29e1962609860f0`）。末尾は`exit=0` |
+| 実行時のHEAD | `497deec`。開始gateと終了gateで同じ値 |
+| 外側ツール | run `ec1c6690…a007`、lib `e7dccba3…d577`、check `9ea7e377…c4fb`。ログに記録されたhashは§252.1と一致。s19_7 lib `811e0a4e…9e6d`、s19_6/7 checkも従来の値 |
+
+### 255.2 gateとGPU
+
+- **開始gate（2026-11-09T17:32:09Z）と終了gate（17:34:34Z）は同じ結果だった：**
+  - `stage5_diff:v3`：差はpins 1件
+  - `candidates_pins`：ほかの97件が一致し、pinsは`7cfaf437…4690`
+  - `pins`：ok（承認節`"242"`）
+  - `env`：J-1と一致（16行）
+  - 正式V1（`20261108T153247Z`）と正式V2（`20261109T015726Z`）は変わっていない
+  - HEADは不変で、cleanだった
+- **GPU：**
+  - 実行前：RTX 5090、使用中424 MiB、使用率0%、ほかに使っている処理なし（`check gpu` ok）
+  - 実行中の記録は3回。最後の17:34:10Zの記録では3140 MiB、使用率100%で、使っていたのはV3のpython 1件だけだった。
+  - 実行後：419 MiB、処理なし
+- **launcher本体：** 17:32:10Zから17:34:34Zまでの約2分24秒で終わった（上限は9000秒）。exitは0で、process群に残った処理は0。`v3.log.wait`は空で、launcherより長く生き残った処理はなかった。
+
+### 255.3 今回の共有run `../.tmp/s5_19_verify/v3_runs/20261109T173211Z`
+
+- **新しいrun：** 実行前の一覧は空だった。新しくできたrunは、この1件だけ。
+- **ファイル：** 5件で、すべて読取り専用、計64 KiB。
+
+| ファイル | SHA-256 |
+| --- | --- |
+| `gate.json` | `d6e60bff5e0e428683c6ecd5d106b30860f08983952a77a1183c5b4ce7017af8` |
+| `invocations.jsonl` | `3b7fe225d7d20053f19afbaadcb966166a4cd74ce17f0e6e16a0600fcbb66ec7` |
+| `results.jsonl` | `4185d6dd09e932a4f73afc7529bf33847ea3b7315b192e2750efd4ba6fe33c17` |
+| `selection.json` | `296eede039f464a199a2507a0b0178ddbe56d53236edaf438639a6938fd9cce4` |
+| `summary.json` | `985922d628c43b97e1b552c878196ce9d03535cf08da9dcce310490db1e95128` |
+
+- **`check v3`：** ok、problemsは0、sourceは89件。
+- **`summary.json`：** 想定4件、受け取り4件。`collection_complete`と`all_required_pass`はどちらもtrue。passが4件で、fail、error、inconclusive、needs_review、not_runはすべて0。
+- **`gate.json`（launcher自身のgate）：** passed。selftest、source、GPUの事前記録はtrue。V1は9項目、V2は15項目がすべてtrue。pinsは`7cfaf437…4690`で、`pins_valid`、`s5_18_fixed`、`v1_run_accepted`、`v2_run_accepted`がtrue。
+- **`invocations.jsonl`：** 呼出しは2回で、どちらもexit 0。V-KEY-2が1件、V-INF-2が3件。
+- **source：** 4件の結果は、同じsource記録（89件）を持つ。候補一覧と違うのはpinsだけで、その値は承認digestである。どの結果も`fixture_sha256`は承認digest。
+
+| 区分 | 結果 |
+| --- | --- |
+| E1：V-KEY-2（実初期artifact） | pass。artifactは`55ec6e6b…438b`（Policy 7.2.4の値）。key 63件、metadata keyは`config`と`transfer`だけで、一覧にないものは0件。presetのC0とC1-1〜C2-4の9件すべてで、strictな読込みとPointNeXtのstateが一致。state `de822b9a…1607` |
+| E2：選定（validationの18動画のframe_order） | pass。ΣM 87（想定どおり）、m_min 2、m_median 3、m_max 15。`failure_code`はnull。選定記録`a3679ce2…8c98` |
+| E3：V-INF-2（選定した3つのH5、固定のS5-18 checkpoint） | m_min、m_median、m_maxの3件すべてpass。checkpointは`92514ec0…779b`（pinsと一致）。`predict_h5`と`predict_frame_windows`のどちらでも、ラベルの違いは0、確率の最大差は0.0。point indices、votes、windowsも一致。所要時間はそれぞれ6.5秒、8.5秒、44.5秒 |
+
+**記録としての観察：** V-KEY-2のruntimeは、`device`が`cuda`で、`cuda`と`gpu_name`がnullだった。E1はartifactのkeyとstateを照合する検査であり、GPUを使わないためと考えられる。判定には関係しないが、管理側に確かめてほしい。
+
+### 255.4 session `../.tmp/s5_19_s19_8/20261109T173209Z_v3`
+
+- 15件のファイルを再hashし、ログの記録とすべて一致した。ディレクトリは読取り専用。
+- `child_env_refused.txt`、`status.txt`（gateの2回分）、`before_v3.txt`は空だった。
+- 2回のgateの`stage5_diff.txt`と`env.txt`は、それぞれ同じhashだった。
+
+### 255.5 管理側への依頼
+
+1. S8-4として、V3（E1〜E3）の結果を受け入れるかを判断してほしい。exit 0は、実行と検査が通ったことを示すだけで、受入の代わりにはならない。
+2. 受入の後の次の段階（E4 `input_check`の別承認、S19-9）について、指示がほしい。
+
+E4は未承認、正式学習も未承認である。H4などの既存の留保、期待値の来歴と内容に関する留保、旧結果、internal_testの封印を維持する。
