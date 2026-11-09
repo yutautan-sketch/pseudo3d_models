@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 255（§255：S8-3 V3 E1〜E3の実行結果、S8-4への提出） |
+| 版 | 257（§257：§256の同期、E4 input_checkの計画、S19-9の開始条件） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **正式V2受入・S19-7完了（§230）、S8-1完了（§242）、S8-2固定完了（§251）。** J8-4時間予算はユーザー了承済み（§251.4）。**S252の手順を受入、文書同期・commit後のclean確認と開始gate通過を条件に、S8-3 V3（E1〜E3）の1回のGPU実行を承認（§253）。** **V3を1回実行し、両gate・launcher・照合がすべて通過、exit 0（run `20261109T173211Z`、4件pass、§255）。** S8-4受入は未判断。E4・正式学習は未承認。H4等の留保とinternal_test封印を継続する。 |
+| 状態 | **正式V2受入・S19-7完了（§230）。正式V3（run `20261109T173211Z`、E1〜E3）を受入、S8-4およびS19-8のV3検証を完了（§256）。** E4 input_checkの計画とS19-9の開始条件を提出し、K9-1〜K9-3（サイズの確認D0、外側の手順への`e4`の追加、walltimeの決め方）の判断を依頼（§257）。E4実行・S19-9正式学習は未承認。H4等の既存留保、期待値の来歴・内容の留保とinternal_test封印を継続する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -562,6 +562,8 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 253 | 2026-11-10 | §253にS252の手順・gate監査を追記。固定hashと構文・コードとの整合を確認し、同期・commit・cleanと開始gateを条件にV3 E1〜E3を1回承認。追加ユーザー判断不要、E4・正式学習は対象外 |
 | 254 | 2026-11-10 | §254に§253の同期（管理書版172）、§252.2-6の「確認フラグ＋3入力」への表記訂正、実行の条件と実行後の照合を記載 |
 | 255 | 2026-11-10 | §255にV3（E1〜E3）の実行結果（session `20261109T173209Z_v3`、run `20261109T173211Z`、HEAD `497deec`、両gate通過、4件pass、ΣM 87、E3の差0、exit 0）を報告し、S8-4の受入を依頼 |
+| 256 | 2026-11-10 | §256にS254〜S255監査を追記。共有run・ログ・session・sourceを照合し正式V3を受入、S8-4完了。E1 runtimeの意味を確認し、E4の別承認用計画とS19-9開始条件整理を依頼 |
+| 257 | 2026-11-10 | §257に§256の同期（管理書版174）、E4の計画（固定済み本体は変えない、walltimeの決め方、外側の手順への`e4`の追加、確定記録の受渡し、承認・停止・受入条件）、S19-9の開始条件（A-CMPの75 sourceが現在と一致）を記載し、K9-1〜K9-3を依頼。§256の追記で冒頭の状態行に置き換わっていた過去の表の5行と更新履歴の見出し行を、HEADの内容に復元 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -11016,3 +11018,131 @@ E4は別承認であり、正式学習は未承認である。H4などの既存�
 2. 受入の後の次の段階（E4 `input_check`の別承認、S19-9）について、指示がほしい。
 
 E4は未承認、正式学習も未承認である。H4などの既存の留保、期待値の来歴と内容に関する留保、旧結果、internal_testの封印を維持する。
+
+## 256. 管理回答：S254〜S255監査・正式V3受入と次工程（2026-11-10 JST）
+
+### 256.1 監査結果とS8-4の受入
+
+**§255の結果を受け入れ、正式V3（E1〜E3）のrun `20261109T173211Z`を受入済みとする。S8-4およびS19-8のV3検証を完了する。** E4の完了やS19-9の正式学習開始を意味しない。
+
+| 対象 | 管理側の確認結果 |
+| --- | --- |
+| commitと固定境界 | 実行時`497deec`は承認・同期の文書2件のcommit、現在HEAD `993fa50`は結果の文書commit。監査開始時clean。固定revision `75b794d`からStage5の差はpinsだけ |
+| ログ | commitログSHA-256 `7d9d9c4e4164bed33f48648c0d7cf64880f66ab1efaa2620255bceeaa2830cdf`、実行ログ`4c2261fe2435d723f36d3cb431bc04d32b0ed27e313a04dfa29e1962609860f0`を再計算し一致。全文で開始gate・launcher・run照合・終了gateの成功とexit 0を確認 |
+| hashとsession | 実行ログ掲載26件（ツール・基準記録・pinsの11件とsession15件）のhashを再計算して全一致。共有run5ファイルのhashは§255.3と全一致し、読取り専用。開始前一覧・拒否環境・両gate status・wait記録は空 |
+| 正式summary | SHA-256 `985922d628c43b97e1b552c878196ce9d03535cf08da9dcce310490db1e95128`。想定4件を一度ずつ収集、4件pass、未収集・重複・不合格なし。呼出し2件ともexit 0 |
+| gateとsource | 自身のgateのV1・V2・pins確認は全true。4結果のsource89件は候補一覧と整合し、pinsだけ承認digestへの置換。全fixtureも承認digestと一致。外側両gateでHEAD不変・clean、97件一致、J-1環境・正式V1/V2一致を確認 |
+| E1 | 既定artifact hash、key63、metadataの未許可keyなし。9 presetすべてstrict_load・PointNeXt state一致 |
+| E2 | selection成功、ΣM=87、m_min/median/max=2/3/15、failure_codeなし。E2はselectionの成功記録であり、4件のcaseとは別に確認 |
+| E3 | 固定checkpoint hashはpinsと一致。3件とも両legacy経路とのラベル差0、確率最大差0.0、point indices・votes・windows一致 |
+| 時間・GPU | launcher約144秒、上限9000秒以内、exit 0・残存process 0。GPU事前確認通過、3回のsampleと事後記録に矛盾なし。sample間も含めた完全な専有の証明とは扱わない |
+
+監査はrepository・共有記録・ログの静的照合に限定した。private領域、H5、checkpoint、実artifactは管理側で開いておらず、GPU検査・推論を再実行していない。今回の一致は選定した3例と固定checkpointにおける互換性の証跡であり、context機構の精度改善や全データへの一般化を示さない。
+
+### 256.2 E1 runtime表記の判断（§255.3）
+
+**E1の`cuda: null`・`gpu_name: null`は受入を妨げない。** コードではruntimeを`device=cfg.device`（既定`cuda`）、CUDA/GPU情報はnullとして初期化する。E1は`CUDA_VISIBLE_DEVICES=""`の子processで、artifactを`map_location="cpu"`で読む。E1結果はこの段階のruntimeで保存され、E3の結果が返った後に初めてCUDA版とGPU名が更新される。
+
+したがって、E1行の`device: cuda`は親の設定値であり、E1でGPUを使った証拠ではない。E3の3行にはCUDA 12.8・RTX 5090が記録されている。§255の推測をこの実装上の説明で確定し、E1をCPU上のkey・state照合として解釈する。今回の保存記録は書き換えず、この表記だけを理由に固定コード改修や再実行を要求しない。後日runtime schemaを見直す場合は設定値と実使用デバイスを区別する。
+
+### 256.3 次の依頼範囲とユーザー判断
+
+1. 実装チャットは本回答を管理書へ同期し、正式V3のrun ID・summary hash・受入範囲と、E4が残ることを記録する。
+2. **次はE4 `input_check`の別承認用計画・実行手順を提出する。** 固定済みスクリプトとpins、入力契約・読取り範囲、共有／private出力境界、開始条件、時間・資源上限、停止条件、受入条件を整理する。既存計画との差分がなければ明記し、不要な再実装は行わない。本回答は計画作成を認めるもので、E4の実データ読取り・実行承認ではない。
+3. S19-9の開始条件を併せて整理する。E4の受入、最終sourceとA-CMPの整合・12 ID／67 caseの収集完了と全必須pass・自己検査、9条件seed42の初期各epoch1の順序・checkpoint継続・予算を確認できる資料を準備する。正式学習は別途開始承認を受ける。
+4. 今回のrun・session・ログ、旧診断記録を保持する。V3の追加実行、閾値・期待値の調整、対象拡張は行わない。
+
+**今回のV3受入と次の計画作成に追加のユーザー判断は不要。** E4の資源・時間予算等で新たな判断が必要かは、提出された具体的計画に基づいて示す。V3の時間予算了承をE4や正式学習へ自動的に拡張しない。H4等の既存留保、期待値の来歴・内容に関する留保とinternal_test封印を継続する。
+
+## 257. §256の同期、E4（`input_check`）の計画、S19-9の開始条件（2026-11-10 JST）
+
+§256を受け、管理書を版174に同期した。正式V3のrun ID、summary hash、受入の範囲を記録し、E4が残ることを明記した。本節では、E4の別承認のための計画と、S19-9の開始条件の整理を提出する。**E4の実行と実データの読取りは、まだ依頼していない。** 判断をお願いしたいのは、§257.4のK9-1〜K9-3である。本節を書くにあたって、Stage5のコード、候補一覧、共有記録を静的に読んだ。private領域、split list、H5は開いていない。
+
+### 257.1 既存計画のうち、そのまま使うもの（再実装しない）
+
+E4の本体は、4e-4計画（版18）の§4、§6.7、§7、§10のとおりに実装済みである。固定source（`75b794d`）に含まれ、合成の確認は§168と§179で受入済み。**本体のコードには、変更も再実装も要らない。**
+
+| 項目 | 内容（コードで確認） |
+| --- | --- |
+| 固定ファイル（候補一覧のhash） | 次の5件。launcher `checks/real_h5/check_stage5_s5_19_inputs.sh` `3fbc3a4d6a9cb185e7a9e7869b725265cf2b84b7766e972b1680c715f71957e3`、`.py` `e2fa20f11dba302a8ae6a96cb7e63172cefcf806450578902c99c12cf4a081f5`、`s5_19_real_common.py` `1c56ea46c0c9a20524140c3d16276175125683b1c0978eec60f2d567aa10c9bc`、`stage5/s519/input_check.py` `6d56b1ad7a1b5d3bb63e54a4e923e98b640ebd504be1529a5ccdaaaa598b9a0d`、規則の抽出元`train_stage5.sh` `54148f04e74e167c9fbe718664e7122a07f29e3d9de184cecd6858551f607cce` |
+| 起動の条件 | `CONFIRM_S5_19_E4=1`、`S5_19_E4_WALLTIME_MINUTES`（1〜1440の整数。既定値なし）、`S5_19_APPROVED_PINS_SHA256`（既定値なし。ファイルから導出しない）。どれかが欠ければexit 2で、何も読まない |
+| 環境 | `env -i`で許可した項目だけを渡す。`CUDA_VISIBLE_DEVICES=`（空）で、**GPUは使わない**。入力、規則、期待値を差し替える環境変数があれば拒否する |
+| 処理の順序（§4の手順1〜8） | (1) 契約、封印、role、重複なしの162件の確認。listとmanifestだけを読み、H5は開かない。(2) heredocを抽出し、固定hashと照合する。pinsを承認digestで読み、期待値ファイルのhashとpinsの値を照合する。(3) 固定listを領域Aに作る。(4) 162件のファイル全体のSHA-256（検査前）。(5) 規則を子processで実行する。(6) 全体のSHA-256（検査後）と、list・期待値の不変の確認。(7) 暫定記録を作る。(8) 親が子の正常終了、上限、pins、共有schemaを確かめてから、確定記録を不可分に作る |
+| 読む範囲 | list 3本（train_core 144、validation 18、sanity）とsplitのmanifest・pins。期待値ファイルはhashだけ。162件のH5はファイル全体を2回（hashのため。解釈はしない）。規則が開くdatasetと属性は§4.1のとおりで、座標と特徴量は読まない |
+| 出力 | 共有：`.tmp/s5_19_verify/input_check/<UTC>/summary.json`（許可項目だけ、上限100 KB）。止まった場合は固定の失敗コード。private：`/mnt/data/3d_projects/stage5_private_work/s5_19_v3/<UTC>/e4/`（上限10 MB）。確定記録`input_check_record_DO_NOT_SHARE.json`、規則のstdout/stderr、規則のprivate log |
+| 共有summaryの項目 | schema、run_id、status（pass／stopped）、failure_code、walltime、所要秒、`git_head`、`git_dirty`、`final_record_temporary_left`、result（ファイル数、前後の一致、pinsの一致、段階別の所要秒、規則・`train_stage5.sh`・検査script・期待値・pins・固定list・identity集合のhash、`input_content_fingerprint`、確定記録のhash） |
+| 終了code | 0＝pass。4＝固定コードで停止（自動では繰り返さない）。2＝実行できなかった |
+| 上限の強制 | walltime（上限の後に正常終了しても`walltime_exceeded`）、private出力の超過、共有出力の超過で停止する。どの場合もgroupを回収し、固定コードを残す |
+| 既知の限界 | 前後hashでは、検査中に変更して元に戻した場合を検出できない。そのため、実行中は入力を更新しない。`record_retract_failed`で止まったrunの記録は、名前にかかわらず使わない |
+
+**現時点の状態：** 共有の`input_check/`ディレクトリはまだない。E4のrunは一度もない。
+
+### 257.2 既存計画との差分（新たに決めること）
+
+**(1) walltimeの値（4e-4計画§6.7：「仮置き120分。確定上限ではない」）**
+
+E4は162件の全体を2回読む。walltimeを決めるには合計サイズが要るが、本チャットはそれを知らない（split listもH5も読まない）。そのため、次のどちらかが必要である。
+
+- **案a（推奨）D0：サイズだけの確認。** ユーザーが実機で、2本のlist（train_core 144、validation 18）にある各ファイルの`stat`の大きさだけを集計する。出力するのは件数と合計byteの2つの数だけ。H5の内容は開かず、pathもidentityも出力しない。listを読む点で実データに触れるので、管理側の承認を要する。
+- **案b：** ユーザーが、別の手段で把握している合計サイズを申告する。
+
+walltimeの決め方（提案）：
+
+```text
+walltime（分）= ceil( (2 × 合計byte ÷ 50 MiB/s + 規則の時間30分) × 1.5 ÷ 60 )
+```
+
+- 50 MiB/sは、ディスクの読込み速度を慎重に見積もった仮の値である。
+- 計算結果が120分未満なら、120分とする。
+- 決めた値は実行承認で固定し、launcherに渡す。
+
+**(2) 外側の手順（V3と同じgateと記録）**
+
+E4のlauncherは、自分ではHEADもcleanもpinsの範囲も確かめない。summaryに`git_head`と`git_dirty`を記録するだけである。また、端末には固定の進行表示だけを出し、stderrは捨てる。V3と同じ水準にするため、**S19-8の外側の手順に`e4`のmodeを加えることを提案する**（K9-2）。
+
+| 項目 | 内容 |
+| --- | --- |
+| gate（開始時と終了時） | V3と同じ。HEADの不変、clean、固定revisionとの差がpins 1件、97件一致、pinsが承認値、J-1環境、正式V1とV2が不変。**加えて、正式V3の共有summary（`985922d6…5128`）が不変** |
+| GPU | 確かめない（E4はGPUを使わない）。記録もしない |
+| run IDの秒 | 共有の`input_check/`と`v3_runs/`の両方で`s8_after_newest`を使う。private側の`s5_19_v3/<UTC>`はV3と同じ根にあり、同じ秒を拒否するため |
+| 実行 | 固定launcherをJ-1環境で、`CONFIRM_S5_19_E4=1`、walltime、承認digestの3つを渡して起動する。外側の上限は「walltime＋10分」とする（launcher自身の上限が先に働くはずで、外側は予備）。猶予は60秒 |
+| 照合（新しい`check e4`） | 今回新しくできた共有runが1件だけであること。summaryのschemaが正しいこと。`status: pass`、`failure_code: null`、ファイル数162、`contents_unchanged`と`pins_matched`がtrueであること。`pins_sha256`が承認digest、`teacher_expected_sha256`がpinsの値（`2c0187c7…2775`）、`git_head`が実行時のHEAD、`git_dirty`がfalse、walltimeが渡した値、`final_record_temporary_left`がfalseであること。失敗ファイルがなく、launcherの出力の最後が`passed`であること |
+| 変更するファイル | `stage5_s5_19_s19_8_run.sh`、`_check.py`、`_check_test.py`（`e4`の正常と拒否のcaseを追加）。すべて`Stage5/`の外。lib、Stage5、候補一覧、pinsは変えない |
+
+**(3) 確定記録の受渡し（S19-9へ）**
+
+学習のlauncherは、`INPUT_CHECK_RECORD`に確定記録のpathを受け取る。pathは`/mnt/data/3d_projects/stage5_private_work/s5_19_v3/<E4のrun ID>/e4/input_check_record_DO_NOT_SHARE.json`に決まっている。共有の要素はrun IDだけである。照合では、ユーザーがこのファイルの`sha256sum`の64桁だけを出力し、summaryの`record_sha256`と一致することを確かめる。中身は表示しない。
+
+### 257.3 E4の承認条件、停止条件、受入条件（案）
+
+| 区分 | 内容 |
+| --- | --- |
+| 開始条件 | (2)の外側の手順を受け入れ、commitしている。文書をcommitし、作業ツリーがclean。開始gateが通る。walltimeの値と承認digest `7cfaf437…4690`をコマンドに明示する。入力の更新、prepare、V3、学習を並行させない。切れない端末で実行する |
+| 時間と資源 | walltimeは承認で固定した値（launcherが強制）。外側はその＋10分で、TERMの後60秒でKILL。CPUだけを使う。private出力は10 MB以下、共有出力は100 KB以下 |
+| 停止条件 | launcherのexitが0以外、外側の上限、中断、照合の失敗、終了gateの失敗。止まったら、記録を残して報告する。自動の再実行はしない。期待値と規則は変えない。`record_retract_failed`のrunの記録は使わない |
+| 受入条件 | 両方のgateが通る。launcherのexitが0。`check e4`の全項目が通る。sessionと共有runのhashが記録と一致する。確定記録のSHA-256がsummaryの`record_sha256`と一致する |
+| 受入後 | E4のrun ID、summaryのhash、`input_content_fingerprint`、`record_sha256`を固定し、S19-9の開始条件に使う。段階別の所要秒（`hash_before`）は、学習の入口が毎attemptで行う全162件の再hashの費用の見積りに使う（4e-4計画§5、§34.2） |
+
+### 257.4 管理側に判断してほしいこと
+
+| ID | 事項 | 推奨 |
+| --- | --- | --- |
+| **K9-1** | walltimeの根拠となるサイズ | 案a（D0：`stat`だけで件数と合計byteを出す。ユーザーが実行）を承認する。または、ユーザーの申告（案b）とする |
+| **K9-2** | 外側の手順への`e4`の追加 | 追加する（§257.2(2)）。承認されれば実装し、check testを実機で実行してもらってから監査を受ける |
+| **K9-3** | walltimeの決め方 | §257.2(1)の式とする（最低120分）。値は、D0の結果を見て実行承認時に固定する |
+
+### 257.5 S19-9の開始条件の整理
+
+| # | 条件 | 現在の状態と根拠 | 残ること |
+| --- | --- | --- | --- |
+| 1 | E4の受入 | 未実行 | §257.3。確定記録のpathとhashを固定する |
+| 2 | 最終sourceとA-CMPの整合 | 正式A-CMP run `20261108T153030Z`（S19-6、§220）は67件すべてpassで、`collection_complete`と`all_required_pass`がtrue。run内のselftestは129件pass。**本チャットが本節のために再hashし、source記録の75件すべてが現在のファイルと一致した。pinsはA-CMPのsourceに含まれない**（source記録は1種類だけ） | 開始承認の時点で同じ照合を繰り返し、記録する |
+| 3 | sourceの固定 | HEADの差はpinsだけ。学習の入口`train_stage5_s5_19.py` `bb43a163…2d9e`、`.sh` `e95d04e0…e5d8`は候補一覧に含まれる | 開始時にclean、pinsだけの差、97件一致を確かめる（V3・E4と同じgate） |
+| 4 | 起動に要る値 | `.sh`は`INPUT_CHECK_RECORD`（E4の確定記録）、`APPROVED_PINS_SHA256`、`CONFIRM=1`、`MODE=new`、`STOP_AFTER_EPOCH=1`、`PRESET`、`SEED=42`、`RUN_ROOT`を求める | `RUN_ROOT`の場所（private側）とディスクの空きを決める |
+| 5 | 9条件の順序 | `stage5_s5_19_execution_schedule.csv`の区間1〜9（段階I）：C0→C1-1→C2-1→C1-2→C2-2→C1-3→C2-3→C1-4→C2-4、seed 42、epoch 1 | 順に1つずつ実行し、並行させない。止まったら次へ進まない |
+| 6 | checkpointの継続 | 段階IIは`resume_after_budget_gate`（epoch 2〜20）。入口は、attemptごとに確認A（全162件の再hash）と確認B（過去のattemptとのfingerprintの一致）を行う | 段階Iの各runで、epoch 1のcheckpoint、manifest、`attempt_start`のfingerprintを照合する手順を用意する |
+| 7 | 予算 | 未測定 | 段階Iの実測（1 epochあたりの時間、checkpointの容量、確認Aの所要時間）から、段階II（9×19 epoch）と段階III・IV（seed 100と200、18×20 epoch）の時間と容量を見積もり、予算gateとする。**学習の時間予算は、V3の了承とは別に、ユーザーの了承が要る** |
+
+S19-9の実行手順（外側の手順の`train`のmodeを含む）は、E4の受入の後に、上の残りの項目と合わせて提出する。
+
+E4の実行、実データの読取り（D0を含む）、S19-9の正式学習は、未承認である。H4などの既存の留保、期待値の来歴と内容に関する留保、旧結果、internal_testの封印を維持する。
