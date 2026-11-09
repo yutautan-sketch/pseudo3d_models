@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-09 JST |
-| 版 | 224（§224：§223のR1〜R3の修正） |
+| 版 | 225（§225：commitと合成確認の結果、`s7_start`の修正） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | 正式S19-6完了・受入（§221）。§224で§223のR1〜R3（環境の固定、process群の停止・回収、invocation・V-CAP条件の独立照合）をS19-7の外側手順に反映し、実機の合成確認（GPUなし）を提出。GPU実行は再監査・時間予算の了承の後の別承認で未実行。GPU検証（V2）の実行、実V3、P1/P2実読取り・実E1〜E4・正式学習は未承認。S19-4受入、H4の留保、再推論前の必須確認、旧結果、internal_test封印を維持する。 |
+| 状態 | 正式S19-6完了・受入（§221）。§225：§224のcommit `37bf804`、check test（R3）14件pass。lib test（R1・R2）は12件中2件FAIL（`s7_start`が直後に終わるprocessを開始失敗と扱った不具合）で修正し、再実行を依頼。GPU実行は再監査・時間予算の了承の後の別承認で未実行。GPU検証（V2）の実行、実V3、P1/P2実読取り・実E1〜E4・正式学習は未承認。S19-4受入、H4の留保、再推論前の必須確認、旧結果、internal_test封印を維持する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -531,6 +531,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 222 | 2026-11-09 | §222にS19-7（V2）の実行計画、事前確認（開発時V2は現行sourceと不一致で結果に数えない、照合スクリプトの合成確認）、実行手順・照合スクリプトを提出。計画・3時間上限・GPU実行の判断を依頼 |
 | 223 | 2026-11-09 | §223にS222監査を追記。対象・比較方針は整合。実行環境の束縛、中断時の子process停止、照合の件数・対応を修正依頼。GPU実行は保留、3時間＋終了猶予のユーザー判断を依頼 |
 | 224 | 2026-11-09 | §224に§223のR1〜R3と補足の反映（実行手順の関数化、照合の追加、実機の合成確認2件）を報告。GPU実行は未承認 |
+| 225 | 2026-11-09 | §225にcommitと合成確認の結果（check test 14件pass、lib test 2件FAIL）、原因（`s7_start`）と修正、lib testの再実行を報告 |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
 
@@ -9336,3 +9337,78 @@ fi
 4. 承認の後、§222.9のコマンドでV2を1回実行する（GPUを専有、cleanを確認してから）。
 
 GPU検証（V2）は未承認で、実行していない。実V3、P1/P2の実読取り、実E1〜E4、正式学習も未承認である。S19-4の受入、S19-5とS19-6の完了、H4の原因未確定の留保、再推論の前の必須確認、旧15 inconclusive、旧S3のW2不成立、D案全体の未成立、internal_testの封印を維持する。
+
+## 225. commitと合成確認（§224.4）の結果、`s7_start`の修正（2026-11-09 JST）
+
+ユーザーが§224の8件をcommitし、続けて実機で合成確認（GPUなし）を実行した。本チャットはログを静的に照合した。**check test（R3）は14件すべてpass。lib test（R1、R2）は12件中2件がFAILで、原因は関数`s7_start`の不具合である。** これを修正した。GPU、V2、実データは使っていない。
+
+### 225.1 commit
+
+ログは`.tmp/log_261109_s224_commit.log`（SHA-256 `95a4566d3295da8a4aa53ca399e754787cbd403b77cd455ea9f35a91c5e34d7d`）、`exit=0`。
+
+- commitは`37bf804`（親`699941c`）。中身は予定の8件だけだった。
+- 5ファイルのSHA-256は§224.1と同じだった。
+- 固定revisionからの`Stage5/`の差はなく、`clean: yes`だった。
+
+### 225.2 合成確認
+
+ログは`.tmp/log_261109_s224_s19_7_checks.log`（SHA-256 `8bc253b6d9e66ad5b45aecb694faa319becefa9af670edb9d091d5913ad215d4`）。冒頭のtoolのhashは§224.1と同じだった。
+
+| 確認 | 結果 |
+| --- | --- |
+| check test（R3） | **14件すべてpass**、exit 0。<br>・基準（複製のまま）：出た問題は旧sourceによるものだけ<br>・invocation：欠落（`count_18_not_19`）、余分な空範囲（`count_20_not_19`と`line_range_96_96`）、逆向きの範囲（`line_range_21_17`）、整数でない範囲、labelの入替え（順序と`rows_do_not_belong`）を検出した<br>・G：invocationのtargetの入替え（順序と`record_does_not_belong`）、G記録の入替えを検出した<br>・V-CAP-1の条件の置換、`cuda_visible_devices`の設定、GPUのcompute processも検出した |
+| lib test（R1、R2） | **12件中2件がFAIL**、exit 1。<br>・R1の4件はpass<br>・R2では、時間上限での群全体の停止、watchdogの消滅、TERMを無視するprocessのKILL、driverへのTERMとHUP（群を止めて`rc 130`、残り0、後続を実行しない）はpass<br>・**FAIL**：`exit_code_4_passed_through`（rc=0）と`leftover_after_a_normal_exit_is_stopped_and_reported`（rc=124） |
+| 雑音 | `LD_PRELOAD=/wrong.so`による`ld.so`のERROR表示が4行あった。R1のcaseで、test自身のsubshellのコマンドに効いたもの。childに渡らないことは、同じcaseのpassで確かめられている |
+
+### 225.3 FAILの原因
+
+**`s7_start`に不具合があった。** 開始の直後に終わるcommandでは、`ps`で調べる前にbashがprocessを回収していることがある。このとき`s7_start`は失敗を返した。testは`s7_start … && s7_wait …`と書いていたので、`s7_wait`が実行されず、前のcaseの`S7_RC`が残った。
+- `exit 4`のcase：初期値の0が残った。
+- leftoverのcase：直前のcaseの124が残った。
+- **`exit_code_0_passed_through`のpassも、初期値の0が一致しただけで、有効な確認ではない。**
+
+実行手順では、launcherがすぐに終わった場合（たとえば前提の拒否でexit 2）に、「開始できない」として止まるところだった。GPUを使う段階より前の停止なので、誤った合格にはならない。ただし、終了codeを正しく報告できない。
+
+leftoverのcaseでは`s7_wait`が動かなかったため、**ダミーの`sleep 6017`（コマンド名`s7test_orphan_<PID>`、専用のsession）が実機に残っているおそれがある。** 約100分で自然に終わる。GPUもファイルも使わない。
+
+### 225.4 修正
+
+| ファイル | 修正 |
+| --- | --- |
+| `stage5_s5_19_s19_7_lib.sh` | `s7_start`は、processがすでに終わって`ps`にない場合を「開始済み」とする。終了codeは`s7_wait`が返す。process群がまだ切り替わっていない間（forkの直後、setsidの前）は、0.1秒ごとに最大5秒待つ。それでも別の群で動いている場合だけ失敗とする |
+| `stage5_s5_19_s19_7_run.sh` | 上の失敗のときは、そのprocessにTERMを送ってから止まる |
+| `stage5_s5_19_s19_7_lib_test.sh` | ・各caseの前に`S7_RC`などを無効な値（999）にし、前のcaseの値で合格しないようにした<br>・`s7_start`の失敗を、それだけで独立のFAILとして数える<br>・終了時に、testのダミー（`s7test_`、`sleep 6017`）を必ず止める<br>・`LD_PRELOAD`は空の値で確かめ、`ld.so`の表示を出さない |
+
+| ファイル | SHA-256（修正後） |
+| --- | --- |
+| `stage5_s5_19_s19_7_run.sh` | `ee56dd10281e9b15f6b6a70be37d2c9913ebb333edc8dbd1495554caaf7437e8` |
+| `stage5_s5_19_s19_7_lib.sh` | `811e0a4e6f32f3ce2a4295d65cce9b6f66062a6e3c6c5df39d52b29b029e9e6d` |
+| `stage5_s5_19_s19_7_lib_test.sh` | `cbb631584a31086a6a784e2d3821ab67bf2a903e0cd1b99726fa2b3f2914900f` |
+| `stage5_s5_19_s19_7_check.py`、`_check_test.py` | 変更なし（§224.1と同じ） |
+
+本チャットの確認は`bash -n`だけである。
+
+### 225.5 次の手順
+
+1. **残ったダミーの確認と停止（ユーザー、実機）**：`pgrep -af "s7test_|sleep 6017"`で確かめ、あれば`pkill -f "s7test_orphan_"`で止める。
+2. **commit（ユーザー）**：報告書、管理書、修正した3件。
+3. **lib testの再実行（ユーザー、実機、GPUなし）**：§225.6のコマンドで行う。今回の結果はそのまま保持する。今回の再実行は、修正の確認のためで、結果を理由とする再実行ではない。
+4. 本チャットの照合の後、管理チャットの再監査とGPU実行の承認の判断。時間予算の了承もここで行う。
+
+### 225.6 lib testの再実行
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_$(date +%y%m%d)_s225_lib_test.log
+if [ -e "${L}" ]; then echo "log exists; refusing to overwrite"; else
+  { echo "== leftover dummies before (expected: none)"; pgrep -af "s7test_|sleep 6017"; echo "(end)"
+    echo "== tool hashes"; sha256sum ../docs/stage5/s5-19/stage5_s5_19_s19_7_*
+    echo "== lib test (R1, R2; CPU, dummy processes)"; bash ../docs/stage5/s5-19/stage5_s5_19_s19_7_lib_test.sh; echo "lib_test exit=$?"
+    echo "== leftover dummies after (expected: none)"; pgrep -af "s7test_|sleep 6017"; echo "(end)"
+  } > "${L}" 2>&1; tail -n 4 "${L}"
+fi
+```
+
+**期待：** 前後でダミーが残っていない。12件すべてpassで、`s7_start`の失敗はない。`lib_test exit=0`。
+
+GPU検証（V2）は未承認で、実行していない。実V3、P1/P2の実読取り、実E1〜E4、正式学習も未承認である。既存の留保とinternal_testの封印を維持する。

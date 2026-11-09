@@ -7,7 +7,8 @@
 #                         PYTHON / STAGE5_DIR / CONDA_PREFIX bound to the checked values and a short allowlist
 #                         (S7_ENV). An inherited CONDA_PREFIX that is not the one of PY is refused.
 #   s7_inherited          the inherited values of the variables the launcher or torch could read (a record)
-#   s7_start OUT CMD...   R2: CMD in its own session and process group (setsid), output to OUT; S7_PID = PGID
+#   s7_start OUT CMD...   R2: CMD in its own session and process group (setsid), output to OUT; S7_PID = PGID.
+#                         Not 0 only when CMD is still running in another group after 5 s.
 #   s7_alive PGID         number of live (not zombie) processes in the group
 #   s7_stop PGID GRACE    TERM to the group, KILL after GRACE seconds; prints what is left (0 = none)
 #   s7_wait PID LIMIT GRACE
@@ -46,16 +47,18 @@ s7_inherited() {
 }
 
 s7_start() {
-  local out="$1" pgid
+  # Right after the fork the child still has this shell's group until setsid runs; a command that has already
+  # ended (and was reaped by this shell) has no ps entry any more: that is a start, s7_wait returns its exit code.
+  local out="$1" pgid i
   shift
   setsid "$@" > "${out}" 2>&1 < /dev/null &
   S7_PID=$!
-  pgid="$(ps -o pgid= -p "${S7_PID}" 2>/dev/null | tr -d ' ')"
-  if [[ "${pgid}" != "${S7_PID}" ]]; then
-    sleep 0.2
+  for (( i = 0; i < 50; i++ )); do
     pgid="$(ps -o pgid= -p "${S7_PID}" 2>/dev/null | tr -d ' ')"
-  fi
-  [[ "${pgid}" == "${S7_PID}" ]]
+    [[ -z "${pgid}" || "${pgid}" == "${S7_PID}" ]] && return 0
+    sleep 0.1
+  done
+  return 1
 }
 
 s7_alive() {

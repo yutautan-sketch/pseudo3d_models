@@ -178,7 +178,7 @@ fi
 LOG="${SESSION}/v2.log"
 echo "== stage v2: start $(date -u +%Y-%m-%dT%H:%M:%SZ) (limit ${LIMIT_SECONDS} s, then TERM and KILL after ${GRACE_SECONDS} s)"
 s7_start "${LOG}" env -i "${S7_ENV[@]}" CONFIRM_S5_19_V2=1 S5_19_V1_SUMMARY="${V1_SUMMARY}" \
-  bash checks/dummy/check_dummy_s5_19_v2.sh || fail "v2: could not start the launcher in its own process group"
+  bash checks/dummy/check_dummy_s5_19_v2.sh || { kill -TERM "${S7_PID}" 2>/dev/null; S7_PID=""; fail "v2: the launcher is not in its own process group; TERM sent to it"; }
 echo "launcher process group ${S7_PID}"
 IN_WAIT=1
 s7_wait "${S7_PID}" "${LIMIT_SECONDS}" "${GRACE_SECONDS}"
