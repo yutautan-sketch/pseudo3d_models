@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 264（§264：§263の同期、外側e4の実装、合成検査の手順） |
+| 版 | 265（§265：合成検査の結果、run testの8件失敗とテストの修正） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **正式V3受入・S8-4完了（§256）。D0の合成15件とサイズ確認を受入（§263）：162件、810,648,410 bytes。E4時間予算はユーザー了承済み（内側120分、外側130分、TERM後60秒でKILL、gate・回収等は別）。** 外側e4を実装（run.sh・check.py・check test 95件・run test 43件・e4_record）し、コード監査と実機の合成検査を依頼（§264）。E4本体実行・S19-9正式学習は未承認。既存留保とinternal_test封印を継続する。 |
+| 状態 | **正式V3受入・S8-4完了（§256）。D0の合成15件とサイズ確認を受入（§263）：162件、810,648,410 bytes。E4時間予算はユーザー了承済み（内側120分、外側130分、TERM後60秒でKILL、gate・回収等は別）。** 外側e4を実装（run.sh・check.py・check test 95件・run test 43件・e4_record）し、コード監査と実機の合成検査を依頼（§264）。合成検査：check test 95件pass、run testは同じ秒のsession名の衝突で8件失敗（テスト側の原因）。run_testを修正し再実行を依頼（§265）。E4本体実行・S19-9正式学習は未承認。既存留保とinternal_test封印を継続する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -571,6 +571,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 262 | 2026-11-10 | §262にD0の結果（合成15件pass、162件、B＝810,648,410 byte、W＝120分、外側130分、exit 0）とWの算定を記載し、E4の時間予算へのユーザー了承を依頼 |
 | 263 | 2026-11-10 | §263にS261〜S262監査を追記。3ログと固定hash・算定を照合しD0を受入。内側120分・外側130分等へのユーザー了承を記録。E4実行はコード・合成結果・手順の受入後に別承認 |
 | 264 | 2026-11-10 | §264に§263の同期（管理書版178）、外側e4の実装（run.sh `54553d0e…7477`、check.py `c2faa358…4a5a`、check test 95件、run test 43件（4行だけ差し替えた複製）、e4_record）と合成検査のコマンドを記載し、コード監査を依頼 |
+| 265 | 2026-11-10 | §265に合成検査の結果（commit `afc5719`、check test 95件pass、run test 35件pass・8件FAIL）、原因（すぐに終わるcaseの直後に同じ秒でsession名が衝突し、gateの前で拒否）、`run_test.sh`の修正（`next_second()`、`6f645ff5…02ed2`）と再実行のコマンドを記載 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -11570,3 +11571,65 @@ GPUも実データも使わない。run testは数十秒かかる見込みであ
 3. その後、E4の実行手順（`run.sh e4 --approved 7cfaf437…4690 --walltime 120`と`e4_record.py`）を提出し、実行承認を依頼する。
 
 E4の実行とS19-9の正式学習は、未承認である。既存の留保、旧結果、internal_testの封印を維持する。
+
+## 265. 合成検査の結果：run testの8件失敗とテストの修正（2026-11-10 JST）
+
+§264のcommitと合成検査を実機で実行した。**check testは95件すべて通った。run testは43件のうち8件が失敗した（exit 1）。** 原因は`run_test.sh`の側にあり、`run.sh`の動作は正しかった。テストだけを1か所直した（§265.2）。run testの再実行をお願いする。
+
+### 265.1 ログ
+
+| ログ | SHA-256 | 内容 |
+| --- | --- | --- |
+| `.tmp/log_261110_s264_commit.log` | `727501a1cc120f3b90fd6e8f94d4c5829c7f87fd43b8b7c7e0e2bfbfd9fc5a9a` | commit `afc5719583554e9bb8d6287639e48725639f9776`（親`5041fec`）。8ファイル、5件のhashがOK、Stage5の差はpinsだけ、clean、exit 0 |
+| `.tmp/log_261110_s264_check_test.log` | `15e83c37380cb732e1be7c5c24bc345964d227afea91b29bfc494eacf402bfbb` | 95件すべてpass、`failed: 0`、exit 0 |
+| `.tmp/log_261110_s264_run_test.log` | `91ce2b8357d0a659baa0306ed25205d249da202efc13afdb9e2b5b93519d1e7b` | 35件pass、8件FAIL、exit 1 |
+
+**run testで通ったもの：**
+- 複製の4行（5件）
+- 引数の拒否（12件）
+- e4が通るcase（10件）
+- 開始gateの`stage5_diff`の失敗（1件）
+- v3、prepare（各2件）
+- 本番の上限（2件）
+- 後始末（1件）
+
+**失敗したもの：**
+- 開始gateの`v3_accepted`と`pins`
+- launcherのexit 4（2件）
+- 外側の上限（2件）
+- 終了gate
+- 照合の失敗
+
+### 265.2 原因と修正
+
+- **原因：** `run.sh`は、sessionのディレクトリを`<UTCの秒>_<mode>`の名前で作り、既にあれば拒否する（`session directory exists; refusing to reuse it`、exit 1）。開始gateの失敗のcaseは1秒もかからずに終わる。そのため、直後のcaseが同じ秒に始まり、gateにもlauncherにも届く前に、この拒否で止まった。失敗したのは、すぐに終わるcaseの直後に続く8件である。
+- **根拠：** exit 4のcaseでは、照合の呼出しの記録ファイルそのものがなかった（ログの`grep: …/check_calls.txt: そのようなファイルやディレクトリはありません`）。gateより前で止まったことを示している。最初の`stage5_diff`のcaseが通ったのは、直前のe4のcaseが1秒以上かかったためである。一時ディレクトリはテストの終了時に消えるため、各caseの出力は残っていない。
+- **`run.sh`への影響：** 本番では、同じ秒にsessionを2つ作らない（逐次に実行し、並行させない）。同じ名前を拒否するのは意図した動作であり、変えない。
+- **修正：** `run_test.sh`の`go()`の前に`next_second()`を加えた。最も新しいsessionの秒（名前の先頭16文字）を過ぎるまで、0.1秒ずつ最大5秒待つ。過ぎなければテスト全体を止める。caseの内容と件数（43件）は変えていない。
+- **hash：** `run_test.sh` `a168089b…fcbc`→`6f645ff5b315c2f9c159e5055825d2f05049d6f9b3675df3c8f0ad09ccd02ed2`。`bash -n`は通過した。ほかのファイル（run.sh `54553d0e…7477`、check.py `c2faa358…4a5a`、check test `bc5b6862…7e97`、e4_record `145ef6a7…1fd0`）は変えていない。
+
+check testの95件の結果は有効なまま残す。再実行するのはrun testだけである。
+
+### 265.3 run testの再実行のコマンド（commitの後）
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+D=../docs/stage5/s5-19
+R=../.tmp/log_$(date +%y%m%d)_s265_run_test.log
+if [ -e "${R}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not run"
+elif ! printf '%s\n' \
+  "54553d0eb9660a6ab058dcb69c7f308df3f9c7c6ca6cf4afde29d6a30d097477  ${D}/stage5_s5_19_s19_8_run.sh" \
+  "c2faa358fab690b34de1d38c4c13d06c752b7a93a61208dfa0c6b7efc5634a5a  ${D}/stage5_s5_19_s19_8_check.py" \
+  "6f645ff5b315c2f9c159e5055825d2f05049d6f9b3675df3c8f0ad09ccd02ed2  ${D}/stage5_s5_19_s19_8_run_test.sh" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  | sha256sum -c --quiet; then echo "files differ; not run"
+else
+  bash ${D}/stage5_s5_19_s19_8_run_test.sh > "${R}" 2>&1; echo "exit=$?" >> "${R}"; tail -n 2 "${R}"
+  echo "== tree after the test (expected: clean)"; git status --porcelain --untracked-files=all; echo "(end)"
+fi
+```
+
+**期待する結果：** `run_test: 43 passed, 0 failed`、`exit=0`、作業ツリーはclean。
+
+E4の実行とS19-9の正式学習は、未承認である。既存の留保とinternal_testの封印を維持する。

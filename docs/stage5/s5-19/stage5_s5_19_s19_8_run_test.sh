@@ -142,7 +142,19 @@ fresh() {  # reset the records of the fakes; $1 = what the e4 launcher does, $2.
   printf '%s\n' "$@" > "${W}/fail.txt"
 }
 sessions() { find "${M}/.tmp/s5_19_s19_8" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l; }
+next_second() {  # a session is named by the UTC second and never reused: start no two runs of the copy in one second
+  local newest now i
+  newest="$(find "${M}/.tmp/s5_19_s19_8" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | cut -c1-16 | sort \
+    | tail -n 1)"
+  for (( i = 0; i < 50; i++ )); do
+    now="$(date -u +%Y%m%dT%H%M%SZ)"
+    [[ -z "${newest}" || "${now}" > "${newest}" ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
 go() {  # runs the copy from Stage5 with the given arguments; output in out.txt, exit code in RC
+  next_second || { echo "the next second did not come"; exit 1; }
   (cd "${S}" && env -u CONDA_PREFIX PATH="${T}/bin:${PATH}" LEAK_CHECK=1 CUDA_VISIBLE_DEVICES=0 \
     bash "${COPY}" "$@" > "${W}/out.txt" 2>&1)
   RC=$?
