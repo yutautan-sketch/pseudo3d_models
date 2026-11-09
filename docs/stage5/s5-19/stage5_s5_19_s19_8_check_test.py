@@ -493,6 +493,15 @@ def main() -> int:
     e4_case("another_head", at("git_head", "b" * 40), "git_state")
     e4_case("temporary_record_left", at("final_record_temporary_left", True), "final_record_temporary_left")
     e4_case("161_files", at("result.file_count", 161), "file_count")
+    # E4-O1 (report 267.3): the two counts are integers, as rc.integer of the E4 schema; an equal float, a bool or a
+    # string is refused
+    e4_case("walltime_120_float", at("walltime_limit_minutes", 120.0), "walltime_limit")
+    e4_case("walltime_bool", at("walltime_limit_minutes", True), "walltime_limit")
+    e4_case("walltime_string", at("walltime_limit_minutes", "120"), "walltime_limit")
+    e4_case("file_count_162_float", at("result.file_count", 162.0), "file_count")
+    e4_case("file_count_bool", at("result.file_count", True), "file_count")
+    e4_case("file_count_string", at("result.file_count", "162"), "file_count")
+    e4_case("seconds_integer_allowed", at("seconds", 60), ok=True)
     e4_case("contents_changed", at("result.contents_unchanged", False), "contents_or_pins_not_true")
     e4_case("a_phase_missing", at("result.phase_seconds", {"hash_before": 1.0, "rules": 2.0}), "phase_seconds")
     e4_case("rules_not_the_fixed_hash", at("result.teacher_rules_sha256", H("other rules")),

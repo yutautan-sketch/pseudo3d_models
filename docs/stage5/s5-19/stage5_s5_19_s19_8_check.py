@@ -485,6 +485,11 @@ def e4_expected_hashes(pins_path: Path) -> tuple[dict[str, str], list[str]]:
     return want, problems
 
 
+def _integer(value, want: int) -> bool:
+    """As rc.integer of the E4 schema: exactly an int (not a bool, not a float such as 120.0), then the value."""
+    return type(value) is int and value == want
+
+
 def _number(value, low: float, high: float) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and low <= value <= high
 
@@ -516,7 +521,7 @@ def cmd_e4(a) -> dict:
         problems.append("summary_identity")
     if s["status"] != "pass" or s["failure_code"] is not None:
         problems.append(f"status:{s['status']}:{s['failure_code']}")
-    if s["walltime_limit_minutes"] != a.walltime or isinstance(s["walltime_limit_minutes"], bool):
+    if not _integer(s["walltime_limit_minutes"], a.walltime):
         problems.append("walltime_limit")
     if not _number(s["seconds"], 0, a.walltime * 60):
         problems.append("seconds")
@@ -527,7 +532,7 @@ def cmd_e4(a) -> dict:
     r = s["result"]
     if not isinstance(r, dict) or set(r) != E4_RESULT_KEYS:
         return {**out, "problems": problems + ["result_keys"]}
-    if r["file_count"] != E4_FILE_COUNT or isinstance(r["file_count"], bool):
+    if not _integer(r["file_count"], E4_FILE_COUNT):
         problems.append("file_count")
     if r["contents_unchanged"] is not True or r["pins_matched"] is not True:
         problems.append("contents_or_pins_not_true")
