@@ -210,6 +210,8 @@ check_prepare() {  # CHECK_FN of s8_stage
 
 prepare_stage() {  # STAGE_FN of s8_in_order
   local name="$1" extra=()
+  # a run id is the UTC second: never start in the second of an earlier run (report 237)
+  if ! s8_after_newest "${PREPARE_ROOT}"; then S8_WHY="run_id_second_not_free"; echo "${name}: not started (${S8_WHY})"; return 1; fi
   list_before "${PREPARE_ROOT}" "${name}"
   [[ "${name}" == "P1" ]] && extra=("S5_19_P1_INDEPENDENT_PAST_SHA256=${PAST}")
   s8_stage "${name}" "${SESSION}/${name}.log" "${P_LIMIT_SECONDS}" "${GRACE_SECONDS}" check_prepare \
@@ -242,6 +244,7 @@ else
       sleep 60
     done' > "${SESSION}/gpu_samples.txt" 2>&1 < /dev/null &
   SAMPLER=$!
+  s8_after_newest "${V3_ROOT}" || fail "v3: not started (run_id_second_not_free)"
   list_before "${V3_ROOT}" v3
   s8_stage v3 "${SESSION}/v3.log" "${V3_LIMIT_SECONDS}" "${GRACE_SECONDS}" check_v3 \
     env -i "${S7_ENV[@]}" CONFIRM_S5_19_V3=1 "S5_19_V1_SUMMARY=${V1_SUMMARY}" "S5_19_V2_SUMMARY=${V2_SUMMARY}" \

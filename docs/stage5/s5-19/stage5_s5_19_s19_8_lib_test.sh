@@ -8,6 +8,8 @@
 #               runner's form): P2 is never started (its marker is never written) and P1's group is gone
 #   groups      on the limit a grandchild is stopped with the group; a process that outlives a passing launcher
 #               is stopped and the stage does not pass
+#   run ids     s8_after_newest: no root, a taken second, a later run id (refused after 5 s), and two stages whose
+#               launchers take no time and name their run by the UTC second get two run ids (report 237)
 #
 # The cleanup stops only the process groups this test started (their PGIDs are recorded); it uses no name pattern.
 #
@@ -134,6 +136,24 @@ for sig in TERM HUP; do
   result "interrupted_${sig}:group_gone" gone
   result "interrupted_${sig}:no_p2_marker" test ! -e "${TMP}/P2.started"
 done
+
+# run ids by the UTC second (report 237): s8_after_newest
+R="${TMP}/runs"
+result after_newest:no_root_returns_at_once s8_after_newest "${TMP}/no_such_root"
+mkdir -p "${R}/$(date -u +%Y%m%dT%H%M%SZ)"
+s8_after_newest "${R}"; rc=$?
+newest="$(ls "${R}" | sort | tail -n 1)"
+result after_newest:waits_past_the_taken_second bash -c "[[ ${rc} == 0 && \"\$(date -u +%Y%m%dT%H%M%SZ)\" > '${newest}' ]]"
+mkdir -p "${TMP}/future/20991231T235959Z"
+result after_newest:refuses_a_later_run_id_after_5_s bash -c "! ( source '${HERE}/stage5_s5_19_s19_8_lib.sh'; s8_after_newest '${TMP}/future' )"
+# two stages whose launchers take no time and name their run by the second, as P1 and P2 did
+rm -rf "${R}"; mkdir -p "${R}"
+fast_stage() {
+  s8_after_newest "${R}" || return 1
+  s8_stage "$1" "${TMP}/$1.fast.log" 20 1 ok_check bash -c "mkdir '${R}'/\$(date -u +%Y%m%dT%H%M%SZ) || exit 2"
+}
+fresh; s8_in_order fast_stage P1 P2 > "${TMP}/out.txt" 2>&1; rc=$?
+result after_newest:immediate_stages_get_two_run_ids bash -c "[[ ${rc} == 0 && \$(ls '${R}' | wc -l) == 2 ]]"
 
 # what this test started is gone (by the recorded process groups, not by a name)
 left=0

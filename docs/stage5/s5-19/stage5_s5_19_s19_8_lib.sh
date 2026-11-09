@@ -10,6 +10,11 @@
 #       Then CHECK_FN NAME LOG (also after a failure of CMD, as a record). 0 only when CMD ran to its end,
 #       exited 0, no process of its group outlived it (even one s7_wait then stopped) and CHECK_FN returned 0;
 #       otherwise S8_WHY says why. What s7_wait prints goes to LOG.wait and to the terminal.
+#   s8_after_newest ROOT
+#       The launchers name a run by the UTC second (rc.utc_stamp, %Y%m%dT%H%M%SZ) and refuse an existing name, in the
+#       shared root and in the private root alike (report 237: P1 took 0.03 s, P2 started in the same second and stopped
+#       with parent_failed). Returns 0 once the current UTC second is later than every run id under ROOT (the shared
+#       root only; the private area is not listed), 1 if that does not happen within 5 s.
 #   s8_in_order STAGE_FN NAME...
 #       STAGE_FN NAME for each NAME in order; the first that does not return 0 stops the sequence, and no
 #       later NAME is started (report 232.2 J8-1: a failed P1 leaves P2 not run). S8_STARTED lists what was
@@ -51,6 +56,19 @@ s8_stage() {
   # s7_wait stops what outlived the launcher and reports it; for these stages that alone is not a pass
   if grep -q 'outlived the leader' "${log}.wait"; then S8_WHY="processes_outlived_the_launcher"; return 1; fi
   return 0
+}
+
+s8_after_newest() {
+  local root="$1" newest="" now i
+  if [[ -d "${root}" ]]; then
+    newest="$(find "${root}" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -E '^[0-9]{8}T[0-9]{6}Z$' | sort | tail -n 1)"
+  fi
+  for (( i = 0; i < 50; i++ )); do
+    now="$(date -u +%Y%m%dT%H%M%SZ)"
+    if [[ -z "${newest}" || "${now}" > "${newest}" ]]; then return 0; fi
+    sleep 0.1
+  done
+  return 1
 }
 
 s8_in_order() {
