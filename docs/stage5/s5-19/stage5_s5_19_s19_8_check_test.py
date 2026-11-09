@@ -77,7 +77,7 @@ class World:
     def fill_pins(self, **change) -> str:
         pins = {"schema": "s5_19_real_pins_v1", "status": "approved", "approval_report_section": "233",
                 "v1": {"run_id": V1_RUN, "summary_sha256": V1_SHA}, "v2": {"run_id": V2_RUN, "summary_sha256": V2_SHA},
-                "teacher_expected": {"sha256": H("teacher"), "independent_past_hash": "none"},
+                "teacher_expected": {"sha256": H("teacher"), "independent_past_hash": "none_recorded"},
                 "s5_18_checkpoint": {"sha256": H("checkpoint"), "epoch": 20, "file_name": "checkpoint_epoch_0020.pt",
                                      "provenance_sha256": H("provenance")}}
         for key, value in change.items():
@@ -252,7 +252,11 @@ def main() -> int:
                                    ("v2_not_the_formal_run", {"v2__run_id": "20261105T141026Z"}, "pins_v2_not_the_formal_run"),
                                    ("value_not_filled", {"s5_18_checkpoint__provenance_sha256": None}, "pins_not_filled"),
                                    ("no_approval_section", {"approval_report_section": ""}, "pins_approval_section_empty"),
-                                   ("epoch_not_20", {"s5_18_checkpoint__epoch": 19}, "pins_s5_18_not_epoch_20")):
+                                   ("epoch_not_20", {"s5_18_checkpoint__epoch": 19}, "pins_s5_18_not_epoch_20"),
+                                   ("past_hash_is_the_p1_argument", {"teacher_expected__independent_past_hash": "none"},
+                                    "pins_past_hash_malformed"),
+                                   ("past_hash_is_a_digest", {"teacher_expected__independent_past_hash": H("past")},
+                                    "pins_past_hash_malformed")):
             approved = w.fill_pins(**change)
             case(f"pins:{name}", w.run("pins", "--file", str(w.stage5 / PINS), "--approved", approved), False, must)
     fresh(pins_bad)

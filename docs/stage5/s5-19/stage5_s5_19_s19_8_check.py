@@ -85,6 +85,8 @@ PINS_KEYS = {"schema": "s5_19_real_pins_v1",
                           "teacher_expected": ("sha256", "independent_past_hash"),
                           "s5_18_checkpoint": ("sha256", "epoch", "file_name", "provenance_sha256")}}
 HEX64 = s6.HEX64
+# the values the production loader accepts (stage5/s519/input_check.PINS_SECTIONS): the P1 outcome, not its argument
+PAST_HASH_STATES = ("matched", "none_recorded")
 PATH_LIKE = re.compile(r"[/\\]")
 SHARED_V2 = "../.tmp/s5_19_verify/v2_runs/" + V2_RUN_ID
 
@@ -221,7 +223,7 @@ def cmd_pins(a) -> dict:
             problems.append("pins_s5_18_not_epoch_20")
         if not (_hex(cp["sha256"]) and _hex(cp["provenance_sha256"]) and _hex(te["sha256"])):
             problems.append("pins_hash_malformed")
-        if not (te["independent_past_hash"] == "none" or _hex(te["independent_past_hash"])):
+        if te["independent_past_hash"] not in PAST_HASH_STATES:
             problems.append("pins_past_hash_malformed")
     return {"check": "pins", "pins_sha256": digest, "approval_report_section": pins.get("approval_report_section"),
             "problems": problems}

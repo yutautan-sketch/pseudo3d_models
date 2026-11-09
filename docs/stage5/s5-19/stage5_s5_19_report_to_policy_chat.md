@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-09 JST |
-| 版 | 241（§241：S8-1の追加1回の結果、P1・P2とも通過） |
+| 版 | 243（§243：§242の同期、`independent_past_hash`の値の訂正依頼、pinsの記入手順） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **正式V2を受入、S19-7完了（§230）。** S19-8（V3）：S8-1の追加1回（§239の案A）を実行し、**両gate通過、P1・P2とも通過、exit 0（§241）**。P1の2回目のhashは初回と一致（`2c0187c7…2775`、`none_recorded`）。P2：provenance `aac5cc6e…ad13`、checkpoint `92514ec0…779b`、epoch 20、検査9項目すべて真。S8-1全体の受入、期待値hashの基準採用、S8-2（pins記入）への移行の判断を依頼。pinsの実値・E1〜E4・実V3・GPU・正式学習は未承認。H4等の留保とinternal_test封印を継続する。 |
+| 状態 | **正式V2を受入、S19-7完了（§230）。** S19-8（V3）：**S8-1完了（§242）**、期待値hash `2c0187c7…2775`をK3の基準に採用、P2のhash・epoch 20を固定値に採用。S8-2（pins記入・提出）を承認。§243で、§242.3の`independent_past_hash`＝`none`が本番の読込み側（`matched`/`none_recorded`のみ）と不整合であることを報告し、`none_recorded`への訂正を依頼。外側の照合スクリプトを本番に合わせて修正、完成pinsの案（digest `7cfaf437…4690`）と記入手順を提出。pinsは未記入。digest・E1〜E4・実V3・GPU・正式学習は未承認。H4等の留保とinternal_test封印を継続する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -548,6 +548,8 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 239 | 2026-11-09 | §239にS236〜S238監査を追記。P1成功とP2の読取り前停止を確認、秒待ち修正・合成22件を受入。案Aを追加1回承認、旧記録保持と版・ログ更新を指定 |
 | 240 | 2026-11-09 | §240に§239の同期（秒待ちの保証範囲の訂正、並行実行しない条件）と、修正版のhash照合つきの追加1回の実行手順を記載。未実行 |
 | 241 | 2026-11-09 | §241にS8-1の追加1回の結果（両gate通過、P1・P2とも通過、exit 0。P1のhashは初回と一致、P2のhashとepoch）を報告し、S8-1の受入とS8-2への移行の判断を依頼。pinsの値の案を記載 |
+| 242 | 2026-11-09 | §242にS240〜S241監査を追記。S8-1受入、観測hashの将来基準への採用、S8-2記入・提出を承認。pins全体digestと実V3は別承認 |
+| 243 | 2026-11-09 | §243に§242の同期と、`independent_past_hash`の値の不整合（`none`は本番で不可）の訂正依頼、照合スクリプトの修正（check test 54件）、完成pinsの案（digest `7cfaf437…4690`）と記入手順を報告。pinsは未記入 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
 ## 8. 第1回管理回答：Q1〜Q5（2026-10-20 JST）
@@ -10364,3 +10366,164 @@ S8-2に移る場合、記入する値の案は次のとおりである（4e-4計
 pinsは、まだ記入も承認もしていない。
 
 pinsの実値とdigest、E1〜E4、実V3、GPU、正式学習は未承認である。J8-4（150分）についてのユーザーの了承は、S8-3の承認までに必要である。H4などの既存の留保と、internal_testの封印を維持する。
+
+## 242. 管理回答：S240〜S241監査・S8-1受入とS8-2移行（2026-11-09 JST）
+
+### 242.1 S8-1全体の受入（S241.4-1）
+
+**承認した追加1回の結果を受け入れ、S8-1を完了とする。** P1 `20261109T134938Z`とP2 `20261109T134939Z`を今回の完了証跡とし、初回P1とP2停止の記録も保持する。
+
+| 対象 | 管理側の確認結果 |
+| --- | --- |
+| commit・固定境界 | 実行時commit `6bf22e4f2ba9c4b81b273b1422d4d4aef24a72ee`と結果記録commit `09f5452`を確認。監査開始時clean、固定revision `75b794d`からStage5の差なし。pinsは未記入 |
+| ログと保存記録 | commitログ `f99d3bcf…6b11`、実行ログ `386a10a4…d505`を再計算しS241と一致。実行ログ掲載28件（外側tool・基準記録等11件、session17件）のhashは全一致 |
+| 開始・終了gate | statusとStage5差分は空、候補98件のpath集合と全OK、J-1環境部分の一致を保存記録から照合。prepare34件と正式V1／V2の照合もログで成功を確認 |
+| P1 | summary hash `36d6e2acc95306281c04f23207a8732e5f994c616e75a0b343e514fdc683b1e2`。pass、4 checks成功、`none_recorded`、pins不変、script3件のhash一致。exit 0、群の残り0 |
+| P2 | summary hash `88d433e2bc831269900f0772c9ba41153a4484600525aba2c9a7d8fe69480784`。pass、9 checks成功、epoch20、pins不変、script3件のhash一致。exit 0、群の残り0 |
+| 初回記録・run分離 | 初回P1 summaryは`344dfc20…f9b7`で保持。今回P1とP2は別のUTC秒・別runで成功。全体exit 0、終了gate成功を確認 |
+
+確認したのは共有summary・session・ログ・repositoryだけである。P2の契約・checkpoint検証は、固定scriptに対応する実機の成功記録を根拠とする。管理側ではprivate provenance・checkpoint・期待値ファイル・H5を再読取りしておらず、実行やGPU検証も行っていない。
+
+### 242.2 期待値hashの採用（S241.4-2、K3）
+
+**`2c0187c7635ce23fe1d4e5506410df6153d902575f4cb0c12374e9c1b7f92775`を、今後の検査で同一ファイルを要求するための基準として採用する。** P1の既存用途・規則・ファイル確認が通り、ユーザーから独立した過去hashがないとの回答を受けたうえで、K3に従って管理側が明示的に受け入れる。
+
+- `independent_past_hash`はpinsでは文字列`none`、P1結果では`none_recorded`とする。
+- 初回と今回のhash一致は、2つの観測時点でバイト列が一致したことを示す。厳密には途中に変更して戻された可能性まで排除せず、「区間中ずっと不変だった」とは証明しない。
+- S5-18当時の同一性、期待値の内容・役割の結合、`bound_to`の確認を済ませたことにはしない。期待値の再生成・検査結果を使った値の調整も承認しない。
+- P2のprovenance／checkpoint hash・epoch20も、受け入れた共有検証結果に基づく固定値として採用する。過去のprovenance先頭8桁との一致は補助情報にとどめる。
+
+### 242.3 S8-2への移行・pins記入の指定（S241.4-3）
+
+**S8-2のpins記入・完成ファイルの提出を承認する。** 記入する4区分の値はS241.4の表をそのまま採用し、以下のとおりとする。
+
+| 項目 | 記入値 |
+| --- | --- |
+| `schema` | `s5_19_real_pins_v1`（変更しない） |
+| `status` | `approved` |
+| `approval_report_section` | **文字列`242`** |
+| `v1` | run `20261108T153247Z`、summary hash `016a332d3049d57a1fe4c936664b9e6c732ef3f59afe45e99098679cf419950d` |
+| `v2` | run `20261109T015726Z`、summary hash `295b39621065b0ad04953a04588c3544f40dcb3421c40943503b2f89230ff619` |
+| `teacher_expected` | hashは§242.2、`independent_past_hash`は`none` |
+| `s5_18_checkpoint` | hash `92514ec0d14098e9099d1222e38b36ce329878c47d5ca3a3c3e5481554b1779b`、epochは整数20、file_nameは`checkpoint_epoch_0020.pt`、provenance hash `aac5cc6e4c756069080d99bdc56c856279fde6516d5c2203d01aeaf1cccbad13` |
+
+現時点で承認したのは記入値と提出作業であり、**完成pins全体のdigestは未提出・未承認**である。ファイル内の`approved`や節番号だけでは使用許可にならない。
+
+次の順序で進める。
+
+1. ユーザーが`checks/real_h5/s5_19_real_pins.json`を上記で記入する。pathやidentityを加えず、固定コード・候補一覧は変更しない。
+2. 実装チャットが完成内容を静的に照合し、標準libraryだけを使う外側checkerの`pins`確認手順を提示する。ユーザーが確認結果と`sha256sum`の64桁を提出する。この段階のchecker通過は承認の代わりではない。
+3. 管理側が完成内容と全体hashを確認し、**本節へ§242.5としてdigest承認を追記する。** その際もpins中の`approval_report_section: "242"`は変更せず、承認節番号の変更によるdigestの再変化を避ける。
+4. digest承認後にpins専用commitを行い、承認記録・管理書同期もcommitする。S8-3開始前に全体clean、正確にpins1 pathだけが固定revisionと異なること、残り97件一致、承認済みdigest一致を確認する。実行時に現在のpinsからdigestを自動採用しない。
+
+本回答ではpins自体を編集していない。S8-2の固定完了もまだ宣言しない。旧4e-4結果は当時の未記入pinsに結び付けて保持し、記入後のpinsで実行済みとは扱わない。
+
+### 242.4 ユーザー判断と次の承認境界
+
+**S8-1の受入、K3に基づく値の採用、S8-2の記入・提出について、追加のユーザー判断は不要。** 次は上記の記入と完成digestの提出である。
+
+J8-4のV3本体150分＋終了要求後60秒でKILL（回収・前後処理は別）へのユーザー了承は、S8-3実行承認までに必要であり、今回のpins記入とは分ける。E1〜E4、実V3、GPU、正式学習は引き続き未承認。H4等の既存留保、再推論前の必須確認、internal_test封印を維持する。
+
+## 243. §242の同期、`independent_past_hash`の値の訂正依頼、pinsの記入手順（2026-11-09 JST）
+
+§242を受け、報告書と管理書（版165）を同期した。S8-2の記入の準備で、完成内容を本番の読込み側と照合した。その結果、**§242.3の`teacher_expected.independent_past_hash`＝`none`は、本番の読込み側が受け付けない値である**ことが分かった。原因は、本チャットの§241.4の表の誤りである。値の訂正をお願いする（§243.2）。**pinsはまだ記入していない。**
+
+### 243.1 §242の同期
+
+- S8-1を完了とした（P1 `20261109T134938Z`、P2 `20261109T134939Z`）。初回の記録は保持する。
+- 期待値ファイルのhash `2c0187c7…2775`を、K3に基づく基準として採用した。2つの観測時点での一致にとどまり、S5-18の当時の同一性、内容、`bound_to`の確認にはならない。
+- P2のhashとepoch 20を、固定値として採用した。provenanceの先頭8桁の一致は、補助的な情報である。
+- S8-2の記入と提出が承認された。完成したpins全体のdigestは、まだ承認されていない。
+
+### 243.2 値の不整合（訂正の依頼）
+
+| 項目 | 内容 |
+| --- | --- |
+| 本番の定義 | `stage5/s519/input_check.py:56`の`PINS_SECTIONS`は、`teacher_expected.independent_past_hash`に`("matched", "none_recorded")`のどちらかを要求する。pinsに入れるのはP1の**結果**であり、P1の**引数**（`none`または64桁）ではない |
+| `none`のままにした場合 | ・V3：`teacher_expected`を必須にしていないので、通ってしまう<br>・E4（`input_check`）：`teacher_expected`を必須にしているので、`input_check_pins_invalid`で止まる<br>・つまり、V3の後になって初めて不整合が表に出る |
+| 原因 | §241.4の表で、本チャットがP1の引数の値（`none`）を書いた。外側の照合スクリプトの`pins`確認も「`none`または64桁」を受け付けており、本番とずれていた（§233.3）。check testもその値で作っていた |
+| **依頼** | §242.3の`independent_past_hash`を、**`none_recorded`に訂正する**こと。P1の結果（`none_recorded`）とも一致する。ほかの値と`approval_report_section`の`"242"`は変えない |
+
+### 243.3 照合スクリプトの修正（外側だけ）
+
+| ファイル | 修正 | SHA-256（修正後） |
+| --- | --- | --- |
+| `stage5_s5_19_s19_8_check.py` | `pins`は、`independent_past_hash`が本番と同じ`("matched", "none_recorded")`のどちらかであることを要求する | `9ea7e377ffcbdc5b4e7313021db41fc7974148d3104b2216bea69bb408c4c4fb` |
+| `stage5_s5_19_s19_8_check_test.py` | 基準の合成pinsを`none_recorded`にした。拒否のcaseを2件追加した（`none`、64桁）。計54件 | `5d00757ec2fa79dd0d70d8a1ba962428c244a2bea5a4b03bb55f696c0a059ea0` |
+
+実行手順（`run`、`lib`）は変えていない。本チャットの確認は`py_compile`だけである。check testは、実機で再実行する（§243.5の手順1）。
+
+### 243.4 完成したpinsの内容（訂正を前提にした案）
+
+既存のファイルの書式（2空白のindent、区分ごとに1行、最後に改行）を保つ。738 bytes。
+
+```json
+{
+  "schema": "s5_19_real_pins_v1",
+  "status": "approved",
+  "approval_report_section": "242",
+  "v1": {"run_id": "20261108T153247Z", "summary_sha256": "016a332d3049d57a1fe4c936664b9e6c732ef3f59afe45e99098679cf419950d"},
+  "v2": {"run_id": "20261109T015726Z", "summary_sha256": "295b39621065b0ad04953a04588c3544f40dcb3421c40943503b2f89230ff619"},
+  "teacher_expected": {"sha256": "2c0187c7635ce23fe1d4e5506410df6153d902575f4cb0c12374e9c1b7f92775", "independent_past_hash": "none_recorded"},
+  "s5_18_checkpoint": {"sha256": "92514ec0d14098e9099d1222e38b36ce329878c47d5ca3a3c3e5481554b1779b", "epoch": 20, "file_name": "checkpoint_epoch_0020.pt", "provenance_sha256": "aac5cc6e4c756069080d99bdc56c856279fde6516d5c2203d01aeaf1cccbad13"}
+}
+```
+
+このバイト列のSHA-256は、**`7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690`**になる（本チャットがscratchpadの同じ内容で計算した値）。ユーザーが記入した後の`sha256sum`は、これと一致するはずである。digestの承認は、管理側が§242.5に記録する。
+
+### 243.5 手順
+
+1. **今すぐ（ユーザー）：** 文書2件と照合スクリプトの2件をcommitし、check testを実機で再実行する（CPU、合成の記録だけ。期待は`cases: 54`、`failed: 0`）。
+2. **管理側：** §243.2の訂正（`none_recorded`）を確認し、記入を指示する。
+3. **管理側の指示の後（ユーザー）：** §243.6のコマンドでpinsを記入し、確かめる。**commitはしない**（§242.3-4：digestの承認の後に、pinsだけをcommitする）。
+4. **ユーザー：** 確認のログを提出する。本チャットが照合し、管理側がdigestを承認する（§242.5）。
+
+### 243.6 pinsの記入と確認のコマンド（手順3。管理側の訂正の後に実行）
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+L=../.tmp/log_$(date +%y%m%d)_s243_pins.log
+F=checks/real_h5/s5_19_real_pins.json
+DIGEST=7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690
+C=../docs/stage5/s5-19/stage5_s5_19_s19_8_check.py
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+if [ -e "${L}" ]; then echo "log exists; refusing to overwrite"
+elif [ "$(sha256sum "${F}" | cut -d' ' -f1)" != "105ea7bb6fad46bccd050d412e5248700acafa4a8b344dab62455e5195ca39a4" ] || [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "pins are not the unfilled file, or the tree is not clean; not written"
+else
+  cat > "${F}" <<'PINS'
+{
+  "schema": "s5_19_real_pins_v1",
+  "status": "approved",
+  "approval_report_section": "242",
+  "v1": {"run_id": "20261108T153247Z", "summary_sha256": "016a332d3049d57a1fe4c936664b9e6c732ef3f59afe45e99098679cf419950d"},
+  "v2": {"run_id": "20261109T015726Z", "summary_sha256": "295b39621065b0ad04953a04588c3544f40dcb3421c40943503b2f89230ff619"},
+  "teacher_expected": {"sha256": "2c0187c7635ce23fe1d4e5506410df6153d902575f4cb0c12374e9c1b7f92775", "independent_past_hash": "none_recorded"},
+  "s5_18_checkpoint": {"sha256": "92514ec0d14098e9099d1222e38b36ce329878c47d5ca3a3c3e5481554b1779b", "epoch": 20, "file_name": "checkpoint_epoch_0020.pt", "provenance_sha256": "aac5cc6e4c756069080d99bdc56c856279fde6516d5c2203d01aeaf1cccbad13"}
+}
+PINS
+  { echo "== HEAD"; git rev-parse HEAD
+    echo "== pins"; sha256sum "${F}"; wc -c < "${F}"; cat "${F}"
+    echo "== expected digest ${DIGEST}"; [ "$(sha256sum "${F}" | cut -d' ' -f1)" = "${DIGEST}" ] && echo "digest: as expected" || echo "digest: DIFFERENT"
+    echo "== status (expected: only the pins file)"; git status --porcelain --untracked-files=all; echo "(end)"
+    echo "== outer checks (not the approval)"
+    "${PY}" -I "${C}" pins --file "${F}" --approved "${DIGEST}"; echo "pins exit=$?"
+    "${PY}" -I "${C}" candidates_pins --approved "${DIGEST}"; echo "candidates_pins exit=$?"
+    echo "== production loader, every section required"
+    env -i PATH="${PATH}" HOME="${HOME}" CUDA_VISIBLE_DEVICES= "${PY}" -I -c "
+import sys; sys.path.insert(0, '.')
+from stage5.s519 import input_check as ic
+pins, digest = ic.load_pins('${F}', require=('v1', 'v2', 'teacher_expected', 's5_18_checkpoint'), approved_sha256='${DIGEST}')
+print('load_pins ok', digest)"; echo "load_pins exit=$?"
+  } > "${L}" 2>&1; tail -n 8 "${L}"
+fi
+```
+
+**期待：**
+- `digest: as expected`
+- 状態はpinsの1ファイルだけが変更（` M checks/real_h5/s5_19_real_pins.json`）
+- `pins exit=0`、`candidates_pins exit=0`
+- `load_pins ok 7cfaf437…`、`load_pins exit=0`
+
+外側の確認と本番の読込みの通過は、承認の代わりにはならない（§242.3-2）。
+
+E1〜E4、実V3、GPU、正式学習は未承認である。J8-4（150分）についてのユーザーの了承は、S8-3の承認までに必要である。H4などの既存の留保と、internal_testの封印を維持する。
