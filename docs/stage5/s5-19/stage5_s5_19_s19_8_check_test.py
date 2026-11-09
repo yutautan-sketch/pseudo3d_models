@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -34,6 +35,10 @@ PREPARE_SCRIPTS = {"prepare_py": "checks/real_h5/check_stage5_s5_19_prepare.py",
                    "prepare_sh": "checks/real_h5/check_stage5_s5_19_prepare.sh",
                    "real_common_py": "checks/real_h5/s5_19_real_common.py"}
 HEAD = "a" * 40
+E4_SCRIPTS = ("checks/real_h5/check_stage5_s5_19_inputs.py", "checks/real_h5/check_stage5_s5_19_inputs.sh",
+              "checks/real_h5/s5_19_real_common.py", "stage5/s519/input_check.py")
+E4_RULES = hashlib.sha256(b"synthetic rules").hexdigest()
+E4_RECORD = HERE / "stage5_s5_19_s19_8_e4_record.py"
 H = lambda text: hashlib.sha256(text.encode()).hexdigest()  # noqa: E731
 
 
@@ -63,6 +68,7 @@ class World:
         (v2dir / "results.jsonl").write_text(json.dumps({"source_sha256": dict.fromkeys(self.v2_names, "0" * 64)}) + "\n")
         self.prepare_root = root / ".tmp" / "s5_19_verify" / "prepare"
         self.v3_root = root / ".tmp" / "s5_19_verify" / "v3_runs"
+        self.e4_root = root / ".tmp" / "s5_19_verify" / "input_check"
 
     def write(self, name: str, text: str) -> None:
         path = self.stage5 / name
@@ -192,6 +198,43 @@ def write_v3(world: World, rec: dict, approved: str, *, run_id: str = "20261110T
             "--pins", str(world.stage5 / PINS)]
 
 
+def e4_world(world: World) -> str:
+    """The fixed values the e4 check reads from the code (a synthetic input_check.py) and the approved pins."""
+    world.write("stage5/s519/input_check.py",
+                f"CHECK_SCRIPTS = {E4_SCRIPTS!r}\nTEACHER_RULES_SHA256 = {E4_RULES!r}\nOTHER = 1\n")
+    world.list_lines()
+    return world.fill_pins()
+
+
+def e4_summary(world: World, approved: str, run_id: str) -> dict:
+    scripts = {n: sha(world.stage5 / n) for n in E4_SCRIPTS}
+    result = {"file_count": 162, "contents_unchanged": True, "pins_matched": True,
+              "phase_seconds": {"hash_before": 6.5, "rules": 40.1, "hash_after": 6.4},
+              "teacher_rules_sha256": E4_RULES, "train_stage5_sh_sha256": sha(world.stage5 / "train_stage5.sh"),
+              "check_scripts_sha256": H(json.dumps(scripts, sort_keys=True)), "teacher_expected_sha256": H("teacher"),
+              "pins_sha256": approved, **{k: H(k) for k in ("input_list_sha256", "train_identity_sha256",
+                                                              "validation_identity_sha256", "identity_set_sha256",
+                                                              "input_content_fingerprint", "record_sha256")}}
+    return {"schema": "s5_19_input_check_summary_v1", "run_id": run_id, "status": "pass", "failure_code": None,
+            "walltime_limit_minutes": 120, "seconds": 60.2, "git_head": HEAD, "git_dirty": False,
+            "final_record_temporary_left": False, "result": result}
+
+
+def write_e4(world: World, summary: dict, approved: str, *, run_id: str = "20261110T030303Z",
+             extra: dict | None = None, line: str = "[input_check] passed") -> list[str]:
+    before = world.root / "before_e4.txt"
+    before.write_text("".join(f"{p.name}\n" for p in sorted(world.e4_root.iterdir())) if world.e4_root.is_dir() else "")
+    run = world.e4_root / run_id
+    run.mkdir(parents=True)
+    (run / "summary.json").write_text(json.dumps(summary, sort_keys=True) + "\n")
+    for name, text in (extra or {}).items():
+        (run / name).write_text(text)
+    log = world.root / "e4.log"
+    log.write_text(line + "\n")
+    return ["e4", "--log", str(log), "--root", str(world.e4_root), "--before", str(before), "--approved", approved,
+            "--pins", str(world.stage5 / PINS), "--walltime", "120", "--head", HEAD]
+
+
 # ---- cases --------------------------------------------------------------------------------------------------------
 
 
@@ -223,7 +266,11 @@ def main() -> int:
                 ("v3:only_the_pins", f"{PINS}\n", "v3", True, None),
                 ("v3:pins_and_another", f"{PINS}\nstage5/s519/model.py\n", "v3", False, "stage5_differs"),
                 ("v3:another_instead_of_pins", "stage5/s519/model.py\n", "v3", False, "stage5_differs"),
-                ("v3:nothing", "", "v3", False, "stage5_differs")):
+                ("v3:nothing", "", "v3", False, "stage5_differs"),
+                ("e4:only_the_pins", f"{PINS}\n", "e4", True, None),
+                ("e4:pins_and_another", f"{PINS}\nstage5/s519/model.py\n", "e4", False, "stage5_differs"),
+                ("e4:nothing", "", "e4", False, "stage5_differs"),
+                ("e4:the_path_from_the_repository_root", f"Stage5/{PINS}\n", "e4", False, "stage5_differs")):
             rec.write_text(text)
             case(f"stage5_diff:{name}", w.run("stage5_diff", "--record", str(rec), "--mode", mode), ok, must)
     fresh(diff)
@@ -402,6 +449,140 @@ def main() -> int:
 
     v3_case("launcher_did_not_say_collected", None, "launcher_line_missing:[v3] collected",
             log="[v3] gate passed\n[v3] collection incomplete\n")
+
+    # v3_accepted: only the formal V3 summary (its fixed hash) passes; a synthetic one is refused
+    def v3_acc(w: World) -> None:
+        d = w.v3_root / "20261109T173211Z"
+        d.mkdir(parents=True)
+        (d / "summary.json").write_text(json.dumps({"run_id": "20261109T173211Z", "stage": "V3",
+                                                    "all_required_pass": True}) + "\n")
+        case("v3_accepted:not_the_formal_summary", w.run("v3_accepted", "--summary", str(d / "summary.json")), False,
+             "v3_summary_hash_differs")
+    fresh(v3_acc)
+
+    # e4
+    def e4_case(name: str, alter=None, must: str | None = None, ok: bool = False, args=None, **kw) -> None:
+        def body(w: World) -> None:
+            approved = e4_world(w)
+            summary = e4_summary(w, approved, kw.get("run_id", "20261110T030303Z"))
+            if alter is not None:
+                alter(summary, w)
+            argv = write_e4(w, summary, approved, **kw)
+            if args is not None:
+                args(argv, w)
+            case(f"e4:{name}", w.run(*argv), ok, must)
+        fresh(body)
+
+    def at(path: str, value):
+        def alter(s: dict, w: World) -> None:
+            target = s
+            keys = path.split(".")
+            for key in keys[:-1]:
+                target = target[key]
+            target[keys[-1]] = value
+        return alter
+
+    e4_case("base", ok=True)
+    e4_case("stopped", at("status", "stopped"), "status:stopped")
+    e4_case("a_failure_code", at("failure_code", "walltime_exceeded"), "status:pass:walltime_exceeded")
+    e4_case("failure_file", None, "files:", extra={"failure.json": "{}\n"})
+    e4_case("over_100_KiB", None, "shared_output_over_100_KiB", extra={"pad": "x" * (101 * 1024)})
+    e4_case("another_walltime", at("walltime_limit_minutes", 60), "walltime_limit")
+    e4_case("seconds_over_the_walltime", at("seconds", 120 * 60 + 1), "seconds")
+    e4_case("dirty", at("git_dirty", True), "git_state")
+    e4_case("another_head", at("git_head", "b" * 40), "git_state")
+    e4_case("temporary_record_left", at("final_record_temporary_left", True), "final_record_temporary_left")
+    e4_case("161_files", at("result.file_count", 161), "file_count")
+    e4_case("contents_changed", at("result.contents_unchanged", False), "contents_or_pins_not_true")
+    e4_case("a_phase_missing", at("result.phase_seconds", {"hash_before": 1.0, "rules": 2.0}), "phase_seconds")
+    e4_case("rules_not_the_fixed_hash", at("result.teacher_rules_sha256", H("other rules")),
+            "not_the_fixed_value:teacher_rules_sha256")
+    e4_case("train_stage5_sh_not_the_fixed_hash", at("result.train_stage5_sh_sha256", H("other")),
+            "not_the_fixed_value:train_stage5_sh_sha256")
+    e4_case("scripts_hash_well_formed_but_not_derived", at("result.check_scripts_sha256", H("scripts")),
+            "not_the_fixed_value:check_scripts_sha256")
+    e4_case("expectation_not_the_pins_value", at("result.teacher_expected_sha256", H("other teacher")),
+            "not_the_fixed_value:teacher_expected_sha256")
+    e4_case("pins_not_the_approved", at("result.pins_sha256", H("other pins")), "not_the_fixed_value:pins_sha256")
+    e4_case("observed_hash_malformed", at("result.input_content_fingerprint", "abc"), "malformed:input_content_fingerprint")
+    e4_case("an_extra_result_field", at("result.paths", 1), "result_keys")
+    e4_case("an_extra_summary_field", at("hostname", "x"), "summary_keys")
+    e4_case("path_like_value", at("result.record_sha256", "/mnt/data/3d_projects/stage5_private_work/x"),
+            "e4:path_like_string")
+    e4_case("launcher_did_not_say_passed", None, "launcher_lines_not_passed", line="[input_check] stopped pins_invalid")
+
+    def other_digest(argv, w):
+        argv[argv.index("--approved") + 1] = H("other")
+    e4_case("approved_is_not_the_pins_file", None, "pins_not_the_approved_digest", args=other_digest)
+
+    def script_changed(s, w):
+        w.write("checks/real_h5/s5_19_real_common.py", "changed after the list\n")
+        s["result"]["check_scripts_sha256"] = H(json.dumps({n: sha(w.stage5 / n) for n in E4_SCRIPTS}, sort_keys=True))
+    e4_case("a_fixed_script_not_the_listed_one", script_changed,
+            "fixed_script_not_the_listed_one:checks/real_h5/s5_19_real_common.py")
+
+    def two_new_e4(w: World) -> None:
+        approved = e4_world(w)
+        (w.e4_root / "20261110T000000Z").mkdir(parents=True)
+        argv = write_e4(w, e4_summary(w, approved, "20261110T030303Z"), approved)
+        Path(argv[argv.index("--before") + 1]).write_text("")
+        case("e4:two_new_directories", w.run(*argv), False, "new_run_directories_2_not_1")
+    fresh(two_new_e4)
+
+    # e4_record: the digest of the private record of a passed run (synthetic roots in the temporary directory)
+    spec = importlib.util.spec_from_file_location("e4_record", E4_RECORD)
+    er = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(er)
+
+    def record_case(name: str, change=None, want: str | None = None) -> None:
+        root = Path(tempfile.mkdtemp(prefix="s19_8_e4_record_"))
+        try:
+            run = "20261110T030303Z"
+            shared, private = root / "shared", root / "private"
+            (shared / run).mkdir(parents=True)
+            (private / run / "e4").mkdir(parents=True)
+            data = b'{"status": "pass"}\n'
+            (private / run / "e4" / "input_check_record_DO_NOT_SHARE.json").write_bytes(data)
+            summary = {"run_id": run, "status": "pass", "failure_code": None, "final_record_temporary_left": False,
+                       "result": {"record_sha256": hashlib.sha256(data).hexdigest()}}
+            if change is not None:
+                change(summary, shared / run, private / run / "e4")
+            (shared / run / "summary.json").write_text(json.dumps(summary))
+            try:
+                got = er.record_digest(run if name != "run_id_malformed" else "../x", private_root=private,
+                                       shared_root=shared)
+                good = want is None and got == hashlib.sha256(data).hexdigest()
+                problems = [] if good else [f"returned {got}"]
+            except er.Stop as stop:
+                good, problems = want == stop.code, [stop.code]
+            results.append((f"e4_record:{name}", good, problems))
+        finally:
+            shutil.rmtree(root)
+
+    record_case("base")
+    record_case("failure_file", lambda s, sh, pr: (sh / "failure.json").write_text("{}"), "run_stopped")
+    record_case("stopped", lambda s, sh, pr: s.update(status="stopped"), "run_not_passed")
+    record_case("temporary_record_left", lambda s, sh, pr: s.update(final_record_temporary_left=True), "record_not_usable")
+    record_case("record_missing", lambda s, sh, pr: (pr / "input_check_record_DO_NOT_SHARE.json").unlink(), "record_missing")
+    record_case("record_differs", lambda s, sh, pr: s["result"].update(record_sha256=H("other")),
+                "record_differs_from_summary")
+    record_case("run_id_malformed", None, "run_id_malformed")
+
+    # its output: one JSON line, no path, for a run whose shared directory is absent (stops before the private area)
+    tmp = Path(tempfile.mkdtemp(prefix="s19_8_e4_record_main_"))
+    try:
+        (tmp / "Stage5").mkdir()
+        for label, argv, code in (("absent_run", ["--run", "20991231T235959Z"], "shared_run_missing"),
+                                  ("path_as_run", ["--run", "../../etc"], "run_id_malformed"),
+                                  ("no_run", [], "run_id_malformed")):
+            done = subprocess.run([sys.executable, "-I", str(E4_RECORD), *argv], cwd=tmp / "Stage5", capture_output=True,
+                                  text=True, check=False)
+            lines = done.stdout.splitlines()
+            good = (done.returncode == 4 and len(lines) == 1 and not done.stderr and "/" not in done.stdout
+                    and json.loads(lines[0]).get("failure_code") == code)
+            results.append((f"e4_record:main_{label}", good, [done.stdout[-200:], done.stderr[-200:]]))
+    finally:
+        shutil.rmtree(tmp)
 
     failed = [r for r in results if not r[1]]
     for name, good, problems in results:

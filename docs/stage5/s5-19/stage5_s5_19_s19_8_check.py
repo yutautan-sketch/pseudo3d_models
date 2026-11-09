@@ -12,8 +12,9 @@ the acceptance is the management chat's.
   gpu --record F                    as S19-7: the expected device, no compute process
   v1 --summary F                    as S19-7: the formal V1 run, unchanged
   v2 --summary F                    the formal V2 run (S19-7, report 230), unchanged
-  stage5_diff --record F --mode M   `git diff --name-only FIXED HEAD -- .`: empty (M=prepare), or exactly the pins
-                                    file (M=v3; report 232.2 J8-3)
+  stage5_diff --record F --mode M   `git diff --relative --name-only FIXED HEAD -- .`: empty (M=prepare), or exactly
+                                    the pins file (M=v3 or e4; report 232.2 J8-3, 249.2)
+  v3_accepted --summary F           the formal V3 run (S8-4, report 256), unchanged (a gate of e4)
   prepare_sources --log LOG         the 33 parent sources and the launcher of the accepted P1/P2 check (report 197/198)
                                     have the hashes recorded then
   candidates_pins --approved D      the 97 other listed paths keep their listed hashes; the pins file is the approved
@@ -26,11 +27,21 @@ the acceptance is the management chat's.
   v3 --log F --root D --before F --approved D --pins F
                                     the V3 run of this session: one new shared directory, the gate passed in every
                                     part, 4 cases collected and passed, sources (pins = D), runtime, the selection
+  e4 --log F --root D --before F --approved D --pins F --walltime W --head H
+                                    the E4 (input_check) run of this session (report 258.3): one new shared directory,
+                                    summary.json only and within 100 KiB, the exact keys and types, passed, 162 files,
+                                    unchanged contents, the pins = D, walltime W, HEAD H and not dirty; the rules, the
+                                    train_stage5.sh and the check-script hashes equal to what this checker derives from
+                                    the fixed code, the expectation hash equal to the pins. The other hashes (list,
+                                    identities, fingerprint, record) cannot be derived from shared data: they are
+                                    reported as observed values
 Every shared record is also searched for a path-like string (report 232.3-4: private content stays private).
 """
 from __future__ import annotations
 
 import argparse
+import ast
+import hashlib
 import importlib.util
 import json
 import re
@@ -89,6 +100,22 @@ HEX64 = s6.HEX64
 PAST_HASH_STATES = ("matched", "none_recorded")
 PATH_LIKE = re.compile(r"[/\\]")
 SHARED_V2 = "../.tmp/s5_19_verify/v2_runs/" + V2_RUN_ID
+V3_RUN_ID = "20261109T173211Z"
+V3_SUMMARY_SHA256 = "985922d628c43b97e1b552c878196ce9d03535cf08da9dcce310490db1e95128"  # report 256
+E4_SUMMARY_SCHEMA = "s5_19_input_check_summary_v1"
+E4_SUMMARY_KEYS = {"schema", "run_id", "status", "failure_code", "walltime_limit_minutes", "seconds", "git_head",
+                   "git_dirty", "final_record_temporary_left", "result"}
+E4_PHASES = ("hash_before", "rules", "hash_after")
+E4_FIXED_HASHES = ("teacher_rules_sha256", "train_stage5_sh_sha256", "check_scripts_sha256", "teacher_expected_sha256",
+                   "pins_sha256")
+E4_OBSERVED_HASHES = ("input_list_sha256", "train_identity_sha256", "validation_identity_sha256", "identity_set_sha256",
+                      "input_content_fingerprint", "record_sha256")
+E4_RESULT_KEYS = {"file_count", "contents_unchanged", "pins_matched", "phase_seconds", *E4_FIXED_HASHES,
+                  *E4_OBSERVED_HASHES}
+E4_FILE_COUNT = 162
+E4_SHARED_BYTES = 100 * 1024
+INPUT_CHECK_PY = "stage5/s519/input_check.py"
+TRAIN_STAGE5_SH = "train_stage5.sh"
 
 
 def _hex(value) -> bool:
@@ -408,6 +435,120 @@ def cmd_v3(a) -> dict:
             "v_inf_2": inf, "selection": selection, "problems": problems}
 
 
+def cmd_v3_accepted(a) -> dict:
+    path = Path(a.summary)
+    problems = []
+    if s6.sha256(path) != V3_SUMMARY_SHA256:
+        problems.append("v3_summary_hash_differs")
+    s = json.loads(path.read_text())
+    if s.get("run_id") != V3_RUN_ID or s.get("stage") != "V3" or s.get("all_required_pass") is not True:
+        problems.append("v3_summary_content")
+    if path.parent.name != V3_RUN_ID:
+        problems.append("v3_summary_not_in_the_formal_run")
+    return {"check": "v3_accepted", "run": V3_RUN_ID, "problems": problems}
+
+
+def fixed_input_check_values() -> tuple[tuple[str, ...], str]:
+    """CHECK_SCRIPTS and TEACHER_RULES_SHA256 of the fixed stage5/s519/input_check.py, read as text (never imported)."""
+    found: dict[str, object] = {}
+    for node in ast.parse(Path(INPUT_CHECK_PY).read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+                and node.targets[0].id in ("CHECK_SCRIPTS", "TEACHER_RULES_SHA256"):
+            if node.targets[0].id in found:
+                raise ValueError("assigned twice")
+            found[node.targets[0].id] = ast.literal_eval(node.value)
+    names, rules = found["CHECK_SCRIPTS"], found["TEACHER_RULES_SHA256"]
+    if not (isinstance(names, tuple) and names and all(isinstance(n, str) for n in names) and _hex(rules)):
+        raise ValueError("fixed values malformed")
+    return names, rules
+
+
+def e4_expected_hashes(pins_path: Path) -> tuple[dict[str, str], list[str]]:
+    """What the fixed code and the approved pins say the E4 summary must hold, derived here independently."""
+    cand = s6.candidates()
+    problems = []
+    names, rules = fixed_input_check_values()
+    scripts = {}
+    for name in names:
+        now = s6.sha256(Path(name))
+        if cand.get(name) != now:
+            problems.append(f"fixed_script_not_the_listed_one:{name}")
+        scripts[name] = now
+    sh = s6.sha256(Path(TRAIN_STAGE5_SH))
+    if cand.get(TRAIN_STAGE5_SH) != sh:
+        problems.append("train_stage5_sh_not_the_listed_one")
+    pins = json.loads(Path(pins_path).read_text(encoding="utf-8"))
+    # input_check.scripts_sha256 / text_sha256: the same names, json.dumps(sort_keys=True), UTF-8
+    want = {"teacher_rules_sha256": rules, "train_stage5_sh_sha256": sh,
+            "check_scripts_sha256": hashlib.sha256(json.dumps(scripts, sort_keys=True).encode("utf-8")).hexdigest(),
+            "teacher_expected_sha256": pins["teacher_expected"]["sha256"], "pins_sha256": s6.sha256(Path(pins_path))}
+    return want, problems
+
+
+def _number(value, low: float, high: float) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and low <= value <= high
+
+
+def cmd_e4(a) -> dict:
+    log_text = Path(a.log).read_text()
+    run, problems = s6.new_run(Path(a.root), Path(a.before), None)
+    if [l for l in log_text.splitlines() if l.startswith("[input_check] ")] != ["[input_check] passed"]:
+        problems.append("launcher_lines_not_passed")
+    if not 1 <= a.walltime <= 1440:
+        problems.append("walltime_out_of_range")
+    if s6.sha256(Path(a.pins)) != a.approved:
+        problems.append("pins_not_the_approved_digest")
+    if run is None:
+        return {"check": "e4", "problems": problems}
+    out = {"check": "e4", "run": str(run)}
+    files = _files_of(run)
+    if files != ["summary.json"]:
+        problems.append(f"files:{','.join(files)}")
+    if not (run / "summary.json").is_file():
+        return {**out, "problems": problems}
+    if sum(p.stat().st_size for p in run.iterdir() if p.is_file()) > E4_SHARED_BYTES:
+        problems.append("shared_output_over_100_KiB")
+    s = json.loads((run / "summary.json").read_text())
+    problems += path_like(s, "e4")
+    if not isinstance(s, dict) or set(s) != E4_SUMMARY_KEYS:
+        return {**out, "problems": problems + ["summary_keys"]}
+    if s["schema"] != E4_SUMMARY_SCHEMA or s["run_id"] != run.name:
+        problems.append("summary_identity")
+    if s["status"] != "pass" or s["failure_code"] is not None:
+        problems.append(f"status:{s['status']}:{s['failure_code']}")
+    if s["walltime_limit_minutes"] != a.walltime or isinstance(s["walltime_limit_minutes"], bool):
+        problems.append("walltime_limit")
+    if not _number(s["seconds"], 0, a.walltime * 60):
+        problems.append("seconds")
+    if s["git_head"] != a.head or s["git_dirty"] is not False:
+        problems.append("git_state")
+    if s["final_record_temporary_left"] is not False:
+        problems.append("final_record_temporary_left")
+    r = s["result"]
+    if not isinstance(r, dict) or set(r) != E4_RESULT_KEYS:
+        return {**out, "problems": problems + ["result_keys"]}
+    if r["file_count"] != E4_FILE_COUNT or isinstance(r["file_count"], bool):
+        problems.append("file_count")
+    if r["contents_unchanged"] is not True or r["pins_matched"] is not True:
+        problems.append("contents_or_pins_not_true")
+    phases = r["phase_seconds"]
+    if not isinstance(phases, dict) or set(phases) != set(E4_PHASES) \
+            or not all(_number(phases[k], 0, a.walltime * 60) for k in E4_PHASES):
+        problems.append("phase_seconds")
+    want, fixed_problems = e4_expected_hashes(Path(a.pins))
+    problems += fixed_problems
+    if want["pins_sha256"] != a.approved:
+        problems.append("pins_not_the_approved_digest")
+    for key in E4_FIXED_HASHES:
+        if r[key] != want[key]:
+            problems.append(f"not_the_fixed_value:{key}")
+    for key in E4_OBSERVED_HASHES:
+        if not _hex(r[key]):
+            problems.append(f"malformed:{key}")
+    return {**out, "seconds": s["seconds"], "phase_seconds": phases,
+            "observed": {k: r[k] for k in E4_OBSERVED_HASHES}, "problems": problems}
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -421,7 +562,7 @@ def main() -> int:
     sub.add_parser("v2").add_argument("--summary", required=True)
     d = sub.add_parser("stage5_diff")
     d.add_argument("--record", required=True)
-    d.add_argument("--mode", required=True, choices=["prepare", "v3"])
+    d.add_argument("--mode", required=True, choices=["prepare", "v3", "e4"])
     sub.add_parser("prepare_sources").add_argument("--log", required=True)
     sub.add_parser("candidates_pins").add_argument("--approved", required=True)
     q = sub.add_parser("pins")
@@ -435,13 +576,18 @@ def main() -> int:
     v = sub.add_parser("v3")
     for name in ("--log", "--root", "--before", "--approved", "--pins"):
         v.add_argument(name, required=True)
+    sub.add_parser("v3_accepted").add_argument("--summary", required=True)
+    f = sub.add_parser("e4")
+    for name in ("--log", "--root", "--before", "--approved", "--pins", "--head"):
+        f.add_argument(name, required=True)
+    f.add_argument("--walltime", required=True, type=int)
     a = p.parse_args()
     run = {"candidates": s6.cmd_candidates, "env": s6.cmd_env, "gpu": s7.cmd_gpu, "v1": s7.cmd_v1, "v2": cmd_v2,
            "stage5_diff": cmd_stage5_diff, "prepare_sources": cmd_prepare_sources, "candidates_pins": cmd_candidates_pins,
-           "pins": cmd_pins, "prepare": cmd_prepare, "v3": cmd_v3}
+           "pins": cmd_pins, "prepare": cmd_prepare, "v3": cmd_v3, "v3_accepted": cmd_v3_accepted, "e4": cmd_e4}
     try:
         out = run[a.cmd](a)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, StopIteration) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, StopIteration, SyntaxError) as exc:
         out = {"check": a.cmd, "problems": [f"exception:{type(exc).__name__}"]}
     out["ok"] = not out["problems"]
     print(json.dumps(out, sort_keys=True))

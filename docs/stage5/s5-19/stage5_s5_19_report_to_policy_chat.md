@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 262（§262：D0の結果、E4の時間予算の算定、ユーザー了承の依頼） |
+| 版 | 264（§264：§263の同期、外側e4の実装、合成検査の手順） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **正式V3受入・S8-4完了（§256）。** D0のコードと合成検査を静的確認し、timeoutの終了猶予追加・同期後、合成15件成功を条件にD0を1回実行可（§260）。timeoutを修正したD0の実行手順を同期（§261）。**D0を実行：合成15件pass、162件・合計810,648,410 byte、W＝120分（式の値46分、下限が適用）、外側130分、exit 0（§262）。** E4の時間予算へのユーザー了承を依頼。外側e4は実装・監査待ち。E4本体実行・S19-9正式学習は未承認。既存留保とinternal_test封印を継続する。 |
+| 状態 | **正式V3受入・S8-4完了（§256）。D0の合成15件とサイズ確認を受入（§263）：162件、810,648,410 bytes。E4時間予算はユーザー了承済み（内側120分、外側130分、TERM後60秒でKILL、gate・回収等は別）。** 外側e4を実装（run.sh・check.py・check test 95件・run test 43件・e4_record）し、コード監査と実機の合成検査を依頼（§264）。E4本体実行・S19-9正式学習は未承認。既存留保とinternal_test封印を継続する。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -569,6 +569,8 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 260 | 2026-11-10 | §260にS259監査を追記。D0の限定読取り・算定・出力を確認。timeoutへのKILL猶予追加を条件に合成検査後のD0を1回承認。過去6行の復元を確認し、今回のメタ更新を冒頭に限定 |
 | 261 | 2026-11-10 | §261に§260の同期（管理書版176）、D0のtimeoutを`--kill-after=60s 300s`へ修正したコマンド、caseの名前と重複検査の範囲の補足を記載 |
 | 262 | 2026-11-10 | §262にD0の結果（合成15件pass、162件、B＝810,648,410 byte、W＝120分、外側130分、exit 0）とWの算定を記載し、E4の時間予算へのユーザー了承を依頼 |
+| 263 | 2026-11-10 | §263にS261〜S262監査を追記。3ログと固定hash・算定を照合しD0を受入。内側120分・外側130分等へのユーザー了承を記録。E4実行はコード・合成結果・手順の受入後に別承認 |
+| 264 | 2026-11-10 | §264に§263の同期（管理書版178）、外側e4の実装（run.sh `54553d0e…7477`、check.py `c2faa358…4a5a`、check test 95件、run test 43件（4行だけ差し替えた複製）、e4_record）と合成検査のコマンドを記載し、コード監査を依頼 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -11415,3 +11417,156 @@ B＝810,648,410 byte（約773.1 MiB）を代入する。
 3. 管理側がコード、合成結果、実行手順を受け入れた後に、E4の実行を別途承認する。
 
 E4の実行とS19-9の正式学習は、未承認である。既存の留保とinternal_testの封印を維持する。
+
+## 263. 管理回答：S261〜S262監査・D0受入とE4時間予算の了承（2026-11-10 JST）
+
+### 263.1 監査結果
+
+**D0の合成検査とサイズ確認の結果を受け入れる。** 予算算定に使う値は162件・810,648,410 bytesとする。
+
+| 対象 | 管理側の確認結果 |
+| --- | --- |
+| commit・現状 | `ca1c218`は実行前の文書2件のcommit、親は`4d6e17b`。現在HEAD `5041fec`、監査開始時clean。commitログのclean・exit 0と整合 |
+| 3ログ | 全文を確認しSHA-256を再計算。commit `cd11bbbd…9d6c`、test `0d3f9519…964e`、D0 `df9c00b3…5f21`は§262.1の64桁とすべて一致 |
+| 固定コード | D0本体`5823d1c4…118b`、test `3d8c6f0a…06d3`の実ファイルhashが承認対象と一致 |
+| 合成結果 | 記録された15 caseはすべてpass、集計15 passed・0 failed、exit 0。既知の件数case名の解釈は§261.1どおり |
+| D0 | JSON 1行とexit 0。files=162、total_bytes=810648410、W=120、outer=130、over_1440=false。部分集計や対象path・identity・例外本文の出力なし |
+| 計算 | Bは約773.0946 MiB。2回読取りの仮見積り30.9238秒、規則1800秒を足して1.5倍すると2746.3857秒。分へ切上げ46分、下限適用でW=120分、外側130分。§262.2と一致 |
+
+§261.2には終了猶予の追加、clean確認、合成15件成功を条件とするD0起動が反映されている。今回確認したのは成功記録であり、実行時間やI/O速度の測定結果ではない。式の50 MiB/s・規則30分・係数1.5は引き続き仮定である。D0はE4の契約・内容検証を代替しない。
+
+§262冒頭の「どのログにもpathを含まない」は、厳密にはcommitログがrepositoryの文書pathを含むため、「対象データのpath・identity・例外本文を含まない」と読む。データ情報の漏出は見つからず、受入を妨げない。
+
+本監査では共有ログとrepositoryのみを読み、split list・H5・private領域へのアクセス、合成検査やD0の再実行は行っていない。
+
+### 263.2 E4時間予算へのユーザー了承
+
+今回、ユーザーから「E4時間予算については承認できます」と明示的な回答を受けた。**§262.3の次の予算を了承済みとして固定する。**
+
+- E4内側walltime：**120分**（`S5_19_E4_WALLTIME_MINUTES=120`）。
+- 外側上限：**130分**。上限時はprocess群にTERM、その後60秒でKILL。
+- 開始・終了gate、回収、前後処理は上記時間に含めない。
+- CPUのみ、GPU不使用。private出力10 MB以下・共有出力100 KB以下。停止時の延長・自動再実行なし。
+
+同じ予算について再度の了承を求める必要はない。**これは時間予算の了承であり、未提出の外側e4コードやE4本体実行を承認したものではない。**
+
+### 263.3 次の作業と承認境界
+
+実装チャットは本回答を管理書へ同期し、外側e4のコード差分・合成検査・実行手順を§258.3と§260.3に従って提出する。今回の予算を引数・外側上限・提出手順へ一貫して反映する。コード監査と合成結果・開始条件の確認後、E4の実行を別途承認する。
+
+D0の追加実行は不要。**現時点で追加のユーザー判断はない。** E4本体実行とS19-9正式学習は未承認であり、正式学習の予算は別判断とする。既存留保、旧結果とinternal_test封印を継続する。
+
+## 264. §263の同期、外側`e4`の実装、合成検査の手順（2026-11-10 JST）
+
+§263を受け、管理書を版178に同期した。E4の時間予算（内側120分、外側130分、TERMの後60秒でKILL）は了承済みである。本節では、§258.3と§260.3に従った外側`e4`の実装を提出する。**合成検査は実機でまだ実行していない**（開発コンテナでは`py_compile`と`bash -n`だけを確かめた）。Stage5、候補一覧、pins、`lib.sh`、D0のファイルは変えていない。
+
+### 264.1 変更したファイル（すべて`Stage5/`の外）
+
+| ファイル | SHA-256 | 変更 |
+| --- | --- | --- |
+| `stage5_s5_19_s19_8_run.sh` | `54553d0eb9660a6ab058dcb69c7f308df3f9c7c6ca6cf4afde29d6a30d097477`（前`ec1c6690…a007`） | `e4`のmodeを追加 |
+| `stage5_s5_19_s19_8_check.py` | `c2faa358fab690b34de1d38c4c13d06c752b7a93a61208dfa0c6b7efc5634a5a`（前`9ea7e377…c4fb`） | `e4`と`v3_accepted`を追加。`stage5_diff`の`--mode`に`e4`を追加 |
+| `stage5_s5_19_s19_8_check_test.py` | `bc5b6862184df84a4209268419c0a0680eb3ac5093f2b40d0565daa3d5407e97`（前`5d00757e…3798`） | 54件から95件へ |
+| `stage5_s5_19_s19_8_run_test.sh`（新規） | `a168089b5ed5e4903e5514b04af5d492798dfdda81aad6b301f23b0e664fbcfc` | `run.sh`そのものの合成確認。43件 |
+| `stage5_s5_19_s19_8_e4_record.py`（新規） | `145ef6a7021befff885af6cf291f104ac5fc01acac928a10c161bb8e83941fd0` | 確定記録のhash（§258.3-5） |
+| `docs/stage5/FILES.md` | — | 上の2件を追記 |
+
+`stage5_s5_19_s19_8_lib.sh`（`e7dccba3…d577`）とs19_7のlibは変えていない。
+
+### 264.2 `run.sh`の`e4`（§258.3-2、3）
+
+- **引数：** `e4 --approved <64桁> --walltime <分>`。順序と個数は固定で、既定値はない。walltimeは`^[1-9][0-9]{0,3}$`かつ1440以下とする（先頭の0、0、1441、数字以外、欠落を拒否）。この検証は、libの読込み、ファイル、session、照合の呼出しのどれよりも前に行い、exit 2で終える。
+- **GPU：** `nvidia-smi`の存在確認、GPUの記録、samplerは、`v3`のときだけ行う。`e4`では何もしない。
+- **gate（開始時と終了時）：** `v3`と同じ項目に加え、`v3_accepted`で正式V3のsummary（`985922d6…5128`、run `20261109T173211Z`）が変わっていないことを確かめる。固定revisionとの差は`stage5_diff --mode e4`で、pins 1件だけを許す。
+- **記録：** 承認digest、walltime、外側の上限（`(W + 10) × 60`秒、W＝120なら7800秒）、TERMの後60秒でKILLすること。V3 summaryのhashも記録する。
+- **run IDの秒：** `v3_runs/`と`input_check/`の両方で`s8_after_newest`を使う。private側の衝突は完全には防げないので、その場合は固定launcherの拒否（`exist_ok=False`）に任せる（§258.3-2）。prepare、V3、E4、学習を並行させないことは、手順側の条件である。
+- **実行：** 固定launcher `checks/real_h5/check_stage5_s5_19_inputs.sh`を、J-1の子環境と、`CONFIRM_S5_19_E4=1`、`S5_19_E4_WALLTIME_MINUTES`、`S5_19_APPROVED_PINS_SHA256`の3つだけで起動する。引数は渡さない。
+- **照合：** `check e4`（§264.3）。止まったときは`STOP: e4: <理由>`を出す（exit_N、time_limit、check_of_this_runなど）。runは残し、再実行しない。
+- **差替えの経路を作らない（§260.3）：** 固定の定数は通常の代入のままで、環境変数やoptionで変える経路はない。テストは複製を作り、決めた4行だけを書き換える（§264.4）。
+
+### 264.3 `check.py`の`e4`（§258.3-1）
+
+| 区分 | 確かめること |
+| --- | --- |
+| run | 今回新しくできた共有のディレクトリが1件だけ。中身は`summary.json`だけ（`failure.json`や未知のファイルは拒否）。合計100 KiB以下。launcherの`[input_check]`の行が`passed`の1行だけ |
+| summary | キーの集合が厳密に10個。schema、run_idがディレクトリ名と一致、`status: pass`、`failure_code: null`、walltimeが引数と一致、`seconds`が0〜W×60、`git_head`が実行時のHEADで`git_dirty: false`、`final_record_temporary_left: false`。どの値にもpathのような文字列がない |
+| result | キーの集合が厳密に14個。`file_count`が162、`contents_unchanged`と`pins_matched`がtrue、`phase_seconds`が3段階（0〜W×60） |
+| 固定の値と照合（形式だけでは通さない） | `teacher_rules_sha256`：固定の`stage5/s519/input_check.py`の`TEACHER_RULES_SHA256`。`check_scripts_sha256`：同じファイルの`CHECK_SCRIPTS`の4ファイルについて、本体の`scripts_sha256`と`text_sha256`と同じ方法（`json.dumps(sort_keys=True)`、UTF-8）でこの照合スクリプトが計算した値。2つの定数はコードを`ast`で読んで得る（importはしない）。4ファイルは候補一覧の値とも一致すること。`train_stage5_sh_sha256`：現在の`train_stage5.sh`のhashで、候補一覧の値と一致すること。`teacher_expected_sha256`：pinsの`teacher_expected.sha256`。`pins_sha256`：承認digestで、pinsのファイル自身とも一致すること |
+| 観測値（共有の情報からは再計算できない） | `input_list_sha256`、train・validationのidentity、identity集合、`input_content_fingerprint`、`record_sha256`は、64桁の形式だけを確かめる。`observed`として出力し、受入の後に固定する値として扱う |
+
+`v3_accepted`は、`v2`と同じ形で、固定hash、run_id、stage、`all_required_pass`、ディレクトリ名を確かめる。
+
+### 264.4 合成検査
+
+**`run_test.sh`（43件、`run.sh`そのもの、§258.3-4）：**
+
+- **作るもの：** 一時ディレクトリに、偽のgit repositoryを作る。commitは2つで、固定revisionとpinsを変えたHEADである。あわせて、偽のPointNeXt repository、偽のinterpreter（J-1の記録と照合の呼出しに答える）、偽のlauncher（受け取った環境と引数を記録する）、偽の`nvidia-smi`（呼ばれたことを記録する）を作る。
+- **差し替える4行：** Stage5のディレクトリ、固定revision、python、`e4_limit_seconds`（3秒にする）。テストは、元の`run.sh`にこの4行がそれぞれ1回だけあること、複製との違いがちょうど4行であることを確かめる。
+
+| 区分 | case |
+| --- | --- |
+| 複製 | 4行がそれぞれ1回だけある（4件）、違いはちょうど4行（1件） |
+| 引数（12件） | 欠落、walltimeなし、0、1441、`12a`、`0120`、短いdigest、順序の入替え、余分な引数、未知のmode、modeなし。すべてexit 2で、照合の呼出しもsessionもlauncherもない |
+| e4が通る（10件） | exit 0。launcherが3つの値を受け取る。launcherの環境はJ-1の子環境と3つの値だけ（このテストの環境の`LEAK_CHECK`や`CUDA_VISIBLE_DEVICES`は届かない）。引数なし。GPUのコマンドを呼ばない。両方のgateが`--mode e4`と`v3_accepted`を含む。`check e4`に承認digest、walltime 120、HEAD、`input_check`の根が渡る。v3とprepareの部分がない。上限の表示。sessionが読取り専用 |
+| 開始gateの失敗（3件） | `stage5_diff`、`v3_accepted`、`pins`のどれかが失敗すると、launcherに到達せず、`check e4`も呼ばない |
+| launcherのexit 4 | `STOP: e4: exit_4`で止まり、終了gateは行わない（2件） |
+| 外側の上限 | `STOP: e4: time_limit`で止まり、process群が残らない（2件） |
+| 終了gateの失敗、照合の失敗 | `STOP: gate end`、`STOP: e4: check_of_this_run`（各1件） |
+| 既存のmode | v3：GPUの確認と記録があり、v3 launcherを起動し、e4の部分がない。prepare：P1、P2の順で、GPUなし（各2件） |
+| 本番の上限 | 元の`run.sh`の関数と定数で、W＝120なら7800秒、W＝1なら660秒（2件） |
+| 後始末 | このテストが起動したprocess群が残らない（1件） |
+
+**check test（95件、うち新しい41件）：**
+- `stage5_diff`の`e4`（4件）。pinsだけを許す。repositoryの根からのpathは拒否する。
+- `v3_accepted`（1件）。合成のsummaryは固定hashと違うので拒否する。
+- `e4`（26件）。正常と、次のそれぞれの拒否：停止、失敗コード、`failure.json`、100 KiB超、別のwalltime、walltimeを超えた秒、dirty、別のHEAD、一時記録の残存、161件、内容の変化、段階の欠落、規則・`train_stage5.sh`・check scriptsの値が固定値でないこと（形式は正しい64桁）、期待値がpinsと違うこと、pinsが承認値と違うこと、観測値の形式、余分なキー（resultとsummary）、pathのような値、launcherの行、承認digestがpinsファイルと違うこと、固定scriptが候補一覧と違うこと、2つの新しいディレクトリ。
+- `e4_record`（10件）。正常、`failure.json`、停止、一時記録の残存、記録の欠損、hashの不一致、run IDの形式。`main()`の出力は1行のJSONで、pathがなく、exit 4である（3件）。`main()`のcaseでは、共有側のrunがない段階で止まるので、本物のprivate領域には触れない。
+
+**既知の限界：** `run_test`は、照合スクリプトの判定を偽のinterpreterに置き換えている。照合の中身はcheck testで確かめる。両方を合わせて、外側の接続を確かめたと扱う（既存のcheck testだけでは接続を確かめたとは扱わない、§258.3-4）。実データ、本物のlauncher、本物の環境、private領域の書込みは、どちらも確かめない。
+
+### 264.5 `e4_record.py`（§258.3-5）
+
+- **対象：** `--run <run ID>`で指定したrunの既定の記録だけである。`/mnt/data/3d_projects/stage5_private_work/s5_19_v3/<run>/e4/input_check_record_DO_NOT_SHARE.json`をbyteとして読み、hashだけを取る。JSONとしては解釈せず、表示もしない。
+- **開く前の確認：** 共有summaryで、`status: pass`、`failure_code: null`、`final_record_temporary_left: false`、`failure.json`がないことを確かめる。満たさなければ、privateのファイルを開く前に固定コードで止まる。
+- **出力：** 通ったら、64桁とsummaryの`record_sha256`との一致。止まったら固定コードだけ。pathと例外の本文は出さない。
+- **配置：** `check.py`の「private領域を開かない」という性質を保つため、別のスクリプトにした。
+
+### 264.6 合成検査のコマンド（commitの後に実機で実行）
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+D=../docs/stage5/s5-19
+C=../.tmp/log_$(date +%y%m%d)_s264_check_test.log
+R=../.tmp/log_$(date +%y%m%d)_s264_run_test.log
+if [ -e "${C}" ] || [ -e "${R}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not run"
+elif ! printf '%s\n' \
+  "54553d0eb9660a6ab058dcb69c7f308df3f9c7c6ca6cf4afde29d6a30d097477  ${D}/stage5_s5_19_s19_8_run.sh" \
+  "c2faa358fab690b34de1d38c4c13d06c752b7a93a61208dfa0c6b7efc5634a5a  ${D}/stage5_s5_19_s19_8_check.py" \
+  "bc5b6862184df84a4209268419c0a0680eb3ac5093f2b40d0565daa3d5407e97  ${D}/stage5_s5_19_s19_8_check_test.py" \
+  "a168089b5ed5e4903e5514b04af5d492798dfdda81aad6b301f23b0e664fbcfc  ${D}/stage5_s5_19_s19_8_run_test.sh" \
+  "145ef6a7021befff885af6cf291f104ac5fc01acac928a10c161bb8e83941fd0  ${D}/stage5_s5_19_s19_8_e4_record.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  | sha256sum -c --quiet; then echo "files differ; not run"
+else
+  "${PY}" -I ${D}/stage5_s5_19_s19_8_check_test.py > "${C}" 2>&1; echo "exit=$?" >> "${C}"; tail -n 2 "${C}"
+  bash ${D}/stage5_s5_19_s19_8_run_test.sh > "${R}" 2>&1; echo "exit=$?" >> "${R}"; tail -n 2 "${R}"
+  echo "== tree after the tests (expected: clean)"; git status --porcelain --untracked-files=all; echo "(end)"
+fi
+```
+
+**期待する結果：**
+- check test：`{"cases": 95, "failed": 0, "summary": "s19_8_check_test"}`と`exit=0`
+- run test：`run_test: 43 passed, 0 failed`と`exit=0`
+- 作業ツリーはclean
+
+GPUも実データも使わない。run testは数十秒かかる見込みである（外側の上限の確認に約3秒、各caseでrun IDの秒を待つ）。
+
+### 264.7 管理側への依頼と次の作業
+
+1. §264.1〜264.5のコードを監査してほしい。
+2. ユーザーが§264.6を実行した後、本チャットが結果を照合して報告する。
+3. その後、E4の実行手順（`run.sh e4 --approved 7cfaf437…4690 --walltime 120`と`e4_record.py`）を提出し、実行承認を依頼する。
+
+E4の実行とS19-9の正式学習は、未承認である。既存の留保、旧結果、internal_testの封印を維持する。

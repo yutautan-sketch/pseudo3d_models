@@ -5,15 +5,20 @@
 #
 #   prepare --past none|<64 hex>   S8-1: P1 then P2 (CPU). A P1 that does not pass leaves P2 not started (232.2 J8-1).
 #   v3 --approved <64 hex>         S8-3: V3, E1 to E3 (GPU to itself). The approved digest of the filled pins.
+#   e4 --approved <64 hex> --walltime <minutes>
+#                                  E4: input_check (CPU only, report 258.3). The walltime the approval fixed (1 to 1440),
+#                                  given to the launcher, which enforces it; the outer limit is that plus 10 minutes.
 #
-# Neither value has a default, neither is derived here: --past is the user's statement (J8-2), --approved the digest
-# recorded by the approval (232.3-3). The steps:
+# No value has a default, none is derived here: --past is the user's statement (J8-2), --approved the digest recorded
+# by the approval (232.3-3), --walltime the time budget the user consented to (report 263.2). The steps:
 #
 #   gate  HEAD unchanged, clean, the formal V1 and V2 runs unchanged, the environment as J-1 (R1 of S19-7), and
 #         prepare: Stage5 equal to the fixed revision, the 98 listed hashes, the 34 sources of the accepted P1/P2 check
 #         v3:      Stage5 differs from the fixed revision in the pins file ONLY, the 97 other listed hashes, the pins
 #                  are the approved digest and filled for the formal runs (232.2 J8-3), then the GPU to itself
-#   stage the launcher in its own process group (R2 of S19-7), limit 900 s per P stage / 9000 s for V3 (J8-4)
+#         e4:      as v3, and the formal V3 run (report 256) unchanged; no GPU check, no GPU record
+#   stage the launcher in its own process group (R2 of S19-7), limit 900 s per P stage / 9000 s for V3 (J8-4) /
+#         (walltime + 10) min for E4 (report 263.2)
 #   check the new SHARED record of this stage only; the private area is never opened, listed or printed
 #   gate  again at the end
 #
@@ -22,6 +27,9 @@
 #
 #   cd /mnt/data/3d_projects/models/Stage5
 #   bash ../docs/stage5/s5-19/stage5_s5_19_s19_8_run.sh prepare --past none > ../.tmp/<log> 2>&1; echo "exit=$?" >> ../.tmp/<log>
+#
+# The constants below are fixed; nothing (environment, option) replaces them. The synthetic check of this script
+# (stage5_s5_19_s19_8_run_test.sh) runs a COPY in which only four named lines differ, and checks that.
 #
 # Exit 0 = every stage of the mode passed its launcher, its check and both gates (still not the acceptance);
 # 1 = stopped ("STOP: ..." says where); 2 = the arguments were refused, nothing was started.
@@ -45,6 +53,9 @@ V2_SUMMARY="../.tmp/s5_19_verify/v2_runs/20261109T015726Z/summary.json"
 PINS="checks/real_h5/s5_19_real_pins.json"
 PREPARE_ROOT="../.tmp/s5_19_verify/prepare"
 V3_ROOT="../.tmp/s5_19_verify/v3_runs"
+V3_SUMMARY="../.tmp/s5_19_verify/v3_runs/20261109T173211Z/summary.json"   # the formal V3 run (report 256)
+E4_ROOT="../.tmp/s5_19_verify/input_check"
+E4_EXTRA_MINUTES=10     # the outer limit of E4 is the approved walltime plus this (report 258.4, 263.2)
 P_LIMIT_SECONDS=900     # each P stage: the launcher's own limit is 10 minutes
 V3_LIMIT_SECONDS=9000   # 150 minutes for the V3 launcher (232.2 J8-4; the user's consent is part of the approval)
 GRACE_SECONDS=60
@@ -52,9 +63,11 @@ GRACE_SECONDS=60
 MODE="${1:-}"
 PAST=""
 APPROVED=""
+WALLTIME=""
 case "${MODE}" in
   prepare) [[ "$#" == "3" && "$2" == "--past" ]] && PAST="$3" ;;
   v3)      [[ "$#" == "3" && "$2" == "--approved" ]] && APPROVED="$3" ;;
+  e4)      [[ "$#" == "5" && "$2" == "--approved" && "$4" == "--walltime" ]] && APPROVED="$3" && WALLTIME="$5" ;;
 esac
 if [[ "${MODE}" == "prepare" ]] && ! [[ "${PAST}" == "none" || "${PAST}" =~ ^[0-9a-f]{64}$ ]]; then
   echo "Refusing to start: prepare --past none|<64 hex digits> (no default)"; exit 2
@@ -62,8 +75,12 @@ fi
 if [[ "${MODE}" == "v3" ]] && ! [[ "${APPROVED}" =~ ^[0-9a-f]{64}$ ]]; then
   echo "Refusing to start: v3 --approved <64 hex digits of the approved pins> (no default)"; exit 2
 fi
-if [[ "${MODE}" != "prepare" && "${MODE}" != "v3" ]]; then
-  echo "Refusing to start: give the mode, prepare or v3"; exit 2
+if [[ "${MODE}" == "e4" ]] && ! [[ "${APPROVED}" =~ ^[0-9a-f]{64}$ && "${WALLTIME}" =~ ^[1-9][0-9]{0,3}$ \
+    && "${WALLTIME}" -le 1440 ]]; then
+  echo "Refusing to start: e4 --approved <64 hex digits of the approved pins> --walltime <1 to 1440> (no default)"; exit 2
+fi
+if [[ "${MODE}" != "prepare" && "${MODE}" != "v3" && "${MODE}" != "e4" ]]; then
+  echo "Refusing to start: give the mode, prepare, v3 or e4"; exit 2
 fi
 
 SESSION=""
@@ -76,6 +93,7 @@ RUN_HEAD=""
 source "${LIB}" || { echo "STOP: cannot read ${LIB}"; exit 1; }
 
 fail() { echo "STOP: $*"; exit 1; }
+e4_limit_seconds() { echo $(( (WALLTIME + E4_EXTRA_MINUTES) * 60 )); }
 git_() { git --no-optional-locks "$@"; }
 check() { "${P}" -I "${CHECK}" "$@"; }
 
@@ -113,7 +131,7 @@ trap 'on_signal HUP' HUP
 cd "${STAGE5_DIR_FIXED}" || fail "stage5_dir_unavailable"
 [[ -x "${P}" ]] || fail "python_unavailable"
 for tool in setsid ps awk comm; do command -v "${tool}" > /dev/null || fail "${tool}_unavailable"; done
-[[ "${MODE}" == "prepare" ]] || command -v nvidia-smi > /dev/null || fail "nvidia-smi_unavailable"
+[[ "${MODE}" != "v3" ]] || command -v nvidia-smi > /dev/null || fail "nvidia-smi_unavailable"
 
 SESSION="../.tmp/s5_19_s19_8/$(date -u +%Y%m%dT%H%M%SZ)_${MODE}"
 mkdir -p "$(dirname "${SESSION}")" || fail "cannot create the session root"
@@ -122,9 +140,11 @@ mkdir "${SESSION}" || { SESSION=""; fail "session directory exists; refusing to 
 echo "== S19-8 session ${SESSION} (mode ${MODE})"
 echo "started $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 [[ "${MODE}" == "prepare" ]] && echo "independent past hash (J8-2, as given): ${PAST}"
-[[ "${MODE}" == "v3" ]] && echo "approved pins digest (as given): ${APPROVED}"
+[[ "${MODE}" != "prepare" ]] && echo "approved pins digest (as given): ${APPROVED}"
+[[ "${MODE}" == "e4" ]] && echo "E4 walltime (as given): ${WALLTIME} min; outer limit $(e4_limit_seconds) s, then TERM and KILL after ${GRACE_SECONDS} s"
 sha256sum "${SELF}" "${LIB}" "${LIB7}" "${CHECK}" "${CHECK6}" "${CHECK7}" "${BASELINE}" "${DRAFTS_LOG}" \
   "${V1_SUMMARY}" "${V2_SUMMARY}" "${PINS}" || fail "cannot hash the tools, records or pins"
+if [[ "${MODE}" == "e4" ]]; then sha256sum "${V3_SUMMARY}" || fail "cannot hash the formal V3 summary"; fi
 RUN_HEAD="$(git_ rev-parse HEAD)" || fail "rev-parse HEAD"
 echo "fixed source revision ${FIXED}"
 echo "run revision (HEAD)   ${RUN_HEAD}"
@@ -187,6 +207,9 @@ gate() {
     check candidates_pins --approved "${APPROVED}" || fail "gate ${tag}: candidates other than the pins, or the pins digest"
     check pins --file "${PINS}" --approved "${APPROVED}" || fail "gate ${tag}: the filled pins"
   fi
+  if [[ "${MODE}" == "e4" ]]; then
+    check v3_accepted --summary "${V3_SUMMARY}" || fail "gate ${tag}: the formal V3 run"
+  fi
   env_record > "${d}/env.txt" 2>&1 || { cat "${d}/env.txt"; fail "gate ${tag}: environment record"; }
   check env --record "${d}/env.txt" --baseline "${BASELINE}" || fail "gate ${tag}: environment differs"
   check v1 --summary "${V1_SUMMARY}" || fail "gate ${tag}: formal V1 summary"
@@ -228,11 +251,28 @@ check_v3() {  # CHECK_FN of s8_stage
   check v3 --log "${log}" --root "${V3_ROOT}" --before "${BEFORE}" --approved "${APPROVED}" --pins "${PINS}"
 }
 
+check_e4() {  # CHECK_FN of s8_stage
+  local log="$2"
+  grep -E '^\[input_check\] ' "${log}"
+  check e4 --log "${log}" --root "${E4_ROOT}" --before "${BEFORE}" --approved "${APPROVED}" --pins "${PINS}" \
+    --walltime "${WALLTIME}" --head "${RUN_HEAD}"
+}
+
 gate "${MODE}"
 if [[ "${MODE}" == "prepare" ]]; then
   if ! s8_in_order prepare_stage P1 P2; then
     fail "${S8_STOPPED_AT}: ${S8_WHY}; started: ${S8_STARTED[*]} (no later stage was started); the records are kept as they are"
   fi
+elif [[ "${MODE}" == "e4" ]]; then
+  # the private run directory (s5_19_v3/<UTC>) is shared with V3: wait past the newest run id of both shared roots
+  s8_after_newest "${V3_ROOT}" || fail "e4: not started (run_id_second_not_free)"
+  s8_after_newest "${E4_ROOT}" || fail "e4: not started (run_id_second_not_free)"
+  list_before "${E4_ROOT}" e4
+  s8_stage e4 "${SESSION}/e4.log" "$(e4_limit_seconds)" "${GRACE_SECONDS}" check_e4 \
+    env -i "${S7_ENV[@]}" CONFIRM_S5_19_E4=1 "S5_19_E4_WALLTIME_MINUTES=${WALLTIME}" \
+    "S5_19_APPROVED_PINS_SHA256=${APPROVED}" bash checks/real_h5/check_stage5_s5_19_inputs.sh
+  erc=$?
+  [[ "${erc}" == "0" ]] || fail "e4: ${S8_WHY}; the run is kept as it is"
 else
   gpu_record > "${SESSION}/gpu_before.txt" 2>&1 || { cat "${SESSION}/gpu_before.txt"; fail "GPU record before the run"; }
   cat "${SESSION}/gpu_before.txt"
