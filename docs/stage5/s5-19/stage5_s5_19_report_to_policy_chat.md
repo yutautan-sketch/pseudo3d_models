@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 279（§279：§278の同期、P1-A〜P1-Cの修正、合成検査の手順） |
+| 版 | 280（§280：修正後の合成検査の結果、更新した実行手順、再監査の依頼） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-8完了・E4受入済み（§273）。** S19-9段階Iの外側実装と合成検査65件・42件を確認（§278）。A-CMPのcase集合、共有出力・読取り境界、run記録の整合性に修正が必要。段階Iの正式学習実行は修正・合成再検査・再監査まで保留。P1-A〜P1-Cを外側ツールで修正（check test 107件、run test 47件）、合成検査の実行を依頼（§279）。K10-3時間予算はユーザー了承済み（§275.5）で再判断不要。既存留保とinternal_test封印を維持。 |
+| 状態 | **S19-8完了・E4受入済み（§273）。** S19-9段階Iの外側実装と合成検査65件・42件を確認（§278）。A-CMPのcase集合、共有出力・読取り境界、run記録の整合性に修正が必要。段階Iの正式学習実行は修正・合成再検査・再監査まで保留。P1-A〜P1-Cを外側ツールで修正（check test 107件、run test 47件）、合成検査はすべて通過（commit `e447ee1`、107件・47件）。更新した段階Iの実行手順を提出し、再監査と実行承認を依頼（§280）。K10-3時間予算はユーザー了承済み（§275.5）で再判断不要。既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -587,6 +587,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 277 | 2026-11-10 | §277に段階Iの合成検査の結果（commit `7019340`、check test 65件pass、run test 42件pass、本物のA-CMP・E4共有記録の照合を含む）と実行手順（外側ツール9件のhash確認、`stage5_s5_19_s19_9_run.sh phase1 --approved 7cfaf437…4690`）を記載し、コード監査と段階Iの1回の実行承認を依頼 |
 | 278 | 2026-11-10 | §278にS276〜277監査を追記。合成65件・42件とhash一致を確認。P1-A〜Cの修正を依頼し、段階I実行を再監査まで保留。時間予算の再了承は不要 |
 | 279 | 2026-11-10 | §279に§278の同期（管理書版188）とP1-A（A-CMPの67 caseを固定catalogと完全照合）、P1-B（共有前の厳密な型検査、runの外を読まない、privateのpathを含むエラー出力をprivateへ）、P1-C（ledgerの順序・件数、identityのhash、厳密な整数・bool）の修正、合成検査のコマンド（check test 107件、run test 47件）を記載 |
+| 280 | 2026-11-10 | §280に修正後の合成検査の結果（commit `e447ee1`、check test 107件pass、run test 47件pass）と、新しいhashの段階Iの実行手順を記載し、再監査と実行承認を依頼 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -12570,5 +12571,64 @@ fi
 ### 279.6 次の作業
 
 合成検査の結果を照合して報告し、§277.2の実行コマンドを新しいhashに直して提出する。そのうえで、管理側に再監査と、段階Iの実行承認の判断をお願いする。
+
+S19-9の実行は未承認である。既存の留保とinternal_testの封印を維持する。
+
+## 280. P1-A〜P1-Cの修正後の合成検査の結果、更新した実行手順、再監査の依頼（2026-11-10 JST）
+
+§279.5を実機で実行した。**check testは107件、run testは47件、すべて通った（どちらもexit 0）。** 本チャットはログ3本を全文で照合した。
+
+| ログ | SHA-256 | 内容 |
+| --- | --- | --- |
+| `.tmp/log_261110_s279_commit.log` | `24cb45f0d067099a90e4317a4aa572cd67b43a4278b1f55e4f03a56368f6ce3c` | commit `e447ee18daa567930db2a976a02fcdd5dcc01e51`（親`60f52b3`）。8ファイル、5件のhashはOK、clean、exit 0 |
+| `.tmp/log_261110_s279_check_test.log` | `f8396362890346928c3da559ecc621f80c4a4586cdd363133f32a945f4e2a1fb` | `"pass": true`が107行。`{"cases": 107, "failed": 0}`、exit 0 |
+| `.tmp/log_261110_s279_run_test.log` | `10c4dea5789740d770afb1bc3dd076372e295d5ccb3941243f76826bc4002003` | `pass`が47行、FAILは0行。`run_test: 47 passed, 0 failed`、exit 0 |
+
+**確認したこと：**
+- 既存の正常系（check testの65件、run testの42件）は、修正後もすべて通った。
+- §279.2〜279.4で加えた異常系（P1-Aの2件、P1-BとP1-Cのextractの40件、run testの境界の5件）も、すべて通った。
+
+テストの後の作業ツリーは、本チャットが現在のHEAD `e447ee1`で、cleanであることを確かめた。
+
+### 280.1 段階Iの実行手順（§277.2を置き換える）
+
+**前提と、止まった場合の扱い：** §277.2のとおりである。
+- 承認の同期と文書のcommitの後に、作業ツリーがcleanであることを確かめて実行する。
+- RUN_ROOTはないか、空であること。
+- 実行中は編集もcommitもせず、並行もさせない。切れない端末で実行する。
+- 各runの上限は90分、合計は13.5時間で、前後の処理は別。
+- 実行は1回だけで、自動の再実行も削除もしない。
+
+**変更点：** 新しいhashにした。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+D=../docs/stage5/s5-19
+L=../.tmp/log_$(date +%y%m%d)_s280_phase1.log
+if [ -e "${L}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not started"
+elif ! printf '%s\n' \
+  "ffce6421656d53905eed6d11911e4f601c05aca3db26178a7e39bbac893e3070  ${D}/stage5_s5_19_s19_9_run.sh" \
+  "5fb707a6af683f31d7d1044db8eb28a52a5d19aff397afe6e4a7c789c9ab8d65  ${D}/stage5_s5_19_s19_9_extract.py" \
+  "773319a13777d58cb34295e58db5b9559cf1305fd5ddfbca10a2a50c591816a5  ${D}/stage5_s5_19_s19_9_check.py" \
+  "5da029cb3a2fc9ecaaa166f6fd0388273eb7f508c9f438209685744d8f3a0848  ${D}/stage5_s5_19_s19_8_check.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  "145ef6a7021befff885af6cf291f104ac5fc01acac928a10c161bb8e83941fd0  ${D}/stage5_s5_19_s19_8_e4_record.py" \
+  "811e0a4e6f32f3ce2a4295d65cce9b6f66062a6e3c6c5df39d52b29b029e9e6d  ${D}/stage5_s5_19_s19_7_lib.sh" \
+  "c93a29223bec59a072c3003c55c1380c595ee1d7a8e6fdac06e41502203f5791  ${D}/stage5_s5_19_s19_6_check.py" \
+  "b85c09cd761165acb9efb6e87f7318d46a0ea99f53423a8a44c71eb494674b3d  ${D}/stage5_s5_19_s19_7_check.py" \
+  | sha256sum -c --quiet; then echo "outer tools differ; not started"
+else
+  bash ${D}/stage5_s5_19_s19_9_run.sh phase1 --approved 7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690 > "${L}" 2>&1
+  echo "exit=$?" >> "${L}"; tail -n 5 "${L}"
+fi
+```
+
+**期待する結果：** ログに`== S19-9 phase1: every run, its check and both gates passed`の行があり、最後の行が`exit=0`である。9 runの`phase1_run`の照合結果（秒数、サイズ）がログに出る。性能値とprivateのpathは出ない。
+
+### 280.2 管理側への依頼
+
+1. P1-A〜P1-Cの修正（§279）と、本節の合成検査の結果を再監査してほしい。
+2. §280.1の手順による段階Iの1回の実行を承認するかを判断してほしい。時間予算は§275.5で了承済みである。
 
 S19-9の実行は未承認である。既存の留保とinternal_testの封印を維持する。
