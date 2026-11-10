@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 276（§276：§275の同期、S19-9段階Iの外側の手順の実装、合成検査の手順） |
+| 版 | 277（§277：段階Iの合成検査の結果、実行手順、実行承認の依頼） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-8完了・E4受入済み（§273）。** S19-9計画のK10-1・2・5を採用、K10-4を暫定下限として条件付き採用（§275）。資源不足時の逐次停止、privateログ境界、予算見積りを補強して外側実装へ進む。K10-3の時間予算はユーザー了承済み（§275.5）。段階Iの外側の手順（run.sh、extract、check、check test 65件、run test 42件）を実装し、コード監査と合成検査を依頼（§276）。正式学習は未承認。既存留保とinternal_test封印を維持。 |
+| 状態 | **S19-8完了・E4受入済み（§273）。** S19-9計画のK10-1・2・5を採用、K10-4を暫定下限として条件付き採用（§275）。資源不足時の逐次停止、privateログ境界、予算見積りを補強して外側実装へ進む。K10-3の時間予算はユーザー了承済み（§275.5）。段階Iの外側の手順（run.sh、extract、check、check test 65件、run test 42件）を実装（§276）。合成検査はすべて通過（commit `7019340`）。段階Iの実行手順を提出し、コード監査と実行承認を依頼（§277）。正式学習は未承認。既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -584,6 +584,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 275 | 2026-11-10 | §275にS274計画監査・K10-1〜5回答を追記。private RUN_ROOT、共有制限、新規外側手順を採用。最終epochのresource_stops、private生ログ、容量・時間外挿の補強を指定。学習予算はユーザー了承待ち |
 | 275.1 | 2026-11-10 | §275.5にK10-3の時間予算へのユーザー了承を追記。現行の了承待ち表記を更新し、正式学習の実行承認は別途とする境界を維持 |
 | 276 | 2026-11-10 | §276に§275の同期（管理書版186）とS19-9段階Iの外側の手順（`stage5_s5_19_s19_9_run.sh` `c07723b7…bd74`、extract `41a2833b…bbb9`、check `81517c6e…55b0`、check test 65件、run test 42件）、P1〜P4の反映、合成検査のコマンドを記載 |
+| 277 | 2026-11-10 | §277に段階Iの合成検査の結果（commit `7019340`、check test 65件pass、run test 42件pass、本物のA-CMP・E4共有記録の照合を含む）と実行手順（外側ツール9件のhash確認、`stage5_s5_19_s19_9_run.sh phase1 --approved 7cfaf437…4690`）を記載し、コード監査と段階Iの1回の実行承認を依頼 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -12357,5 +12358,77 @@ check testは`Stage5/`から実行する。受入済みのA-CMPとE4の共有記
 
 1. §276.1〜276.5のコードを監査してほしい。
 2. 合成検査の結果を本チャットが照合して報告した後、段階Iの実行手順（`stage5_s5_19_s19_9_run.sh phase1 --approved 7cfaf437…4690`）を提出する。その時点で実行の承認を判断してほしい。時間予算は§275.5で了承済みである。
+
+S19-9の実行は未承認である。既存の留保とinternal_testの封印を維持する。
+
+## 277. 段階Iの合成検査の結果、実行手順、実行承認の依頼（2026-11-10 JST）
+
+§276.6を実機で実行した。**check testは65件、run testは42件、すべて通った（どちらもexit 0）。** 本チャットはログ3本を全文で照合した。本節では、§276のコード監査と、段階Iの実行承認をお願いする。
+
+### 277.1 ログ
+
+| ログ | SHA-256 | 内容 |
+| --- | --- | --- |
+| `.tmp/log_261110_s276_commit.log` | `7da332249abbec986192a7c01e61bdd0123861d8bcfc70e93d7e65aca04f1e00` | commit `70193403e3ca5a86d49b6bf4a6c111070700a00a`（親`80ecc20`）。8ファイル、新しい5件のhashはOK。Stage5の差はpinsだけ、clean、exit 0 |
+| `.tmp/log_261110_s276_check_test.log` | `52eb348c658965585243122ceca6f503ddc4b837245a26bee4632cd829a04cdf` | `"pass": true`が65行。`{"cases": 65, "failed": 0}`、exit 0 |
+| `.tmp/log_261110_s276_run_test.log` | `0fdcd7a42d8d3d62e357d1ca6195819b1df02e4407019364c233a9a0d6baa9b9` | `pass`が42行、FAILは0行。`run_test: 42 passed, 0 failed`、exit 0 |
+
+**主なcase：**
+- 受入済みのA-CMPとE4の、本物の共有記録の照合が通った（`acmp_accepted:the_formal_run_as_it_is`、`e4_accepted:the_accepted_run_as_it_is`）。改変した複製は拒否された。
+- exit 0でepoch 1が完了していて、`resource_stops`が空でないrunを拒否した（P1）。
+- extractの出力に、合成の性能値とpathが出ないことを確かめた。launcherの出力が共有側に出ず、privateのログにだけあることを確かめた（P2）。
+- 複製との違いがちょうど6行であることを確かめた。
+
+テストの後の作業ツリーの状態は端末に出しており、ログには残していない。本チャットが現在の作業ツリー（HEAD `7019340`）を見て、cleanであることを確かめた。
+
+### 277.2 段階Iの実行手順（承認されたら実行）
+
+**前提：**
+- 管理側の承認を同期し、文書をcommitしてから実行する。作業ツリーがcleanであること。
+- RUN_ROOT `/mnt/data/3d_projects/stage5_private_work/s5_19_formal/`がないか、空であること（スクリプトが確かめ、空でなければ何もせず止まる）。
+- 実行中は、文書の編集もcommitもしない。入力の更新、ほかのGPUの仕事、prepare、V3、E4と並行させない。
+- 接続が切れても止まらない端末（tmuxなど）で実行する。
+- **時間：** 各runの上限は90分、9 runの上限の合計は13.5時間。TERMの後60秒でKILLする。gate、回収、取出しは別にかかる（§275.5で了承済み）。
+- 実行は1回だけで、自動の再実行はしない。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+D=../docs/stage5/s5-19
+L=../.tmp/log_$(date +%y%m%d)_s277_phase1.log
+if [ -e "${L}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not started"
+elif ! printf '%s\n' \
+  "c07723b76bc38dd16921d1b2ba872cf09be6b85c61258945a8677139ed67bd74  ${D}/stage5_s5_19_s19_9_run.sh" \
+  "41a2833b4f3e922cd78e0309a35c4744be7a41b217d66e9344d8ca95aaabb9bf  ${D}/stage5_s5_19_s19_9_extract.py" \
+  "81517c6eb97b5462ed526817ec8d6634bb0acc4091e208f993223e6d6df755b0  ${D}/stage5_s5_19_s19_9_check.py" \
+  "5da029cb3a2fc9ecaaa166f6fd0388273eb7f508c9f438209685744d8f3a0848  ${D}/stage5_s5_19_s19_8_check.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  "145ef6a7021befff885af6cf291f104ac5fc01acac928a10c161bb8e83941fd0  ${D}/stage5_s5_19_s19_8_e4_record.py" \
+  "811e0a4e6f32f3ce2a4295d65cce9b6f66062a6e3c6c5df39d52b29b029e9e6d  ${D}/stage5_s5_19_s19_7_lib.sh" \
+  "c93a29223bec59a072c3003c55c1380c595ee1d7a8e6fdac06e41502203f5791  ${D}/stage5_s5_19_s19_6_check.py" \
+  "b85c09cd761165acb9efb6e87f7318d46a0ea99f53423a8a44c71eb494674b3d  ${D}/stage5_s5_19_s19_7_check.py" \
+  | sha256sum -c --quiet; then echo "outer tools differ; not started"
+else
+  bash ${D}/stage5_s5_19_s19_9_run.sh phase1 --approved 7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690 > "${L}" 2>&1
+  echo "exit=$?" >> "${L}"; tail -n 5 "${L}"
+fi
+```
+
+**期待する結果：**
+- ログに`== S19-9 phase1: every run, its check and both gates passed`の行がある。その後にsessionのhashの一覧が続き、最後の行が`exit=0`である。
+- 9 runそれぞれについて、`phase1_run`の照合結果（秒数、サイズ）がログに出る。性能値は出ない。
+
+**止まった場合：**
+- 止まったrunより後の条件は始めない。それまでに完了したrunは保持する。
+- RUN_ROOTを空にするための削除や、別のrootでのやり直しはしない（§275.4）。
+- ログ（共有）を提出してほしい。privateのログと記録は、実機に残す。
+- 再実行や、`restart_before_first_epoch`による続きの実行は、別に判断を受ける。
+
+**提出してほしいもの：** ログのpath。sessionはログに出る。本チャットが、ログ全文、session、9 runの取出しの結果を照合し、予算gateの材料をまとめる（§274.5、§275.3）。予算gateの材料は、armごとの時間、残り531 epochの見積り、diskとRAMである。
+
+### 277.3 管理側への依頼
+
+1. §276のコードと、本節の合成検査の結果を監査してほしい。
+2. §277.2の手順による段階Iの1回の実行を承認するかを判断してほしい。
 
 S19-9の実行は未承認である。既存の留保とinternal_testの封印を維持する。
