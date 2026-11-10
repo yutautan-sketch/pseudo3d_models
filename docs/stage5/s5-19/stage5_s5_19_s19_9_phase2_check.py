@@ -202,13 +202,15 @@ def cmd_phase2_run(a) -> dict:
         problems.append("epochs_longer_than_the_attempt")
     if not c9._count(x["run_dir_bytes"]) or x["run_dir_bytes"] < sum(e["checkpoint_bytes"] for e in epochs):
         problems.append("run_dir_bytes")
+    out = {"check": where, "status": x["status"], "problems": problems}
+    if problems:   # the summary below only from records that passed every check (no crash on a refused one)
+        return out
     totals = [e["seconds"]["epoch_total"] for e in epochs[1:]]
-    out = {"check": where, "status": x["status"], "attempt_seconds": x["attempt_seconds"],
-           "finalize_seconds": x["finalize_seconds"], "epoch_seconds_min_max": [min(totals), max(totals)],
-           "fixed_epoch_validation_seconds": {str(e["epoch"]): e["seconds"]["validation"] for e in epochs if e["fixed"]},
-           "gpu_peak_reserved_max": max(e["resources"]["gpu_peak_reserved_bytes"] for e in epochs),
-           "run_dir_bytes": x["run_dir_bytes"]}
-    return {**out, "problems": problems}
+    return {**out, "attempt_seconds": x["attempt_seconds"], "finalize_seconds": x["finalize_seconds"],
+            "epoch_seconds_min_max": [min(totals), max(totals)],
+            "fixed_epoch_validation_seconds": {str(e["epoch"]): e["seconds"]["validation"] for e in epochs if e["fixed"]},
+            "gpu_peak_reserved_max": max(e["resources"]["gpu_peak_reserved_bytes"] for e in epochs),
+            "run_dir_bytes": x["run_dir_bytes"]}
 
 
 def c8_hex(value) -> bool:

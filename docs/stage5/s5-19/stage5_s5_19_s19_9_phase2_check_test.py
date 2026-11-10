@@ -438,6 +438,7 @@ phase2_alter("an_epoch_key_added", lambda x: x["epochs"][4].update(validation_ap
 phase2_alter("fixed_flag_wrong", lambda x: x["epochs"][5].update(fixed=True), "epoch_6:identity")
 phase2_alter("a_resource_missing", lambda x: x["epochs"][3]["resources"].update(gpu_peak_reserved_bytes=None),
              "epoch_4:resources_not_all_recorded")
+phase2_alter("seconds_a_string", lambda x: x["epochs"][7]["seconds"].update(train="1440"), "epoch_8:seconds")
 
 
 def other_session(w: World) -> None:
@@ -457,7 +458,9 @@ world(other_session)
 
 
 def untouched(w: World) -> None:
-    p1root = w.base / "again"
+    # the same run written again under a root of the same name length: run.json (which holds the root) has the same
+    # size, so run_dir_bytes agrees as it does when the real run directory is read again in place
+    p1root = w.base / "phase1_rooX"
     build(p1root, "C0", APS, stop_after=1)
     rc, out = run_extract(EXTRACT1, p1root)
     path = w.base / "now.json"

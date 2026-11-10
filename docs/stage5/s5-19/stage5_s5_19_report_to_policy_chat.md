@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 285（§285：§284の同期、段階IIの外側の手順（phase2）の実装、合成検査の手順） |
+| 版 | 286（§286：phase2の合成検査の結果（2件の失敗）と修正） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-8完了・E4受入済み（§273）。S19-9段階Iの正式9 run・各epoch 1を受入（§284）。** 共有session49件と両gate・9 runの完了を確認。段階IIの外側手順実装・合成検査準備を承認。段階IIの171epochは各run最大10.5時間・合計94.5時間の予算をユーザー了承済み（§284.6）。段階IIの学習開始はコード・合成結果・具体手順の監査後に承認。seed 100/200の残り360epochの予算・実行は段階II完了時に判断し、全体287.4時間の案は承認済み枠と扱わない。phase2の外側の手順（run、extract、check、check test 78件、run test 41件）を実装し、合成検査の実行を依頼（§285）。既存留保とinternal_test封印を維持。 |
+| 状態 | **S19-8完了・E4受入済み（§273）。S19-9段階Iの正式9 run・各epoch 1を受入（§284）。** 共有session49件と両gate・9 runの完了を確認。段階IIの外側手順実装・合成検査準備を承認。段階IIの171epochは各run最大10.5時間・合計94.5時間の予算をユーザー了承済み（§284.6）。段階IIの学習開始はコード・合成結果・具体手順の監査後に承認。seed 100/200の残り360epochの予算・実行は段階II完了時に判断し、全体287.4時間の案は承認済み枠と扱わない。phase2の外側の手順（run、extract、check、check test 78件、run test 41件）を実装し、合成検査の実行を依頼（§285）。run test 41件pass、check testは2件失敗（照合スクリプトの要約の型エラー、テストのroot名）、修正しcheck testの再実行を依頼（§286）。既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -594,6 +594,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 284 | 2026-11-10 | §284にS282〜283監査・判断1〜5への回答を追記。段階I受入、段階II外側実装を承認。全体暫定予算と段階II上限はユーザー了承待ち、学習実行は別途判断 |
 | 284.1 | 2026-11-10 | §284.6にユーザー判断を追記。段階II171epochの時間予算を了承済みへ更新。残り360epochは段階II完了時に判断し、全体予算の一括承認とはしない |
 | 285 | 2026-11-10 | §285に§284の同期（管理書版192）と段階IIの外側の手順（`phase2_run.sh` `623b8101…9c4d`、extract `abefc093…480f`、check `7ad1a1e3…6ecc`、check test 78件、run test 41件。段階Iのファイルは変えず再利用）、合成検査のコマンドを記載 |
+| 286 | 2026-11-10 | §286にphase2の合成検査の結果（commit `1bc32ea`、run test 41件pass、check test 76件pass・2件FAIL）、原因（照合スクリプトの要約が不正値でTypeError、テストのrootの名前の長さでrun_dir_bytesが変化）と修正（check `11b5f293…1859`、check test 79件 `00dc3af2…27c1`）、再実行のコマンドを記載 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -13041,3 +13042,61 @@ check testは`Stage5/`から実行する（受入済みの段階Iのsessionを�
 合成検査の結果を照合して報告し、段階IIの実行手順（`stage5_s5_19_s19_9_phase2_run.sh phase2 --approved 7cfaf437…4690`）を提出する。そのうえで、コードの監査と、段階IIの実行承認をお願いする。
 
 段階IIの学習の開始は未承認である。段階IIIとIVは、段階IIの完了の後に判断する。既存の留保とinternal_testの封印を維持する。
+
+## 286. phase2の合成検査の結果（2件の失敗）と修正（2026-11-10 JST）
+
+§285.5を実機で実行した。**run testは41件すべて通った（exit 0）。check testは78件のうち2件が失敗した（exit 1）。** 原因を特定し、照合スクリプトとcheck testを直した。check testの再実行をお願いする。
+
+### 286.1 ログ
+
+| ログ | SHA-256 | 内容 |
+| --- | --- | --- |
+| `.tmp/log_261110_s285_commit.log` | `0dbc2bda9a236b79017d2f4ec00228248cff091bce093a3f0a1ab6b845bff1cb` | commit `1bc32ea1a71c25ffc7ddb564ec192d8ad6f34e36`（親`12a5110`）。8ファイル、hashはOK、clean、exit 0 |
+| `.tmp/log_261110_s285_check_test.log` | `9808b8e5e9e3e983046211976d1129ff35b5901db7e7b473f3851b52ff9c877a` | 76件pass、2件FAIL、`{"cases": 78, "failed": 2}`、exit 1 |
+| `.tmp/log_261110_s285_run_test.log` | `5f27ffc40fb0bbad9a18696cae55b3c744110c2905a7424fbb66a3db0b3fc50c` | `run_test: 41 passed, 0 failed`、exit 0 |
+
+### 286.2 原因と修正
+
+1. **`phase2_run:a_resource_missing`（照合スクリプトの不具合）：**
+   - **症状：** 資源の値がNoneの記録で、`resources_not_all_recorded`を記録した後、結果の要約を作る`max()`がNoneで型エラーになった。そのため、照合は`exception:TypeError`で終わった。拒否はされていた（okにはならなかった）が、固定の理由が出なかった。
+   - **修正：** 結果の要約（秒数の範囲、固定epochのvalidationの秒数、GPU peakの最大など）は、すべての検査を通った記録からだけ作る。問題があれば、固定の理由だけを返す。
+   - **追加したcase：** 同じ種類の不正値で落ちないことを確かめるため、秒数が文字列の場合（`epoch_8:seconds`）を1件加えた。
+2. **`untouched:the_same_phase1_run`（テストの不具合）：**
+   - **症状：** 段階Iのextractの出力は`run_dir_bytes`を含み、その中の`run.json`には出力先のpath（root）が書かれている。テストは、比べる2つのrunを名前の長さが違うroot（`phase1_root`と`again`）に作ったため、`run.json`のサイズが違い、出力が一致しなかった。
+   - **本番への影響：** 本番の`untouched`は、同じ正式のRUN_ROOTを読み直して比べるので、この差は生じない。
+   - **修正：** テストで、同じ長さの名前のroot（`phase1_rooX`）に作るようにした。変わった場合と、差し替えた基準の拒否のcaseは、そのまま残している。
+
+### 286.3 変更したファイル
+
+| ファイル | SHA-256（前） |
+| --- | --- |
+| `stage5_s5_19_s19_9_phase2_check.py` | `11b5f293af4fe58fc12c82dbde5b3af0649f0a9c4d5903d9c1a41d97c69d1859`（`7ad1a1e3…6ecc`） |
+| `stage5_s5_19_s19_9_phase2_check_test.py` | `00dc3af221b4e28f171a1cdc03cb8fba69951f892ec0cacc8dd77791025927c1`（`a0e57faf…0c87`）、79件 |
+
+`phase2_run.sh`、`phase2_extract.py`、`phase2_run_test.sh`は変えていない。run testは、照合スクリプトの判定を偽のinterpreterで置き換えているので、照合スクリプトの変更の影響を受けない。41件の合格はそのまま有効である。
+
+### 286.4 check testの再実行のコマンド（commitの後）
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+D=../docs/stage5/s5-19
+C=../.tmp/log_$(date +%y%m%d)_s286_check_test.log
+if [ -e "${C}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not run"
+elif ! printf '%s\n' \
+  "abefc0937777a65ab167472590c47b9535bda3dd699ef6a48210a0b27c31480f  ${D}/stage5_s5_19_s19_9_phase2_extract.py" \
+  "11b5f293af4fe58fc12c82dbde5b3af0649f0a9c4d5903d9c1a41d97c69d1859  ${D}/stage5_s5_19_s19_9_phase2_check.py" \
+  "00dc3af221b4e28f171a1cdc03cb8fba69951f892ec0cacc8dd77791025927c1  ${D}/stage5_s5_19_s19_9_phase2_check_test.py" \
+  "5fb707a6af683f31d7d1044db8eb28a52a5d19aff397afe6e4a7c789c9ab8d65  ${D}/stage5_s5_19_s19_9_extract.py" \
+  "773319a13777d58cb34295e58db5b9559cf1305fd5ddfbca10a2a50c591816a5  ${D}/stage5_s5_19_s19_9_check.py" \
+  | sha256sum -c --quiet; then echo "files differ; not run"
+else
+  "${PY}" -I ${D}/stage5_s5_19_s19_9_phase2_check_test.py > "${C}" 2>&1; echo "exit=$?" >> "${C}"; tail -n 2 "${C}"
+  echo "== tree after the test (expected: clean)"; git status --porcelain --untracked-files=all; echo "(end)"
+fi
+```
+
+**期待する結果：** `{"cases": 79, "failed": 0, …}`と`exit=0`、作業ツリーはclean。
+
+段階IIの学習の開始は未承認である。既存の留保とinternal_testの封印を維持する。
