@@ -15,7 +15,9 @@
 #              before  the run is still exactly what phase 1 accepted: the phase-1 extract read again equals its extract
 #                      in the accepted session, byte for byte (no other run, no epoch 1 made again); the time already
 #                      used plus the remaining runs at the largest time seen so far (19 x 1575 s before the first) fits
-#                      the approved 94.5 hours, else the sequence is held (report 284.4); disk, RAM, the GPU (P4)
+#                      the approved 94.5 hours, else the sequence is held (report 284.4); disk, RAM, the GPU (P4).
+#                      The time counted is the launcher's only (start to end and collection); the extract and the checks
+#                      after it are measured and printed apart (report 288.3 P2-R2)
 #              run     the launcher (MODE=resume, STOP_AFTER_EPOCH=20) in its own process group, limit 37800 s, then TERM
 #                      and KILL after 60 s (report 284.6); its output goes to the PRIVATE log directory
 #              check   the private records read by stage5_s5_19_s19_9_phase2_extract.py (enumerated fields only, no AP,
@@ -89,6 +91,7 @@ SAMPLER=""
 RUN_HEAD=""
 USED_SECONDS=0
 ESTIMATE_SECONDS="${FIRST_ESTIMATE_SECONDS}"
+LAUNCHER_END=""
 PRIVATE_LOGS=""
 PRIVATE_ERR="/dev/null"
 
@@ -222,6 +225,7 @@ resources_ok() {  # $1 = label; on the run root (report 275.2 P4)
 
 check_phase2() {  # CHECK_FN of s8_stage: the private records, read by the phase-2 extract, then the shared check
   local name="$1"
+  LAUNCHER_END="$(date +%s)"   # s8_stage calls this right after the launcher ended (report 288.3 P2-R2)
   "${P}" -I "${EXTRACT2}" --run-root "${RUN_ROOT}" --preset "${name}" --seed "${SEED}" > "${SESSION}/run_${name}.json" \
     2>> "${PRIVATE_ERR}"
   check10 phase2_run --extract "${SESSION}/run_${name}.json" --preset "${name}" --approved "${APPROVED}" \
@@ -229,7 +233,7 @@ check_phase2() {  # CHECK_FN of s8_stage: the private records, read by the phase
 }
 
 phase2_stage() {  # STAGE_FN of s8_in_order
-  local name="$1" rc t0 t1 remaining
+  local name="$1" rc t0 t1 remaining launcher
   if [[ ! -d "${RUN_ROOT}/s519_${name}_seed${SEED}" ]]; then S8_WHY="run_directory_missing"; echo "${name}: not started (${S8_WHY})"; return 1; fi
   # still exactly what phase 1 accepted (report 284.4)
   "${P}" -I "${EXTRACT}" --run-root "${RUN_ROOT}" --preset "${name}" --seed "${SEED}" > "${SESSION}/before_${name}.json" \
@@ -245,15 +249,19 @@ phase2_stage() {  # STAGE_FN of s8_in_order
   if ! resources_ok "before_${name}"; then S8_WHY="resources_before"; echo "${name}: not started (${S8_WHY})"; return 1; fi
   gpu_record > "${SESSION}/gpu_before_${name}.txt" 2>&1
   if ! check8 gpu --record "${SESSION}/gpu_before_${name}.txt"; then S8_WHY="gpu_not_to_itself"; echo "${name}: not started (${S8_WHY})"; return 1; fi
+  LAUNCHER_END=""
   t0="$(date +%s)"
   s8_stage "${name}" "${PRIVATE_LOGS}/${name}.log" "${RUN_LIMIT_SECONDS}" "${GRACE_SECONDS}" check_phase2 \
     env -i "${S7_ENV[@]}" "PRESET=${name}" "SEED=${SEED}" "RUN_ROOT=${RUN_ROOT}" MODE=resume STOP_AFTER_EPOCH=20 \
     "INPUT_CHECK_RECORD=${INPUT_CHECK_RECORD}" "APPROVED_PINS_SHA256=${APPROVED}" CONFIRM=1 bash train_stage5_s5_19.sh
   rc=$?
   t1="$(date +%s)"
-  USED_SECONDS=$(( USED_SECONDS + t1 - t0 ))
-  (( t1 - t0 > ESTIMATE_SECONDS )) && ESTIMATE_SECONDS=$(( t1 - t0 ))
-  echo "${name}: launcher ${t0}..${t1} ($(( t1 - t0 )) s); used ${USED_SECONDS} s of ${BUDGET_SECONDS} s"
+  # the budget counts the launcher only (start to its end and collection); the extract and checks after it are apart
+  # (report 284.6, 288.3). Without a check (time limit, interruption) the stage is the launcher.
+  launcher=$(( ${LAUNCHER_END:-${t1}} - t0 ))
+  USED_SECONDS=$(( USED_SECONDS + launcher ))
+  (( launcher > ESTIMATE_SECONDS )) && ESTIMATE_SECONDS="${launcher}"
+  echo "${name}: launcher ${launcher} s, extract and checks $(( t1 - ${LAUNCHER_END:-${t1}} )) s; launcher time used ${USED_SECONDS} s of ${BUDGET_SECONDS} s"
   if [[ "${rc}" != "0" ]]; then echo "${name}: not passed (${S8_WHY})"; return 1; fi
   if ! resources_ok "after_${name}"; then S8_WHY="resources_after"; echo "${name}: stopped after its run (${S8_WHY})"; return 1; fi
   return 0

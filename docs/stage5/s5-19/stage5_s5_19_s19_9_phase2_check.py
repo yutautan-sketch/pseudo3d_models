@@ -17,7 +17,9 @@ Each subcommand prints one JSON line and exits 0 (ok) or 1 (not ok); the accepta
                                    record and the pins D at HEAD H, clean; epoch 1 the accepted one (manifest,
                                    checkpoint, seconds, resources, input check, git); 20 epochs, the fixed ones flagged,
                                    no resource_stops in any, every resource recorded; run_complete with aux status
-                                   "selected"; times within S; the exact keys, no metric, nothing path-like
+                                   "selected"; the three fixed-epoch evaluations verified against the evaluation
+                                   contract (privately, by the extract); times within S; the exact keys, no metric,
+                                   nothing path-like
 """
 from __future__ import annotations
 
@@ -48,7 +50,8 @@ PHASE1_EXTRACTS = {   # report 283.1 / 284.1: the session files as accepted
 TOTAL, FIXED = 20, (5, 10, 20)
 EXTRACT_SCHEMA = "s5_19_phase2_extract_v1"
 KEYS = {"schema", "logical_run_id", "preset", "seed", "output_dir_is_the_run_root", "init_artifact_sha256", "attempts",
-        "attempt_ids", "attempt_end", "stop_records", "a001", "a002", "status", "epochs", "aux_status",
+        "attempt_ids", "attempt_end", "stop_records", "a001", "a002", "status", "epochs", "fixed_evaluations_verified",
+        "aux_status",
         "aux_best_sha256", "finalize_seconds", "attempt_seconds", "run_dir_bytes"}
 EPOCH_KEYS = {"epoch", "attempt_id", "fixed", "manifest_sha256", "checkpoint_sha256", "checkpoint_bytes", "seconds",
               "resources", "resource_stops", "disk_need_remaining_bytes"}
@@ -194,6 +197,8 @@ def cmd_phase2_run(a) -> dict:
             (base["manifest_sha256"], base["checkpoint_sha256"], base["checkpoint_bytes"], base["seconds"],
              base["resources"], base["resource_stops"], base["disk_need_remaining_bytes"]):
         problems.append("epoch_1_not_the_accepted_one")
+    if x["fixed_evaluations_verified"] != len(FIXED) or type(x["fixed_evaluations_verified"]) is not int:
+        problems.append("fixed_evaluations_not_verified")
     if x["aux_status"] != "selected" or not c8_hex(x["aux_best_sha256"]):
         problems.append("aux_best")
     if not c9._seconds(x["finalize_seconds"], a.limit_seconds) or not c9._seconds(x["attempt_seconds"], a.limit_seconds):
@@ -208,7 +213,9 @@ def cmd_phase2_run(a) -> dict:
     totals = [e["seconds"]["epoch_total"] for e in epochs[1:]]
     return {**out, "attempt_seconds": x["attempt_seconds"], "finalize_seconds": x["finalize_seconds"],
             "epoch_seconds_min_max": [min(totals), max(totals)],
-            "fixed_epoch_validation_seconds": {str(e["epoch"]): e["seconds"]["validation"] for e in epochs if e["fixed"]},
+            # seconds.validation at a fixed epoch is validation AND sanity3 together (report 288.4), not sanity3 alone
+            "fixed_epoch_validation_and_sanity3_seconds": {str(e["epoch"]): e["seconds"]["validation"]
+                                                           for e in epochs if e["fixed"]},
             "gpu_peak_reserved_max": max(e["resources"]["gpu_peak_reserved_bytes"] for e in epochs),
             "run_dir_bytes": x["run_dir_bytes"]}
 

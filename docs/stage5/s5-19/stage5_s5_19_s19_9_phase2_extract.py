@@ -17,6 +17,11 @@ A complete phase 2 is, in the PRIVATE run directory:
               latest names epoch 20; aux_best.json equals what Policy 6.3 selects from the 20 APs (largest, earliest on a
               tie) and is the file run_complete names; no pointer was repaired
   directory   epochs/ holds epoch_0001..epoch_0020 only (no incomplete epoch set aside), no stop record
+  evaluation  (report 288.2 P2-R1) each fixed epoch's evaluation, and a provisional best's that is kept, against the
+              evaluation contract of the fixed source: provenance of this run, attempt, preset, seed, epoch and
+              checkpoint hash, its label and collection (validation + train_sanity at a fixed epoch, validation only
+              otherwise), window 16/8/tail, 18 validation and 3 train_sanity videos each predicted or empty, the
+              artifacts, coverage and predictions named and present, and nothing else in the directory
 
 The APs are read here, privately, only for these checks. NEVER printed (report 275.1 K10-2, 284.4): an AP, a loss, the
 best epoch, which epochs updated the best, how many were pruned, a path, an identity, exception text. Printed: the
@@ -51,6 +56,13 @@ TOTAL, FIXED = 20, (5, 10, 20)
 EVENTS = ("attempt_start", "epoch_complete", "attempt_end", "run_complete")
 RETENTION_KEYS = {"utc", "attempt_id", "epoch", "reason", "superseded_by_epoch", "superseded_by_manifest_sha256", "files"}
 AUX_KEYS_SELECTED = {"status", "epoch", "ap", "manifest_sha256", "label", "alias_of_fixed_epoch", "evaluation_label"}
+# the evaluation contract of the fixed source (stage5/s519/records.py writes it, stage5/s519/evaluation_records.py
+# verify_evaluation_directory reads it; restated here with the standard library only, report 288.2 P2-R1)
+EVAL_SCHEMA = "stage5_s5_19_evaluation_provenance_v1"
+EVAL_PROVENANCE, EVAL_COVERAGE = "evaluation_provenance.json", "artifact_coverage_DO_NOT_SHARE.json"
+EVAL_ARTIFACTS = ("summary.json", "h5_metrics.csv", "window_metrics.csv")
+EVAL_WINDOW = {"size": 16, "stride": 8, "include_tail": True}
+SPLIT_VIDEOS = {"validation": 18, "train_sanity": 3}
 IDENTITY = p1.IDENTITY
 
 
@@ -102,6 +114,96 @@ def _start(start: dict, meta: dict, *, attempt: str, mode: str, next_epoch: int,
     return {"input_check": {k: ic[k] for k in ("record_sha256", "input_content_fingerprint", "pins_sha256",
                                                "recompute_seconds")},
             "startup_seconds": startup, "git": {"head": git.get("head"), "dirty": git.get("dirty")}}
+
+
+def _evaluation(run, epoch: int, listed: dict, *, preset: str, seed: int, attempt: str, checkpoint_sha256: str,
+                meta: dict, run_id: str) -> None:
+    """The evaluation directory of one epoch against the evaluation contract (report 288.2 P2-R1): a fixed epoch holds
+    validation + train_sanity under its fixed label, a provisional best validation only under its _best label; the
+    record names this run, attempt, preset, seed, epoch and checkpoint; its artifacts, coverage and predictions are the
+    files it names and the files on disk, which are exactly the manifest's evaluation files. Read privately; a stop
+    names the first failing part only."""
+    fixed = epoch in FIXED
+    label = f"{preset}_s{seed:03d}_e{epoch:02d}" + ("" if fixed else "_best")
+    collection = "validation+train_sanity" if fixed else "validation"
+    splits = {"validation", "train_sanity"} if fixed else {"validation"}
+    base = f"epochs/epoch_{epoch:04d}/evaluation"
+    root = run.inside(base)
+    on_disk = set()
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise Stop("path_outside_the_run")
+        if path.is_file():
+            on_disk.add(str(path.relative_to(run.root)))
+    if on_disk != {k for k in listed if k.startswith(base + "/")}:
+        raise Stop("evaluation_files_not_the_manifest_ones")
+    rec = run.json(f"{base}/{EVAL_PROVENANCE}", "evaluation_provenance_unreadable")
+    if not isinstance(rec, dict) or rec.get("schema") != EVAL_SCHEMA or rec.get("generation") != "training_retained" \
+            or rec.get("producer") != "train_stage5_s5_19" or rec.get("label") != label \
+            or rec.get("collection") != collection:
+        raise Stop("evaluation_label_or_collection")
+    r = rec.get("run") if isinstance(rec.get("run"), dict) else {}
+    if r.get("logical_run_id") != run_id or r.get("attempt_id") != attempt or r.get("preset") != preset \
+            or not is_int(r.get("run_seed"), seed) or any(r.get(k) != meta[k] for k in IDENTITY) \
+            or rec.get("split_manifest_sha256") != meta["split_manifest_sha256"]:
+        raise Stop("evaluation_run")
+    ck = rec.get("checkpoint") if isinstance(rec.get("checkpoint"), dict) else {}
+    if not is_int(ck.get("epoch"), epoch) or ck.get("sha256") != checkpoint_sha256 or ck.get("file_name") != "checkpoint.pt":
+        raise Stop("evaluation_checkpoint")
+    if rec.get("window") != EVAL_WINDOW:
+        raise Stop("evaluation_window")
+    artifacts = rec.get("artifacts_sha256") if isinstance(rec.get("artifacts_sha256"), dict) else {}
+    if set(artifacts) != set(EVAL_ARTIFACTS) or any(run.sha256(f"{base}/{n}") != d for n, d in artifacts.items()):
+        raise Stop("evaluation_artifacts")
+    if rec.get("coverage_sha256") != run.sha256(f"{base}/{EVAL_COVERAGE}"):
+        raise Stop("evaluation_coverage")
+    videos = rec.get("videos") if isinstance(rec.get("videos"), dict) else {}
+    if set(videos) != splits:
+        raise Stop("evaluation_videos")
+    for split in splits:
+        v = videos[split] if isinstance(videos[split], dict) else {}
+        names = v.get("empty_video_names")
+        if not (is_int(v.get("listed"), SPLIT_VIDEOS[split]) and is_int(v.get("predicted")) and is_int(v.get("empty"))
+                and v["predicted"] + v["empty"] == v["listed"] and isinstance(names, list) and len(names) == v["empty"]):
+            raise Stop("evaluation_videos")
+    roles = rec.get("roles") if isinstance(rec.get("roles"), dict) else {}
+    val = roles.get("validation") if isinstance(roles.get("validation"), dict) else {}
+    sanity = roles.get("train_sanity")
+    if not is_int(val.get("n_videos"), SPLIT_VIDEOS["validation"]) or not is_hex(val.get("identity_sha256")):
+        raise Stop("evaluation_roles")
+    if fixed:
+        if not (isinstance(sanity, dict) and is_int(sanity.get("n_videos"), SPLIT_VIDEOS["train_sanity"])
+                and is_hex(sanity.get("list_file_sha256"))):
+            raise Stop("evaluation_roles")
+    elif sanity is not None:
+        raise Stop("evaluation_roles")
+    predictions = rec.get("predictions_sha256") if isinstance(rec.get("predictions_sha256"), dict) else {}
+    npz = {k[len(base) + 1:] for k in on_disk if k.startswith(f"{base}/predictions/")}
+    if set(predictions) != npz:
+        raise Stop("evaluation_predictions")
+    for name, digest in predictions.items():
+        parts = Path(name).parts
+        if len(parts) != 3 or parts[0] != "predictions" or parts[1] not in splits or not parts[2].endswith(".npz") \
+                or run.sha256(f"{base}/{name}") != digest:
+            raise Stop("evaluation_predictions")
+    for split in splits:
+        if sum(1 for name in predictions if Path(name).parts[1] == split) != videos[split]["predicted"]:
+            raise Stop("evaluation_predictions")
+    coverage = run.json(f"{base}/{EVAL_COVERAGE}", "evaluation_coverage")
+    entries = coverage.get("entries") if isinstance(coverage, dict) else None
+    want_ids = sum(SPLIT_VIDEOS[sp] for sp in splits)
+    if not isinstance(entries, list) or sorted(str(e.get("artifact_name")) for e in entries if isinstance(e, dict)) \
+            != sorted(EVAL_ARTIFACTS) or not all(e.get("sha256") == artifacts.get(e.get("artifact_name"))
+                                                 and isinstance(e.get("video_identities"), list)
+                                                 and len(set(map(str, e["video_identities"]))) == want_ids
+                                                 for e in entries):
+        raise Stop("evaluation_coverage")
+    summary = run.json(f"{base}/summary.json", "evaluation_summary")
+    s519 = summary.get("s519") if isinstance(summary, dict) and isinstance(summary.get("s519"), dict) else {}
+    if not is_int(summary.get("checkpoint_epoch") if isinstance(summary, dict) else None, epoch) \
+            or s519.get("label") != label or s519.get("collection") != collection or s519.get("preset") != preset \
+            or not is_int(s519.get("run_seed"), seed):
+        raise Stop("evaluation_summary")
 
 
 def _finite(ap) -> bool:
@@ -233,6 +335,9 @@ def extract(run_root: Path, preset: str, seed: int) -> dict:
             if not isinstance(relative, str) or not is_hex(digest) or run.sha256(relative) != digest \
                     or run.inside(relative).stat().st_size != sizes[relative]:
                 raise Stop("manifest_file_differs")
+        if epoch in FIXED:
+            _evaluation(run, epoch, permanent, preset=preset, seed=seed, attempt=attempt,
+                        checkpoint_sha256=ck["sha256"], meta=meta, run_id=run_id)
         manifests[epoch], shas[epoch] = m, sha
         previous = sha
         epochs_out.append({"epoch": epoch, "attempt_id": attempt, "fixed": epoch in FIXED, "manifest_sha256": sha,
@@ -271,6 +376,10 @@ def extract(run_root: Path, preset: str, seed: int) -> dict:
                     raise Stop("prunable_file_changed")
             elif epoch not in pruned:
                 raise Stop("prunable_file_missing_without_record")
+        if m["files"]["prunable"] and epoch not in pruned:   # a provisional best kept: its evaluation, privately
+            _evaluation(run, epoch, m["files"]["prunable"], preset=preset, seed=seed,
+                        attempt="a001" if epoch == 1 else "a002", checkpoint_sha256=m["checkpoint"]["sha256"],
+                        meta=meta, run_id=run_id)
         if epoch in pruned and (run.root / f"epochs/epoch_{epoch:04d}/evaluation").exists():
             raise Stop("pruned_evaluation_still_present")
 
@@ -309,7 +418,8 @@ def extract(run_root: Path, preset: str, seed: int) -> dict:
     times = [_utc(e.get("utc")) for e in events[3:]]
     if any(b < a for a, b in zip(times, times[1:])):
         raise Stop("ledger_time")
-    out.update(status="phase2_complete", epochs=epochs_out, aux_status=finished["aux_status"],
+    out.update(status="phase2_complete", epochs=epochs_out, fixed_evaluations_verified=len(FIXED),
+               aux_status=finished["aux_status"],
                aux_best_sha256=finished["aux_best_sha256"],
                finalize_seconds=(times[-2] - times[-3]).total_seconds(),
                attempt_seconds=(times[-1] - times[0]).total_seconds(), run_dir_bytes=run.bytes())

@@ -69,8 +69,60 @@ RES = {"rss_bytes": 3_000_000_000, "rss_high_water_bytes": 3_400_000_000, "ram_t
        "gpu_free_bytes": 25_000_000_000, "gpu_total_bytes": 33_600_000_000}
 
 
-def build(root: Path, preset: str = "C0", aps=APS, *, stop_after: int = 20, prune: bool = True) -> Path:
-    """The run after phase 1 (stop_after=1) or after phase 2 (stop_after=20), as the training entry writes it."""
+def write_evaluation(run: Path, e: int, *, preset: str, attempt: str, ckpt_sha: str, defect: str | None = None) -> dict:
+    """An evaluation directory as stage5/s519/records.write_evaluation_directory writes it (synthetic contents), or one
+    that breaks the evaluation contract in the named way while staying consistent with its own hashes. Returns
+    {path relative to the run: SHA-256} of every file written."""
+    fixed = e in FIXED
+    label = f"{preset}_s042_e{e:02d}" + ("" if fixed else "_best")
+    directory = run / "epochs" / f"epoch_{e:04d}" / "evaluation"
+    splits = ["train_sanity", "validation"] if fixed and defect != "no_sanity" else ["validation"]
+    collection = "validation+train_sanity" if len(splits) == 2 else "validation"
+    counts = {"validation": 18, "train_sanity": 3}
+    predictions, videos = {}, {}
+    for split in splits:
+        n = counts[split] - (1 if defect == "validation_short" and split == "validation" else 0)
+        for i in range(n):
+            out = directory / "predictions" / split / f"{split}_{i:02d}.npz"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(f"{split} {i} {e}".encode() * 40)
+            predictions[str(out.relative_to(directory))] = sha(out)
+        videos[split] = {"listed": counts[split], "predicted": n, "empty": 0, "empty_video_names": []}
+    directory.mkdir(parents=True, exist_ok=True)
+    write_json(directory / "summary.json", {"checkpoint_epoch": e, "s519": {"label": label, "collection": collection,
+                                                                             "preset": preset, "run_seed": 42}})
+    (directory / "h5_metrics.csv").write_text("checkpoint,split\n" + "x,validation\n" * 18)
+    if defect != "no_window_metrics":
+        (directory / "window_metrics.csv").write_text("checkpoint,split,window_id\n" + "x,validation,0\n" * 20)
+    artifacts = {n: sha(directory / n) for n in ("summary.json", "h5_metrics.csv", "window_metrics.csv")
+                 if (directory / n).is_file()}
+    ids = [f"id{i:02d}" for i in range(sum(counts[sp] for sp in splits))]
+    write_json(directory / "artifact_coverage_DO_NOT_SHARE.json",
+               {"schema": "coverage", "entries": [{"artifact_name": n, "sha256": d, "video_identities": ids}
+                                                  for n, d in artifacts.items()]})
+    record = {"schema": "stage5_s5_19_evaluation_provenance_v1", "producer": "train_stage5_s5_19",
+              "generation": "training_retained", "label": label if defect != "other_label" else f"C2-4_s042_e{e:02d}",
+              "videos": videos, "collection": collection,
+              "checkpoint": {"epoch": e - 1 if defect == "other_epoch" else e,
+                             "sha256": "0" * 64 if defect == "other_checkpoint" else ckpt_sha, "file_name": "checkpoint.pt"},
+              "run": {"logical_run_id": f"s519_{preset}_seed42", "attempt_id": attempt, "preset": preset,
+                      "run_seed": 42, "active_sha256": "a" * 64, "training_contract_sha256": "b" * 64},
+              "split_manifest": "s5_16_bprime", "split_manifest_sha256": "d" * 64,
+              "roles": {"train_core": {"identity_sha256": "1" * 64},
+                        "validation": {"identity_sha256": "2" * 64, "n_videos": 18},
+                        "train_sanity": ({"list_file_sha256": "3" * 64, "identity_set_fingerprint": "4" * 64,
+                                          "n_videos": 3} if "train_sanity" in splits else None)},
+              "window": {"size": 16, "stride": 8, "include_tail": True}, "aggregation": "mean",
+              "artifacts_sha256": artifacts, "predictions_sha256": predictions,
+              "coverage_sha256": sha(directory / "artifact_coverage_DO_NOT_SHARE.json"), "git": {"head": HEAD2}}
+    write_json(directory / "evaluation_provenance.json", record)
+    return {str(p.relative_to(run)): sha(p) for p in sorted(directory.rglob("*")) if p.is_file()}
+
+
+def build(root: Path, preset: str = "C0", aps=APS, *, stop_after: int = 20, prune: bool = True,
+          defects: dict | None = None) -> Path:
+    """The run after phase 1 (stop_after=1) or after phase 2 (stop_after=20), as the training entry writes it.
+    `defects` = {epoch: kind} writes that epoch's evaluation broken in that way (consistent with its manifest)."""
     run_id = f"s519_{preset}_seed42"
     run = root / run_id
     ident = {"active_sha256": "a" * 64, "training_contract_sha256": "b" * 64, "split_manifest_sha256": "d" * 64}
@@ -104,9 +156,9 @@ def build(root: Path, preset: str = "C0", aps=APS, *, stop_after: int = 20, prun
                      f"epochs/epoch_{e:04d}/metrics.json": sha(ep / "metrics.json")}
         prunable, evaluation = {}, None
         if e in FIXED or update:
-            (ep / "evaluation").mkdir()
-            (ep / "evaluation" / "predictions.npz").write_bytes(f"pred {e} ".encode() * 800)
-            files = {f"epochs/epoch_{e:04d}/evaluation/predictions.npz": sha(ep / "evaluation" / "predictions.npz")}
+            files = write_evaluation(run, e, preset=preset, attempt=attempt,
+                                     ckpt_sha=permanent[f"epochs/epoch_{e:04d}/checkpoint.pt"],
+                                     defect=(defects or {}).get(e))
             (permanent if e in FIXED else prunable).update(files)
             evaluation = {"label": f"{preset}_s042_e{e:02d}", "collection": "complete",
                           "retained_as": "fixed_epoch" if e in FIXED else "provisional_best",
@@ -197,7 +249,7 @@ class World:
     """A phase-1 session (synthetic, under the accepted name) and the run root, with the checker's accepted phase-1
     hashes replaced by those of the synthetic session (in this process only)."""
 
-    def __init__(self, base: Path, preset: str = "C0", aps=APS, prune: bool = True) -> None:
+    def __init__(self, base: Path, preset: str = "C0", aps=APS, prune: bool = True, defects: dict | None = None) -> None:
         self.base, self.preset = base, preset
         p1root = base / "phase1_root"
         build(p1root, preset, aps, stop_after=1)
@@ -206,7 +258,7 @@ class World:
         rc, out = run_extract(EXTRACT1, p1root, preset)
         (self.session / f"run_{preset}.json").write_text(out)
         self.root = base / "root"
-        build(self.root, preset, aps, stop_after=20, prune=prune)
+        build(self.root, preset, aps, stop_after=20, prune=prune, defects=defects)
         self.saved = dict(chk.PHASE1_EXTRACTS)
         chk.PHASE1_EXTRACTS.clear()
         chk.PHASE1_EXTRACTS[preset] = sha(self.session / f"run_{preset}.json")
@@ -241,9 +293,10 @@ def complete(w: World) -> None:
     x = json.loads(out) if out.strip().startswith("{") else {}
     case("extract2:complete", rc == 0 and x.get("status") == "phase2_complete", out[-400:])
     case("extract2:no_ap_no_best_epoch_no_path", no_leak(out) and "best_epoch" not in out and "pruned" not in out, out[-400:])
+    case("extract2:three_fixed_evaluations_verified", x.get("fixed_evaluations_verified") == 3, out[-200:])
     r = w.check(out)
     case("phase2_run:complete", r["ok"] is True, r)
-    case("phase2_run:fixed_epoch_validation_reported", r.get("fixed_epoch_validation_seconds") == {"5": 130.0, "10": 130.0,
+    case("phase2_run:fixed_epoch_validation_reported", r.get("fixed_epoch_validation_and_sanity3_seconds") == {"5": 130.0, "10": 130.0,
                                                                                                   "20": 130.0}, r)
 world(complete)
 
@@ -264,7 +317,7 @@ world(tie, aps=[0.2, 0.6, 0.3, 0.6] + [0.1] * 16)
 
 
 def refuse(name: str, alter, code: str, **kw) -> None:
-    def body(w: World) -> None:
+    def body(w: World) -> None:  # kw goes to the World (aps, prune, defects)
         alter(w.root / f"s519_{w.preset}_seed42")
         rc, out = run_extract(EXTRACT2, w.root)
         x = json.loads(out) if out.strip().startswith("{") else {}
@@ -376,6 +429,27 @@ def link_out(run: Path) -> None:
     target.unlink()
     target.symlink_to(outside)
 refuse("a_listed_file_links_out", link_out, "path_outside_the_run")
+
+
+# ---- report 288.2 P2-R1: an evaluation that hashes as listed but breaks the evaluation contract -----------------
+
+
+def contract(name: str, epoch: int, defect: str, code: str) -> None:
+    refuse(f"evaluation_{name}", lambda run: None, code, defects={epoch: defect})
+
+
+contract("fixed_epoch_without_sanity", 10, "no_sanity", "evaluation_label_or_collection")
+contract("validation_one_video_short", 5, "validation_short", "evaluation_videos")
+contract("another_epoch", 20, "other_epoch", "evaluation_checkpoint")
+contract("another_checkpoint", 10, "other_checkpoint", "evaluation_checkpoint")
+contract("an_artifact_missing", 5, "no_window_metrics", "evaluation_artifacts")
+contract("another_label", 20, "other_label", "evaluation_label_or_collection")
+contract("kept_best_another_checkpoint", 13, "other_checkpoint", "evaluation_checkpoint")
+
+
+def extra_eval_file(run: Path) -> None:   # a file in the evaluation directory that the manifest does not list
+    (run / "epochs" / "epoch_0010" / "evaluation" / "notes.txt").write_text("x")
+refuse("evaluation_an_unlisted_file", extra_eval_file, "evaluation_files_not_the_manifest_ones")
 
 
 # ---- reported, then refused by phase2_run --------------------------------------------------------------------------

@@ -61,7 +61,8 @@ script="\$(basename "\$2")"; shift 2
 case "\${script}" in
   stage5_s5_19_s19_8_check.py|stage5_s5_19_s19_9_check.py|stage5_s5_19_s19_9_phase2_check.py) sub="\$1"; shift ;;
   stage5_s5_19_s19_9_extract.py) sub=extract; echo "extract: error at ${PRIV}" >&2 ;;
-  stage5_s5_19_s19_9_phase2_extract.py) sub=extract2; echo "extract2: error at ${PRIV}" >&2 ;;
+  stage5_s5_19_s19_9_phase2_extract.py) sub=extract2; echo "extract2: error at ${PRIV}" >&2
+    [[ -e "${W}/slow_extract2.txt" ]] && sleep 3 ;;
   stage5_s5_19_s19_8_e4_record.py) sub=e4_record_helper; echo "e4_record: error at ${PRIV}" >&2 ;;
   *) echo "\${script} \$*" >> "${W}/unexpected_python.txt"; exit 3 ;;
 esac
@@ -85,9 +86,10 @@ cat > "${S}/train_stage5_s5_19.sh" <<EOF
 env | sort > "${W}/env_\${PRESET}.txt"
 echo "\${PRESET}" >> "${W}/launched.txt"
 echo "${LEAK}"
-case "\$(grep -x -e "fail:\${PRESET}" -e "hang:\${PRESET}" "${W}/launcher.txt" 2>/dev/null)" in
+case "\$(grep -x -e "fail:\${PRESET}" -e "hang:\${PRESET}" -e "sleep2:\${PRESET}" "${W}/launcher.txt" 2>/dev/null)" in
   fail:*) exit 1 ;;
   hang:*) sleep 6061; exit 0 ;;
+  sleep2:*) sleep 2 ;;
 esac
 exit 0
 EOF
@@ -133,6 +135,14 @@ awk -v o0="${ORIG[0]}" -v o1="${ORIG[1]}" -v o2="${ORIG[2]}" -v o3="${ORIG[3]}" 
        else if ($0 == o4) print n4; else if ($0 == o5) print n5; else print }' "${RUN}" > "${COPY}"
 result copy:exactly_the_six_lines_differ \
   test "$(diff "${RUN}" "${COPY}" | grep -c '^<')" == 6 -a "$(diff "${RUN}" "${COPY}" | grep -c '^>')" == 6
+# a second copy for report 288.3 (P2-R2) only: the same six lines and the first estimate set to 1 s, so that a launcher
+# of 2 s is the largest time seen and the estimate follows the launcher (and not the extract and checks after it)
+EST_LINE='FIRST_ESTIMATE_SECONDS=29925   # 19 epochs x 1575 s, the largest epoch of phase 1 (report 283.2)'
+COPY2="${D}/stage5_s5_19_s19_9_phase2_run_estimate1.sh"
+result copy2:estimate_line_present_once test "$(grep -cxF -- "${EST_LINE}" "${RUN}")" == 1
+awk -v o="${EST_LINE}" '{ if ($0 == o) print "FIRST_ESTIMATE_SECONDS=1"; else print }' "${COPY}" > "${COPY2}"
+result copy2:exactly_seven_lines_differ \
+  test "$(diff "${RUN}" "${COPY2}" | grep -c '^<')" == 7 -a "$(diff "${RUN}" "${COPY2}" | grep -c '^>')" == 7
 
 # ---- running the copy -----------------------------------------------------------------------------------------
 fresh() {  # the nine phase-1 run directories; $1 = launcher cases; $2... = calls that fail ("sub" or "sub@n")
@@ -156,10 +166,10 @@ next_second() {
   return 1
 }
 sessions() { find "${M}/.tmp/s5_19_s19_9" -mindepth 1 -maxdepth 1 -type d -name '*_phase2' 2>/dev/null | wc -l; }
-go() {
+go() {  # SCRIPT (default the copy) runs with the given arguments
   next_second || { echo "the next second did not come"; exit 1; }
   (cd "${S}" && env -u CONDA_PREFIX PATH="${T}/bin:${PATH}" LEAK_CHECK=1 CUDA_VISIBLE_DEVICES=0 \
-    bash "${COPY}" "$@" > "${W}/out.txt" 2>&1)
+    bash "${SCRIPT:-${COPY}}" "$@" > "${W}/out.txt" 2>&1)
   RC=$?
   local g
   for g in $(sed -n 's/^[A-Za-z0-9-]*: process group \([0-9]*\)$/\1/p' "${W}/out.txt"); do PGIDS+=("${g}"); done
@@ -268,6 +278,22 @@ go phase2 --approved "${APPROVED}"
 result df_fails:resources_before bash -c "[[ ${RC} == 1 && ! -e '${W}/launched.txt' ]] && grep -q '^STOP: C0: resources_before' '${W}/out.txt'"
 result df_fails:no_private_path_in_shared shared_clean
 rm -f "${W}/df_fail.txt"
+
+# 10b report 288.3 P2-R2: the extract and checks after a launcher are not launcher time
+fresh ""
+touch "${W}/slow_extract2.txt"
+go phase2 --approved "${APPROVED}"
+used2="$(sed -n 's/^budget --used \([0-9]*\) --remaining-runs 8 .*/\1/p' "${W}/calls.txt")"
+result launcher_time:slow_checks_not_counted bash -c "[[ ${RC} == 0 && -n '${used2}' && '${used2}' -le 1 ]] \
+  && grep -q '^C0: launcher [01] s, extract and checks [3-9] s; launcher time used [01] s of 340200 s$' '${W}/out.txt'"
+rm -f "${W}/slow_extract2.txt"
+fresh "sleep2:C0"
+touch "${W}/slow_extract2.txt"
+SCRIPT="${COPY2}" go phase2 --approved "${APPROVED}"
+line2="$(grep '^budget .* --remaining-runs 8 ' "${W}/calls.txt")"
+result launcher_time:estimate_follows_the_launcher bash -c "[[ ${RC} == 0 ]] \
+  && [[ '${line2}' =~ ^budget\ --used\ [23]\ --remaining-runs\ 8\ --estimate\ [23]\ --budget\ 340200$ ]]"
+rm -f "${W}/slow_extract2.txt"
 
 # 11 the production values
 result production:limit_budget_estimate_order bash -c "grep -qx 'RUN_LIMIT_SECONDS=37800  # 10.5 hours per run (report 284.6)' '${RUN}' \
