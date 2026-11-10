@@ -91,15 +91,16 @@ case "\$*" in
   *--query-compute-apps=pid,used_memory\ --format=csv) echo "pid, used_gpu_memory [MiB]" ;;
   *) echo "pid, used_gpu_memory [MiB]" ;;
 esac
+exit 0   # as the real one: no compute process is not a failure (the last test above may be false)
 EOF
 cat > "${S}/train_stage5_s5_19.sh" <<EOF
 # fake training launcher: registers its PID as a GPU process while it runs, records what it receives, then the case
 key="\$(basename "\$(dirname "\${RUN_ROOT}")")_\$(basename "\${RUN_ROOT}")_\${PRESET}"
+echo "\$(basename "\${RUN_ROOT}") \${PRESET} \$(date +%s)" >> "${W}/launched.txt"   # at once: the order of the starts
+env | sort > "${W}/env_\$(basename "\${RUN_ROOT}")_\${PRESET}.txt"
 sleep 0.5   # as a real process appears on the GPU only after CUDA starts: after the copy recorded its group
 echo \$\$ > "${W}/gpu/\${key}"
 trap 'rm -f "${W}/gpu/\${key}"' EXIT
-env | sort > "${W}/env_\$(basename "\${RUN_ROOT}")_\${PRESET}.txt"
-echo "\$(basename "\${RUN_ROOT}") \${PRESET} \$(date +%s)" >> "${W}/launched.txt"
 echo "${LEAK}"
 mkdir -p "\${RUN_ROOT}/s519_\${PRESET}_seed42"
 case "\$(grep -x -e "fail:\$(basename "\${RUN_ROOT}"):\${PRESET}" -e "hang:\$(basename "\${RUN_ROOT}"):\${PRESET}" "${W}/launcher.txt" 2>/dev/null)" in

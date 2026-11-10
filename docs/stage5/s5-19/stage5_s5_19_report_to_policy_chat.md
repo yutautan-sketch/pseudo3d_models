@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 295（§295：§294の同期、計画書版3、P1の外側の実装、合成検査の手順） |
+| 版 | 296（§296：P1の合成検査の結果（run testの23件の失敗）と、テストの修正） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **段階IとP2-R1・P2-R2修正は受入済み。** pilot計画版2を監査し、§294の記録形式・区間推定・資源閾値の補足を同期する条件で、epoch 1予備比較P1の外側実装・合成検査準備を承認。予算は通常最大4.5時間・限定追加込み最大6時間を了承済み。計画書版3とP1の外側の手順（run、compare、check、check test 69件、run test 53件）を提出、合成検査の実行を依頼（§295）。GPU検証と正式学習は未承認。段階II正式実行は並列案の採否と具体手順の監査まで保留。残り360epochは段階II完了時に判断し、既存留保とinternal_test封印を維持。 |
+| 状態 | **段階IとP2-R1・P2-R2修正は受入済み。** pilot計画版2を監査し、§294の記録形式・区間推定・資源閾値の補足を同期する条件で、epoch 1予備比較P1の外側実装・合成検査準備を承認。予算は通常最大4.5時間・限定追加込み最大6時間を了承済み。計画書版3とP1の外側の手順（run、compare、check、check test 69件、run test 53件）を提出、合成検査の実行を依頼（§295）。check test 69件pass、run testは偽のnvidia-smiのexit 1で23件失敗（監視は正しく停止）、テストを修正しrun testの再実行を依頼（§296）。GPU検証と正式学習は未承認。段階II正式実行は並列案の採否と具体手順の監査まで保留。残り360epochは段階II完了時に判断し、既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -605,6 +605,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 293 | 2026-11-10 | §293に§292の同期（管理書版197）と、PP-R1〜R4を反映した2並列の予備比較の計画書版2（比較の前提の確認、groupごとの数値差、launcherの区間による短縮率、区間の重なりの記録、停止の条件、経過時間の枠とlauncherの時間の総和の区別、P2の段階）を記載し、再監査を依頼 |
 | 294 | 2026-11-10 | §294にS293・pilot計画版2監査を追記。P1外側実装を補足条件付き承認。記録の参照階層、正当なnorm未定義、区間推定の限界、資源閾値を指定。追加ユーザー判断なし、GPU実行は未承認 |
 | 295 | 2026-11-10 | §295に§294の同期（管理書版198）、計画書版3（PP2-A〜C）、P1の外側の実装（`pilot_run.sh` `6a9e66c1…025f`、compare `19b6de99…c1e4`、check `777fb4e2…a417`、check test 69件、run test 53件。所有PGIDの監視と停止、launcherの区間の分離、停止時も判定を記録、追加の1回の可否）と合成検査のコマンドを記載 |
+| 296 | 2026-11-10 | §296にP1の合成検査の結果（commit `4c59a42`、check test 69件pass、run test 30件pass・23件FAIL）、原因（テストの偽のnvidia-smiがprocessのないときexit 1、監視は規則どおり`monitor_failure`で停止）、テストの修正（`exit 0`、起動の記録を先に書く。`ed9e5b83…a355c`）と再実行のコマンドを記載 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -13731,3 +13732,60 @@ GPU、実データ、正式とpilotのprivateのroot（実機の固定path）は
 2. 合成検査の結果を本チャットが照合して報告した後、具体的な実行の手順（`stage5_s5_19_s19_9_pilot_run.sh pilot --approved 7cfaf437…4690`）を提出する。その時点で、P1の実行の承認を判断してほしい。時間予算は§292.5で了承済みである。
 
 段階IIの正式の実行、並列の検証の実行、GPUの使用は、どれも未承認である。既存の留保とinternal_testの封印を維持する。
+
+## 296. P1の合成検査の結果（run testの23件の失敗）と、テストの修正（2026-11-10 JST）
+
+§295.6を実機で実行した。**check testは69件すべて通った（exit 0）。run testは53件のうち23件が失敗した（exit 1）。** 原因はテストの偽のnvidia-smiにあり、`pilot_run.sh`の監視は本番として正しく動いた。テストだけを直した。run testの再実行をお願いする。
+
+### 296.1 ログ
+
+| ログ | SHA-256 | 内容 |
+| --- | --- | --- |
+| `.tmp/log_261110_s295_commit.log` | `4e53e42fa9aeb86c4cd224ff4b39b1323b2db48f9cfc8eead5dd4f05e6311c8c` | commit `4c59a424907b5e27270e94c2f6ff6edc4bb53553`（親`8c050db`）。9ファイル、5件のhashはOK、clean、exit 0 |
+| `.tmp/log_261110_s295_pilot_check_test.log` | `67b37b57ac9a509d1e4ab4225eaff22b5ce8982b869b7f5dc8892e318b65f553` | 69件すべてpass、`failed: 0`、exit 0 |
+| `.tmp/log_261110_s295_pilot_run_test.log` | `b48137d4ce76fe69f58dbde318a5826f37b7bf711f24e1ffb9a2772731cc923e` | 30件pass、23件FAIL、exit 1 |
+
+**通ったもの：** 複製の確認（9件）、引数の拒否（7件）、読取り専用、process群が残らないこと、外部のprocessに触れないこと、本番の値、後始末など。
+
+**失敗したもの：** 通る場合（13件）、区間、各停止のcase、追加の1回。どれも、launcherが1つも起動されないまま止まった結果である（`launched.txt`も`monitor.txt`もない）。
+
+### 296.2 原因
+
+- テストの偽のnvidia-smiは、`--query-compute-apps`への応答で、GPUを使うprocessがないとき、最後の`[[ -e … ]] && …`が偽になり、**exit 1で終わっていた。** 本物のnvidia-smiは、processがなくてもexit 0で終わる。
+- `pilot_run.sh`の監視は、この呼出しの失敗を`|| echo failed`で拾い、数字でないPIDとして**監視の失敗（`monitor_failure`）と判定し、最初の観測で止めた。** 主の処理はそれを見て止まった（launcherは、登録の前に止められた）。
+- つまり、監視は「nvidia-smiが失敗したら成功とは扱わず止める」（§294.3、K11-4）という規則どおりに動いた。後続のcaseは、同じ理由で連鎖して失敗した。
+
+### 296.3 修正（テストだけ）
+
+1. 偽のnvidia-smiの最後に`exit 0`を加えた。失敗を指定したcase（`nvsmi_fail.txt`）だけは、これまでどおりexit 9で終わる。
+2. 偽のlauncherで、起動の記録（`launched.txt`）を、待つ前にすぐ書くようにした。GPUのprocessとしての登録は、これまでどおり0.5秒遅らせる。本物のprocessがGPUに現れるのはCUDAの起動の後なので、その再現である。2並列で記録の順序が入れ替わる不安定さを除くための修正である。
+
+- **hash：** `stage5_s5_19_s19_9_pilot_run_test.sh` `1206b4be…3d43`→`ed9e5b83f10dfa6c096c5d1129134a989f4d2fab5df46d9d803b187039ba355c`。53件のcaseと期待は変えていない。
+- `pilot_run.sh`、比較、照合、check testは変えていない。check testの69件の合格は、そのまま有効である。
+
+**補足（本番への含み）：** 本番では、GPUを使うprocessがないときもnvidia-smiはexit 0で終わるので、この誤判定は起きない。ただし、nvidia-smiがほかの理由で一時的に失敗した場合も、監視は止める（成功とは扱わない）。これは計画どおりの扱いであり、止まった場合は判定不能として扱い、限定した追加の1回の対象になる（計画書§6）。
+
+### 296.4 run testの再実行のコマンド（commitの後）
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+D=../docs/stage5/s5-19
+R=../.tmp/log_$(date +%y%m%d)_s296_pilot_run_test.log
+if [ -e "${R}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not run"
+elif ! printf '%s\n' \
+  "6a9e66c1fb6f9bdbfba3cff7f4bf8f9ec7f2d76c7ea6ffd20ae970c7a3ad025f  ${D}/stage5_s5_19_s19_9_pilot_run.sh" \
+  "ed9e5b83f10dfa6c096c5d1129134a989f4d2fab5df46d9d803b187039ba355c  ${D}/stage5_s5_19_s19_9_pilot_run_test.sh" \
+  "777fb4e26f9e94099f6be0ba754efe22e4a9dc5c0ada65e458ad0e65ec5ca417  ${D}/stage5_s5_19_s19_9_pilot_check.py" \
+  "19b6de99b4ecd5bdca3028fd352542d7bb9bc779fb6296f26c7f0b1b89d8c1e4  ${D}/stage5_s5_19_s19_9_pilot_compare.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  | sha256sum -c --quiet; then echo "files differ; not run"
+else
+  bash ${D}/stage5_s5_19_s19_9_pilot_run_test.sh > "${R}" 2>&1; echo "exit=$?" >> "${R}"; tail -n 2 "${R}"
+  echo "== tree after the test (expected: clean)"; git status --porcelain --untracked-files=all; echo "(end)"
+fi
+```
+
+**期待する結果：** `run_test: 53 passed, 0 failed`と`exit=0`、作業ツリーはclean。2〜3分かかる見込みである。
+
+P1の実行、段階IIの正式の実行、GPUの使用は、どれも未承認である。既存の留保とinternal_testの封印を維持する。
