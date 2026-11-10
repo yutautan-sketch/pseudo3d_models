@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 283（§283：段階Iの実行結果と予算gateの材料） |
+| 版 | 285（§285：§284の同期、段階IIの外側の手順（phase2）の実装、合成検査の手順） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-8完了・E4受入済み（§273）。** S19-9段階IのP1-A〜C修正と合成検査107件・47件を受け入れ、§280.1による初期9epochの1回の実行を承認（§281）。管理書への同期・文書commit・clean確認後に実行する。同期し実行の条件を記録（§282）。**段階Iを1回実行：9 runすべて・両gateが通過、exit 0（session `20261110T050843Z_phase1`、1 run約26分、合計約3時間54分）。** 予算gateの材料（残り531 epochは229.9時間、25%予備込み287.4時間、disk約15 GB）を提出し、段階Iの受入と段階IIの判断を依頼（§283）。各run 90分・合計13.5時間の時間予算は了承済み。段階II以降と停止後の再実行は別途判断。既存留保とinternal_test封印を維持。 |
+| 状態 | **S19-8完了・E4受入済み（§273）。S19-9段階Iの正式9 run・各epoch 1を受入（§284）。** 共有session49件と両gate・9 runの完了を確認。段階IIの外側手順実装・合成検査準備を承認。段階IIの171epochは各run最大10.5時間・合計94.5時間の予算をユーザー了承済み（§284.6）。段階IIの学習開始はコード・合成結果・具体手順の監査後に承認。seed 100/200の残り360epochの予算・実行は段階II完了時に判断し、全体287.4時間の案は承認済み枠と扱わない。phase2の外側の手順（run、extract、check、check test 78件、run test 41件）を実装し、合成検査の実行を依頼（§285）。既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -591,6 +591,9 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 281 | 2026-11-10 | §281にS279〜280再監査を追記。P1-A〜C修正、合成107件・47件、実行用9ツールのhashを確認。段階Iの1回の実行を承認し、段階II以降・再実行の判断を分離 |
 | 282 | 2026-11-10 | §282に§281の同期（管理書版190）と、段階Iの実行の条件・停止時の扱い・正常終了後の照合と予算gateの材料を記載 |
 | 283 | 2026-11-10 | §283に段階Iの実行結果（HEAD `b27b96f`、9 runすべてepoch1完了、両gate通過、exit 0、1 run 1551〜1575秒、GPU peak reserved 6.68〜6.96 GiB、RAMの空き約83%、run約46 MB）と予算gateの材料（残り531 epoch 229.9時間、予備込み287.4時間、disk約15 GB、段階IIのrunごとの上限案10.5時間、phase2の外側の手順の実装が必要）を記載し、受入と判断を依頼 |
+| 284 | 2026-11-10 | §284にS282〜283監査・判断1〜5への回答を追記。段階I受入、段階II外側実装を承認。全体暫定予算と段階II上限はユーザー了承待ち、学習実行は別途判断 |
+| 284.1 | 2026-11-10 | §284.6にユーザー判断を追記。段階II171epochの時間予算を了承済みへ更新。残り360epochは段階II完了時に判断し、全体予算の一括承認とはしない |
+| 285 | 2026-11-10 | §285に§284の同期（管理書版192）と段階IIの外側の手順（`phase2_run.sh` `623b8101…9c4d`、extract `abefc093…480f`、check `7ad1a1e3…6ecc`、check test 78件、run test 41件。段階Iのファイルは変えず再利用）、合成検査のコマンドを記載 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -12813,3 +12816,228 @@ S19-9全体の受入、段階II以降、停止した後の再実行は、未承�
 3. 段階IIの外側の手順の実装に進んでよいかを判断してほしい。
 
 S19-9の受入、段階II以降の実行は、未承認である。性能値を使った条件の選別はしない。既存の留保とinternal_testの封印を維持する。
+
+## 284. 管理回答：段階Iの結果監査・受入と段階IIへの判断（2026-11-10 JST）
+
+### 284.1 段階Iの受入と根拠
+
+**段階Iの9条件・seed 42・各epoch 1を、正式runの第1 epochとして受け入れる。** 既存runを保持し、以後は承認されたresumeで継続する。S19-9全体の完了やcontext機構の性能改善を認定するものではない。
+
+［共有記録］§282〜283、commitログ、実行ログ全文、共有session `20261110T050843Z_phase1`を確認した。ログ2本のhashは§283.1と一致し、session49ファイルを再hashして全件が実行ログの値と一致した。共有ファイルに書込み権限がないことも確認した。実行ログは固定順序9条件それぞれexit 0・残存process 0・phase1_run ok、開始と終了のgate通過、最終exit 0を記録している。両gateのHEADは`b27b96fc21a852f15f58a40951d15a199cc21b25`で一致し、clean、固定sourceと承認pins、既存V1/V2/V3/E4/A-CMPとの照合が通っている。
+
+9件の共有抽出JSONでepoch 1、seed 42、a001のみ、停止記録0、resource_stops空、同一実行HEAD、E4の固定recordを確認した。これは承認済み抽出・checkerと共有記録に基づく受入であり、本監査がprivateのcheckpointを直接読み、内部状態を再検証したという意味ではない。学習・GPU・private読取りは本監査では行っていない。
+
+約3時間54分での完了、epoch約1551〜1575秒、GPU peak reserved約6.68〜6.96 GiBは報告と整合する。RAM値はepoch境界の観測、GPU/RSS peakは記録元の範囲、外側samplerは60秒間隔という限界を維持する。最初の3条件の時間差や確認Aの速さについて、原因が確定したとは扱わない。
+
+### 284.2 §283.5の判断1〜5への回答
+
+| 項目 | 回答 |
+| --- | --- |
+| 1. 段階I受入 | 承認。正式9 runのepoch 1を保持し、初期化し直さない |
+| 2. 全体予算 | 残り531epochの基礎外挿229.9189時間、25%込み287.3986時間の計算を確認。**287.4時間はユーザーに提示する暫定予算案として採用**し、実測済みの保証値・自動実行承認とはしない。下記の未観測費用と集計範囲を明示して了承を得る |
+| 3. 段階IIの単位・上限 | seed 42の9 runを固定順序で1 runずつepoch 2〜20へresumeする単位を採用。各launcher10.5時間（37,800秒）、9件上限合計94.5時間を提案として採用し、ユーザー了承を要する。TERM後60秒でKILL、gate・回収・抽出等は別とする。学習実行自体はまだ承認しない |
+| 4. 段階II外側手順 | **設計・実装・合成検査準備への着手を承認。** 予算回答を待たず進めてよい。固定Stage5・pins・候補一覧を変更せず、外側のphase2と抽出・checker・合成検査を提出する。正式runへの試行やresume実行は含めない |
+| 5. 段階III・IV | 段階IIの実測と予算残量を更新してから別途承認。seedや条件を性能値で選別しない |
+
+### 284.3 予算記述の補足・修正
+
+基礎外挿は段階II **74.0417時間**、段階III・IV **155.8772時間**である。段階IIの25%込みは約92.55時間で、各run上限を10.5時間へ丸めた合計94.5時間とは別の数値である。**94.5時間と段階III・IVの194.85時間をそのまま足すと約289.35時間になり、全体案287.4時間とは一致しない。** 個別timeoutの合計、見積り、全体の承認予算を区別し、全体枠を採用した場合は実消費を差し引いて後続の承認可能量を更新する。超過が見込まれた時点で次のrunを始めず、再判断する設計とする。
+
+§283.4の未観測費用は、仮定としては利用できるが「25%内に収まることを確認済み」とはしない。sanity3の費用は動画数3/18だけではwindow数・点数・I/O差を反映しない。固定epoch 5で実測を取得し、10・20でも残り見積りを更新できる計画を外側手順に記す。epoch 20後の`_finalize`は、manifest・ファイルの照合に加え、`read_completed_run`によるcheckpoint読込み・epoch整合確認、pointer・aux best処理を含む。「記録の照合だけで小さい」は未実測の仮定に修正し、launcher時間には含める。
+
+disk計算は27 runで約12.013 GB、25%込み約15.016 GBとなり、§283.4と整合する。ただし入口の見積りはcheckpoint・metrics・固定評価・仮best・一時checkpointを中心とする。privateログ、共有検証出力、事後診断等を含むプロジェクト全体の確定容量とは呼ばない。現時点の空き約4.76 TBから直ちに容量不足は認めないが、外側の空き容量確認と残り必要量の更新を維持する。事後の幾何診断は学習予算から分離して明示する。
+
+### 284.4 phase2の提出条件
+
+開始前に、今回の段階Iの固定session・9件の抽出hashと各runのepoch 1 manifest/checkpoint hashを基準として引き継ぎ、別runやepoch 1の作り直しを拒否する。phase1のgate・情報境界・資源不足時の逐次停止を維持する。
+
+正常終了ではa001の段階Iに加え、a002のresumeが1回、epoch 2開始から20完了まで連続していることを照合する。確認Bと過去記録の結び付け、identity、manifest連鎖、固定epoch 5/10/20の評価、latest/best、正規のprune履歴、aux best、run_completeとattempt_endを確認する。prune済みの仮bestを単なるファイル欠落として拒否しない一方、無記録の欠落は通さない。AP/loss等は実機private側で整合確認し、共有は固定結果・hash・時間・資源等に限定する。
+
+各run10.5時間のtimeout、最終epochでもresource_stopsがあれば後続停止、予算超過見込みでの保留、途中停止後の無断再実行禁止を合成検査へ含める。停止時は完了epochを保持し、自動のrestartやepoch途中resumeを行わない。外側実装・合成結果・具体コマンドを監査した後に学習実行を判断する。
+
+### 284.5 必要なユーザー判断
+
+**残り531epochの暫定予算287.4時間（約12日相当の実行時間）と、次の段階IIの各run上限10.5時間・合計94.5時間について了承をお願いする。** 全体案は段階IIの実測で更新し、増額が必要なら再度判断を求める。前後のgate・回収・抽出、事後の幾何診断は別枠であり、約12日を暦上の完了期限とはしない。
+
+了承が得られるまで学習実行は保留するが、phase2の外側手順の実装は進めてよい。了承後もコード・合成結果監査と実行承認を経る。実装チャットは本回答を管理書・計画に同期する。既存留保とinternal_test封印を維持する。
+
+### 284.6 ユーザー回答：段階IIの時間予算了承（2026-11-10 JST）
+
+ユーザーから「段階II（171 epoch）の実行時間を承認します：seed変更によるそれ以降の360 epochについては、段階IIの完了時点で判断するものとします」と回答を得た。§284.2・§284.5の予算判断は、以下のとおり確定する。
+
+- **段階IIの時間予算を了承済みとする。** 対象はseed 42の既存9 runを各epoch 2〜20へresumeする171epoch。各launcher最大10.5時間（37,800秒）、9 runの上限合計94.5時間、TERM後60秒でKILLとし、gate・回収・抽出等の前後処理と事後診断は別枠とする。同じ時間予算について再了承を求めない。
+- **段階III・IVの360epoch（seed 100/200）の予算と実行は未承認。** 段階IIの完了時点で実測・資源使用量・残り費用を更新し、ユーザー判断を受ける。残り531epochの287.4時間は参考の暫定見積りとして保持するが、全体の承認済み枠や後続360epochを実行できる根拠にはしない。
+- phase2の外側実装・合成検査準備は引き続き進めてよい。**本回答は時間予算の了承であり、未監査のphase2による学習開始の承認ではない。** コード、合成結果、具体的な実行手順を提出し、監査後に開始を承認する。段階IIからIIIへ自動移行しない。
+
+実装チャットは管理書・計画・予算gateの記述をこの段階別判断へ同期する。段階IIで上限超過が見込まれた場合や途中停止後の再実行は別途判断し、既存runの保持、性能値による条件選別の禁止、internal_test封印を維持する。
+
+## 285. §284の同期、段階IIの外側の手順（phase2）の実装、合成検査の手順（2026-11-10 JST）
+
+§284を受け、管理書を版192に同期した。記録した判断は次のとおりである。
+- 段階Iの受入
+- 段階IIの時間予算へのユーザーの了承（各run最大10.5時間、合計94.5時間、TERMの後60秒でKILL、前後の処理は別）
+- 段階IIIとIV（360 epoch）は、段階IIが完了した時点で判断すること
+- 287.4時間は参考の見積りにとどめ、承認済みの枠とは扱わないこと
+- §284.3の補足：見積り、timeoutの合計、承認した予算を区別すること。sanity3、`_finalize`、diskについての留保
+
+本節では、phase2の外側の手順を提出する。**合成検査は、実機でまだ実行していない。** 開発コンテナでは`py_compile`と`bash -n`だけを確かめた。
+
+段階Iで監査を受けた5つのファイル（run.sh、extract、check、2つのテスト）は変えていない。phase2は別のファイルにし、段階Iのextractと照合の関数を、pathから読み込んで再利用する。Stage5、pins、候補一覧、S19-8のファイルも変えていない。
+
+### 285.1 新しいファイル（すべて`Stage5/`の外）
+
+| ファイル | SHA-256 | 役割 |
+| --- | --- | --- |
+| `stage5_s5_19_s19_9_phase2_run.sh` | `623b8101c2f7d317b1fb952e9794bd7a956a4afe8e121242fae04c5ced7d9c4d` | 段階IIの外側の手順（`phase2 --approved <digest>`だけ） |
+| `stage5_s5_19_s19_9_phase2_extract.py` | `abefc0937777a65ab167472590c47b9535bda3dd699ef6a48210a0b27c31480f` | 20 epochのprivateの記録を確かめ、許可した項目だけを出す |
+| `stage5_s5_19_s19_9_phase2_check.py` | `7ad1a1e3f54f3353ab643a32b4ae47a8f82988d43b76404cfb5fe599ff6e6ecc` | 照合：`phase1_baseline`、`untouched`、`budget`、`phase2_run` |
+| `stage5_s5_19_s19_9_phase2_check_test.py` | `a0e57faff3500067cc7a43411195fbb0361aee624cbf0f180888b1ef66770c87` | extractと照合の合成検査（78件） |
+| `stage5_s5_19_s19_9_phase2_run_test.sh` | `1125fbe755c91722b82aea1561ffa76e6dc9015a16ea7212c9c09b5d4bf7be00` | `phase2_run.sh`そのものの合成検査（41件） |
+
+再利用するもの（変えていない）：段階Iのextract `5fb707a6…8d65`、check `773319a1…16a5`、S19-8のcheck、lib、e4_record。
+
+### 285.2 `phase2_run.sh`
+
+段階Iの`run.sh`の構造（gate、情報の境界、逐次の停止、終了時の処理）をそのまま使う。違いは次のとおりである。
+
+- **固定の値：**
+  - 各runの上限は37,800秒（10.5時間）、予算は340,200秒（94.5時間）。
+  - 最初の見込みは29,925秒。段階Iのepochの最大1575秒×19である。
+  - 段階Iのsessionは`20261110T050843Z_phase1`。
+  - いずれも通常の代入で、変える経路はない。
+- **gate：** 段階Iと同じ項目に、`phase1_baseline`（受入済みの段階Iのsessionと、9件の取出し結果のhash）を加えた。
+- **RUN_ROOT：** 段階Iの9 runのディレクトリだけがあること。余分なものや欠けたものがあれば止まる。何も削除しない。
+- **各run（`s8_in_order`、止まったら次を始めない）：**
+  1. **開始前：**
+     - runのディレクトリがあること。
+     - **段階Iのextractで読み直した結果が、受入済みの取出し結果とバイト単位で一致すること（`untouched`）。** 別のrunや、作り直したepoch 1を拒否する（§284.4）。
+     - **予算の見込み（`budget`）：** すでに使った時間＋残りのrun数×見込み（ここまでのrunの最大の時間。最初は29,925秒）が、340,200秒以下であること。超える見込みなら、そのrunを始めずに保留する（§284.4）。
+     - disk、RAM、GPU。
+  2. **実行：** 固定launcherを、`MODE=resume`、`STOP_AFTER_EPOCH=20`で起動する。上限は37,800秒。出力はprivateのログに書く。
+  3. **照合：** phase2のextractと`phase2_run`（§285.3）。
+  4. **終了後：** diskとRAM。launcherの時間を、使った時間と見込みに反映する。
+- **終わった後：** 終了gateを確かめる。段階IIIへは自動では移らない。
+
+### 285.3 phase2のextractと照合（§284.4）
+
+**extract（private側。段階Iの読み方の規則を再利用し、出す値をすべて先に検査し、runの外は読まない）：**
+- **ledger：** ちょうど次の順序の25件であること。
+  - a001の段階Iの3件
+  - a002の開始（`resume`、`next_epoch` 2、`stop_after_epoch` 20、`resumed_from_epoch` 1、`changed_settings`は空、identityのhashは`run.json`と一致）
+  - `epoch_complete`のepoch 2〜20
+  - `run_complete`（`repaired_pointers`は空）
+  - `attempt_end`（`completed`、20）
+- **manifestの1〜20：**
+  - ledgerが名指ししたものであること。
+  - 前のmanifestのhashで連鎖していること。
+  - identityとattemptが正しいこと。
+  - 恒久のファイルが、hashとサイズのとおりにあること。
+  - 固定epoch（5、10、20）では、評価が恒久のファイルとして載り、整理の対象のファイルがないこと。
+  - 固定epoch以外では、best更新のときだけ整理の対象の評価があること。
+  - 載っている名前は、相対pathでrunの中にあること。
+- **bestと整理（APはprivate側で読むだけ）：**
+  - `best_update`が、APの並び（有限で、厳密に大きいとき）と一致すること。
+  - 整理の記録は、より後の、より良いbestが同じファイルを置き換えたものであること（`run_state.verify_run`と同じ規則）。
+  - 現在のbestは整理されていないこと。
+  - 記録なしで欠けたファイルがないこと。
+  - 整理済みの評価ディレクトリが残っていないこと。
+  - latestはepoch 20、bestは最後の更新を指すこと。
+  - `aux_best.json`は、Policy 6.3の選び方（最大、同点なら早いepoch）と一致し、`run_complete`が名指ししたファイルであること。
+  - epochディレクトリは1〜20だけで、停止の記録がないこと。
+- **出すもの：**
+  - 完了状態、attempt
+  - epochごとの秒数、資源、`resource_stops`、diskの必要量、checkpointのサイズ、manifestとcheckpointのhash、固定epochかどうか
+  - a001とa002の起動の秒数、確認A、git
+  - 確定処理（`_finalize`）の秒数、attemptの秒数、aux status、aux_bestのhash、runのサイズ
+- **出さないもの：** AP、loss、best epoch、どのepochでbestが更新されたか、整理された数、path、identity。
+
+**`phase2_run`（共有側）：**
+- キーの集合が厳密であること。
+- a001とa002の2回で、a002が完了していること。
+- **a001の確認A、git、起動、epoch 1のmanifest・checkpoint・サイズ・秒数・資源が、受入済みの段階Iの取出し結果と一致すること。**
+- a002は、E4の固定のrecordとfingerprint、承認pins、実行時のHEADで、cleanであること。
+- 20 epochの並び、attempt、固定epochのflagが正しいこと。
+- **全epochで`resource_stops`が空で、資源の10項目がすべて記録されていること**（最後のepochで資源不足が記録されても、exit 0になるため）。
+- 秒数が上限以内で、epochの合計がattemptの時間を超えないこと。
+- aux statusが`selected`であること。
+- pathのような値がないこと。
+- **結果として出すもの：** 固定epochのvalidationの秒数（sanity3の費用の実測）、確定処理の秒数、GPU peakの最大。§284.3の、sanity3と`_finalize`の実測に使う。
+
+**checkpointについての記載：** 照合は、ファイルのhashとmanifestのepochの結び付けまでである。checkpointの中身をdeserializeして確かめたものではない。学習の入口は、resumeと確定処理（`read_completed_run`）でcheckpointを読み込み、epochの整合を確かめている。外側はその結果（`run_complete`）を記録で確かめる。
+
+### 285.4 合成検査
+
+**check test（78件）：**
+- **合成のrun：** 学習の入口と同じ書き方で作る。段階Iの後のrunと、20 epochまでresumeした後のrun（manifestの連鎖、固定epochの評価、仮bestの評価の整理と記録、pointers、aux best、ledger）である。
+- **段階Iの基準のhash：** 照合スクリプトに本物の値が固定されている。合成の照合では、テストの中で読み込んだモジュールの定数だけを差し替える（本番に差し替えの経路はない）。
+- **正常（6件）：** 完了、性能値・best epoch・pathを出さないこと、照合が通ること、固定epochのvalidationの秒数の報告、固定epochがaux bestになる場合、同点。
+- **extractが止まる（22件×2）：**
+  - ledger：run_completeとendの逆順、epochの重複、a002がresumeでない、resumed_fromが0、changed_settings、別のactive hash、ポインタの修復、epochが小数、new_bestの不一致、資源にpath
+  - manifest：連鎖の破れ、ledgerと違うmanifest、checkpointの改変、固定epochの評価の欠落、現在のbestの評価の欠落、後の低いAPによる整理の記録、記録のない整理
+  - aux：方針どおりでないaux、名指しと違うaux
+  - その他：bestのpointer、`incomplete`のディレクトリ、外を指すsymlink
+- **extractは読めるがphase2_runが拒否する（3件×2）：** **epoch 20の`resource_stops`**、資源による保留（`held_for_resources`）、3回目のattempt。
+- **phase2_runの拒否（11件）：** 段階Iと違うepoch 1、段階Iと違うa001、a002の別のfingerprint・pins・HEAD、上限の超過、auxが`undetermined`、性能値の追加（2種）、固定epochのflagの誤り、資源の欠落。
+- **その他：** 別の段階Iのsession（1件）、`untouched`（同じrun、変わったrun、差し替えた基準。3件）、`budget`（5件。境界ちょうど、1秒の超過、遅いrunでの保留）。
+- **本物の記録：** 本物の段階Iのsessionで`phase1_baseline`が通ること、改変した複製を拒否すること（2件）。
+
+**run test（41件）：** 段階Iのrun testと同じ方式で、複製の6行を差し替える（上限は3秒）。
+- 複製の確認（7件）、引数の拒否（7件）
+- **9件が通る場合（13件）：**
+  - 固定の順序で、`MODE=resume`、`STOP_AFTER_EPOCH=20`で起動する。launcherの環境はJ-1と、runの値だけである。
+  - 両方のgateに段階Iのsessionが含まれる。
+  - runごとの照合（extract 9、untouched 9、budget 9、extract2 9、phase2_run 9、GPU 9、resources 18）がある。
+  - **budgetは最初が`--used 0 --remaining-runs 9 --estimate 29925 --budget 340200`、最後が`--remaining-runs 1`である。**
+  - 渡す値が正しい。共有側にprivateのpathがない。launcherの出力はprivate側にある。読取り専用である。
+- **止まる場合：**
+  - RUN_ROOTに余分なrunがある場合と、runが欠けた場合（どちらも何も始めず、何も削除しない）
+  - 開始gateと終了gateの段階Iのsession
+  - 2つ目が段階Iと違う場合（`not_the_accepted_phase1_run`）
+  - **3つ目の前の予算の見込み（`budget_projection_exceeded`で保留）**
+  - 最初のlauncherのexit 1、4つ目の照合
+  - 上限（process群が残らない）
+  - dfの失敗（固定のメッセージで、privateのpathを出さない）
+- 本番の値の確認、後始末
+
+**既知の限界：** 本物の学習、本物の入口の記録の形、checkpointの中身は、合成で再現したものしか確かめていない。形が合わなければ、extractの固定コードで止まり、記録を残して報告する。
+
+### 285.5 合成検査のコマンド（commitの後）
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+D=../docs/stage5/s5-19
+C=../.tmp/log_$(date +%y%m%d)_s285_check_test.log
+R=../.tmp/log_$(date +%y%m%d)_s285_run_test.log
+if [ -e "${C}" ] || [ -e "${R}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not run"
+elif ! printf '%s\n' \
+  "623b8101c2f7d317b1fb952e9794bd7a956a4afe8e121242fae04c5ced7d9c4d  ${D}/stage5_s5_19_s19_9_phase2_run.sh" \
+  "abefc0937777a65ab167472590c47b9535bda3dd699ef6a48210a0b27c31480f  ${D}/stage5_s5_19_s19_9_phase2_extract.py" \
+  "7ad1a1e3f54f3353ab643a32b4ae47a8f82988d43b76404cfb5fe599ff6e6ecc  ${D}/stage5_s5_19_s19_9_phase2_check.py" \
+  "a0e57faff3500067cc7a43411195fbb0361aee624cbf0f180888b1ef66770c87  ${D}/stage5_s5_19_s19_9_phase2_check_test.py" \
+  "1125fbe755c91722b82aea1561ffa76e6dc9015a16ea7212c9c09b5d4bf7be00  ${D}/stage5_s5_19_s19_9_phase2_run_test.sh" \
+  "5fb707a6af683f31d7d1044db8eb28a52a5d19aff397afe6e4a7c789c9ab8d65  ${D}/stage5_s5_19_s19_9_extract.py" \
+  "773319a13777d58cb34295e58db5b9559cf1305fd5ddfbca10a2a50c591816a5  ${D}/stage5_s5_19_s19_9_check.py" \
+  "5da029cb3a2fc9ecaaa166f6fd0388273eb7f508c9f438209685744d8f3a0848  ${D}/stage5_s5_19_s19_8_check.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  | sha256sum -c --quiet; then echo "files differ; not run"
+else
+  "${PY}" -I ${D}/stage5_s5_19_s19_9_phase2_check_test.py > "${C}" 2>&1; echo "exit=$?" >> "${C}"; tail -n 2 "${C}"
+  bash ${D}/stage5_s5_19_s19_9_phase2_run_test.sh > "${R}" 2>&1; echo "exit=$?" >> "${R}"; tail -n 2 "${R}"
+  echo "== tree after the tests (expected: clean)"; git status --porcelain --untracked-files=all; echo "(end)"
+fi
+```
+
+**期待する結果：**
+- check test：`{"cases": 78, "failed": 0, …}`と`exit=0`
+- run test：`run_test: 41 passed, 0 failed`と`exit=0`
+- 作業ツリーはclean
+
+check testは`Stage5/`から実行する（受入済みの段階Iのsessionを読むため）。private、GPU、実データは使わない。正式のRUN_ROOTには触れない。
+
+### 285.6 次の作業
+
+合成検査の結果を照合して報告し、段階IIの実行手順（`stage5_s5_19_s19_9_phase2_run.sh phase2 --approved 7cfaf437…4690`）を提出する。そのうえで、コードの監査と、段階IIの実行承認をお願いする。
+
+段階IIの学習の開始は未承認である。段階IIIとIVは、段階IIの完了の後に判断する。既存の留保とinternal_testの封印を維持する。
