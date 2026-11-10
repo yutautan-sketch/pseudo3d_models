@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 290（§290：§288・§289の同期、P2-R1・P2-R2の修正、2並列の事前検証の計画） |
+| 版 | 291（§291：P2-R1・P2-R2の修正後の合成検査の結果、すべて通過） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-8完了・E4受入済み（§273）。S19-9段階I受入済み（§284）。** phase2の合成検査79件・41件の成功と提出hash一致を確認したが、固定epoch評価成果物の照合不足・予算計測範囲の不一致により段階IIの実行承認を保留（§288）。修正・合成再検査・再監査を要する。段階II171epochの各run最大10.5時間・合計94.5時間の予算は了承済み（§284.6）で再了承不要。残り360epochは段階II完了時に判断する。2並列の事前検証計画作成を依頼（§289）。正式runを保持し、S288修正と計画作成を進める。P2-R1（評価の契約による照合）・P2-R2（launcher時間の分離）を修正（check test 96件、run test 45件）、2並列の事前検証の計画書（K11-1〜6）を提出（§290）。並列GPU検証と正式学習の開始は未承認。既存留保とinternal_test封印を維持。 |
+| 状態 | **S19-8完了・E4受入済み（§273）。S19-9段階I受入済み（§284）。** phase2の合成検査79件・41件の成功と提出hash一致を確認したが、固定epoch評価成果物の照合不足・予算計測範囲の不一致により段階IIの実行承認を保留（§288）。修正・合成再検査・再監査を要する。段階II171epochの各run最大10.5時間・合計94.5時間の予算は了承済み（§284.6）で再了承不要。残り360epochは段階II完了時に判断する。2並列の事前検証計画作成を依頼（§289）。正式runを保持し、S288修正と計画作成を進める。P2-R1（評価の契約による照合）・P2-R2（launcher時間の分離）を修正（check test 96件、run test 45件）、2並列の事前検証の計画書（K11-1〜6）を提出（§290）。合成検査はすべて通過（commit `639816c`、96件・45件、§291）。再監査とK11の判断を依頼。並列GPU検証と正式学習の開始は未承認。既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -599,6 +599,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 288 | 2026-11-10 | §288にS285〜287コード監査結果を追記。P2-R1（評価成果物照合）、P2-R2（予算計測範囲）の修正と計測表記の補足を依頼。段階II実行は再監査まで保留、予算了承は維持 |
 | 289 | 2026-11-10 | §289にユーザー採用の2並列事前検証方針と計画作成依頼を追記。比較・停止・本題復帰条件を先に固定し、正式run保持と実行承認の境界を明記 |
 | 290 | 2026-11-10 | §290に§288・§289の同期（管理書版195）、P2-R1（固定epochと残る仮bestの評価を評価の契約で照合、`fixed_evaluations_verified`）、P2-R2（予算はlauncherの時間だけ、取出し・照合は別に計測）、§288.4の表記（validationとsanity3の合算）、合成検査のコマンド（check test 96件、run test 45件）、2並列の事前検証の計画書`stage5_s5_19_s19_9_parallel_pilot_plan.md`版1の要約とK11-1〜K11-6を記載 |
+| 291 | 2026-11-10 | §291に修正後の合成検査の結果（commit `639816c`、check test 96件pass、run test 45件pass）と、新しいhashの段階IIの実行手順（逐次に戻る場合に使う）を記載し、再監査とK11-1〜6の判断を依頼 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -13379,3 +13380,55 @@ fi
    - K11-6：採用時のPolicyの改定
 
 段階IIの正式の実行、並列の検証の実行、GPUの使用は、どれも未承認である。既存の留保、性能値による条件の選別の禁止、internal_testの封印を維持する。
+
+## 291. P2-R1・P2-R2の修正後の合成検査の結果（すべて通過）（2026-11-10 JST）
+
+§290.5を実機で実行した。**check testは96件、run testは45件、すべて通った（どちらもexit 0）。** 本チャットはログ3本を全文で照合した。
+
+| ログ | SHA-256 | 内容 |
+| --- | --- | --- |
+| `.tmp/log_261110_s290_commit.log` | `403f50cf9d1989ece918f41e99756adedea86e27a3ed994d08a66a16119e965f` | commit `639816ce8c430dae907cf2b324649d2efa40b9ba`（親`02ebd5d`）。9ファイル、5件のhashはOK、clean、exit 0 |
+| `.tmp/log_261110_s290_check_test.log` | `4bfda55334c68fa416808e833cc71d7d83966610454dc71a7aba3b7d68460bbd` | `"pass": true`が96行。`{"cases": 96, "failed": 0}`、exit 0 |
+| `.tmp/log_261110_s290_run_test.log` | `7707a2741b4dffe35cbb80bf7e897d8b493d70c8ddab18046dc1bb8483e15a21` | `pass`が45行、FAILは0行。`run_test: 45 passed, 0 failed`、exit 0 |
+
+**確認したこと：**
+- P2-R1：評価の契約のcase（8件×2）、`three_fixed_evaluations_verified`
+- P2-R2：`launcher_time:slow_checks_not_counted`、`launcher_time:estimate_follows_the_launcher`
+- 既存の正常系も、すべて通った。
+
+テストの後の作業ツリーは、本チャットが現在のHEAD `639816c`で、cleanであることを確かめた。
+
+**段階IIの実行手順（§287.1を置き換える、§288の再監査の後に使う）：** §287.1と同じ前提と手順で、hashだけを次の値に変える。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+D=../docs/stage5/s5-19
+L=../.tmp/log_$(date +%y%m%d)_s291_phase2.log
+if [ -e "${L}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not started"
+elif ! printf '%s\n' \
+  "915b578a070e37cd31a1f99d0e713e631459a61b83abe2305654ae2a9131a83c  ${D}/stage5_s5_19_s19_9_phase2_run.sh" \
+  "63f2eee41a47797a2c428b1d17373208ee02dd48a51708009a906dc327128822  ${D}/stage5_s5_19_s19_9_phase2_extract.py" \
+  "4769f62afeecd6f412bf79b123d15e71e73a1b961b6be9894d93df064194a662  ${D}/stage5_s5_19_s19_9_phase2_check.py" \
+  "5fb707a6af683f31d7d1044db8eb28a52a5d19aff397afe6e4a7c789c9ab8d65  ${D}/stage5_s5_19_s19_9_extract.py" \
+  "773319a13777d58cb34295e58db5b9559cf1305fd5ddfbca10a2a50c591816a5  ${D}/stage5_s5_19_s19_9_check.py" \
+  "5da029cb3a2fc9ecaaa166f6fd0388273eb7f508c9f438209685744d8f3a0848  ${D}/stage5_s5_19_s19_8_check.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  "145ef6a7021befff885af6cf291f104ac5fc01acac928a10c161bb8e83941fd0  ${D}/stage5_s5_19_s19_8_e4_record.py" \
+  "811e0a4e6f32f3ce2a4295d65cce9b6f66062a6e3c6c5df39d52b29b029e9e6d  ${D}/stage5_s5_19_s19_7_lib.sh" \
+  "c93a29223bec59a072c3003c55c1380c595ee1d7a8e6fdac06e41502203f5791  ${D}/stage5_s5_19_s19_6_check.py" \
+  "b85c09cd761165acb9efb6e87f7318d46a0ea99f53423a8a44c71eb494674b3d  ${D}/stage5_s5_19_s19_7_check.py" \
+  | sha256sum -c --quiet; then echo "outer tools differ; not started"
+else
+  bash ${D}/stage5_s5_19_s19_9_phase2_run.sh phase2 --approved 7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690 > "${L}" 2>&1
+  echo "exit=$?" >> "${L}"; tail -n 5 "${L}"
+fi
+```
+
+この手順を使うのは、並列案を採らずに逐次に戻る場合だけである。並列を採用する場合は、計画書§7のとおり、手順と予算を出し直す。
+
+**管理側への依頼：**
+1. P2-R1とP2-R2の修正（§290.1〜290.4）と、本節の結果を再監査してほしい。
+2. 2並列の計画のK11-1〜K11-6（計画書§10）を判断してほしい。
+
+段階IIの正式の実行、並列の検証の実行、GPUの使用は、どれも未承認である。既存の留保とinternal_testの封印を維持する。
