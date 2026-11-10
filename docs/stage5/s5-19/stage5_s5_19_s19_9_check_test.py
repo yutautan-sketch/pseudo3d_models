@@ -70,7 +70,8 @@ def build(root: Path, preset: str = "C0", *, best: bool = True) -> Path:
     listed = {**permanent, **prunable}
     write_json(run / "manifests" / "epoch_0001_complete.json", {
         "schema": "s519-epoch-manifest-v1", "epoch": 1, "attempt_id": "a001", "logical_run_id": run_id,
-        "preset": preset, "run_seed": 42, "previous_manifest_sha256": None,
+        "preset": preset, "run_seed": 42, "active_sha256": "a" * 64, "training_contract_sha256": "b" * 64,
+        "split_manifest_sha256": "d" * 64, "previous_manifest_sha256": None,
         "checkpoint": {"path": "epochs/epoch_0001/checkpoint.pt", "sha256": permanent["epochs/epoch_0001/checkpoint.pt"]},
         "files": {"permanent": permanent, "prunable": prunable},
         "file_bytes": {k: (run / k).stat().st_size for k in listed}, "evaluation": None, "validation_ap": LEAK_AP,
@@ -285,11 +286,159 @@ def failure(run: Path) -> None:
 extract_report("technical_failure", failure, "epoch_1_not_completed", "not_complete:epoch_1_not_completed")
 
 
-def failure_path_code(run: Path) -> None:   # a code that is not a fixed word is not passed on
+def failure_path_code(run: Path) -> None:   # a code that is not a fixed word stops the extract (report 278.2 P1-B)
     ev = ledger(run)
     set_ledger(run, [ev[0], {"event": "attempt_end", "attempt_id": "a001", "status": "technical_failure",
                              "epoch": 1, "type": "S519Error", "code": LEAK_PATH}])
-extract_report("failure_code_not_a_fixed_word", failure_path_code, "epoch_1_not_completed", "not_complete")
+extract_stop("failure_code_not_a_fixed_word", failure_path_code, "attempt_end_malformed")
+
+
+# ---- report 278.2 P1-B: every shared value checked first; nothing read outside the run directory -----------------
+
+
+def end_field(field: str, value):
+    def alter(run: Path) -> None:
+        ev = ledger(run)
+        if field == "rss":
+            ev[2]["process_memory"]["rss_high_water_bytes"] = value
+        else:
+            ev[2][field] = value
+        set_ledger(run, ev)
+    return alter
+
+
+extract_stop("end_epoch_a_path", end_field("last_complete_epoch", LEAK_PATH), "attempt_end_malformed")
+extract_stop("end_memory_a_path", end_field("rss", LEAK_PATH), "attempt_end_malformed")
+extract_stop("end_type_a_path", end_field("type", LEAK_PATH), "attempt_end_malformed")
+
+
+def failure_rss_path(run: Path) -> None:   # also on the path that returns early (not completed)
+    ev = ledger(run)
+    set_ledger(run, [ev[0], {"event": "attempt_end", "attempt_id": "a001", "status": "technical_failure",
+                             "epoch": 1, "type": "RuntimeError", "code": None,
+                             "process_memory": {"rss_high_water_bytes": LEAK_PATH}}])
+extract_stop("failure_memory_a_path", failure_rss_path, "attempt_end_malformed")
+
+
+def resource_text(run: Path) -> None:
+    ev = ledger(run)
+    ev[1]["resources"]["disk_free_bytes"] = LEAK_PATH
+    set_ledger(run, ev)
+extract_stop("resource_a_path", resource_text, "epoch_resources")
+
+
+def startup_text(run: Path) -> None:
+    ev = ledger(run)
+    ev[0]["startup"]["main_entry_to_attempt_start_seconds"] = LEAK_PATH
+    set_ledger(run, ev)
+extract_stop("startup_a_path", startup_text, "attempt_start_records")
+
+
+def rewrite_manifest(run: Path, change) -> None:
+    """Change the manifest and keep the ledger and the pointers naming it (only the change differs)."""
+    path = run / "manifests" / "epoch_0001_complete.json"
+    m = json.loads(path.read_text())
+    change(m)
+    write_json(path, m)
+    msha = sha(path)
+    ev = ledger(run)
+    ev[1]["manifest_sha256"] = msha
+    set_ledger(run, ev)
+    for name in ("latest", "best"):
+        pointer = run / "pointers" / f"{name}.json"
+        if pointer.is_file():
+            p = json.loads(pointer.read_text())
+            p["manifest_sha256"] = msha
+            write_json(pointer, p)
+
+
+def absolute_listed(run: Path) -> None:
+    outside = run.parent / "outside.bin"
+    outside.write_bytes(b"outside")
+    rewrite_manifest(run, lambda m: (m["files"]["permanent"].__setitem__(str(outside), sha(outside)),
+                                     m["file_bytes"].__setitem__(str(outside), 7)))
+extract_stop("listed_absolute_path", absolute_listed, "path_outside_the_run")
+
+
+def link_out(run: Path) -> None:
+    target = run / "epochs" / "epoch_0001" / "metrics.json"
+    outside = run.parent / "outside_metrics.json"
+    outside.write_bytes(target.read_bytes())
+    target.unlink()
+    target.symlink_to(outside)
+extract_stop("listed_file_links_out", link_out, "path_outside_the_run")
+
+
+def run_is_a_link(run: Path) -> None:
+    moved = run.parent / "elsewhere"
+    run.rename(moved)
+    run.symlink_to(moved)
+extract_stop("run_directory_is_a_link", run_is_a_link, "run_directory_not_in_the_root")
+
+
+def ledger_links_out(run: Path) -> None:
+    outside = run.parent / "outside_ledger.jsonl"
+    outside.write_bytes((run / "ledger.jsonl").read_bytes())
+    (run / "ledger.jsonl").unlink()
+    (run / "ledger.jsonl").symlink_to(outside)
+extract_stop("ledger_links_out", ledger_links_out, "path_outside_the_run")
+
+
+# ---- report 278.2 P1-C: order, identity, strict integers and booleans ---------------------------------------------
+
+
+def end_twice(run: Path) -> None:
+    ev = ledger(run)
+    set_ledger(run, [*ev, ev[2]])
+extract_stop("attempt_end_twice", end_twice, "ledger_order")
+
+
+def end_before_epoch(run: Path) -> None:
+    ev = ledger(run)
+    set_ledger(run, [ev[0], ev[2], ev[1]])
+extract_stop("end_before_epoch_complete", end_before_epoch, "ledger_order")
+
+
+def start_identity(run: Path) -> None:
+    ev = ledger(run)
+    ev[0]["active_sha256"] = "e" * 64
+    set_ledger(run, ev)
+extract_stop("attempt_start_another_active_hash", start_identity, "attempt_start_identity")
+
+
+extract_stop("manifest_another_contract_hash",
+             lambda run: rewrite_manifest(run, lambda m: m.update(training_contract_sha256="e" * 64)), "manifest_identity")
+extract_stop("manifest_another_split_manifest",
+             lambda run: rewrite_manifest(run, lambda m: m.update(split_manifest_sha256="e" * 64)), "manifest_identity")
+extract_stop("manifest_epoch_true", lambda run: rewrite_manifest(run, lambda m: m.update(epoch=True)), "manifest_identity")
+
+
+def run_seed_float(run: Path) -> None:
+    meta = json.loads((run / "run.json").read_text())
+    meta["run_seed"] = 42.0
+    write_json(run / "run.json", meta)
+extract_stop("run_seed_float", run_seed_float, "run_json_identity")
+
+
+def epoch_float(run: Path) -> None:
+    ev = ledger(run)
+    ev[1]["epoch"] = 1.0
+    set_ledger(run, ev)
+extract_stop("epoch_complete_epoch_float", epoch_float, "epoch_complete_records")
+
+
+def new_best_int(run: Path) -> None:
+    ev = ledger(run)
+    ev[1]["new_best"] = 1
+    set_ledger(run, ev)
+extract_stop("new_best_an_integer", new_best_int, "epoch_complete_records")
+
+
+def latest_epoch_true(run: Path) -> None:
+    p = json.loads((run / "pointers" / "latest.json").read_text())
+    p["epoch"] = True
+    write_json(run / "pointers" / "latest.json", p)
+extract_stop("latest_epoch_true", latest_epoch_true, "pointer_latest")
 
 
 def phase1_alter(name: str, change, must: str, **kw) -> None:
@@ -371,6 +520,27 @@ def accepted(root: Path) -> None:
         case("e4_accepted:the_accepted_run_as_it_is", r["ok"] is True, r)
     else:
         case("accepted_runs:run_from_stage5_with_the_shared_records", False, "run this test from Stage5/")
+    # report 278.2 P1-A: the results replaced, the summary kept (its hash still the accepted one)
+    if (stage5 / acmp).is_file():
+        for name, alter, must in (
+                ("a_case_renamed", lambda ids: ids.__setitem__(0, ids[0].split(":")[0] + ":not_in_the_catalog"),
+                 "results:unknown:"),
+                ("a_case_repeated", lambda ids: ids.__setitem__(1, ids[0]), "results:duplicate:")):
+            copy = root / f"{name}" / acmp.parent.name
+            shutil.copytree(stage5 / acmp.parent, copy)
+            copy.chmod(0o755)
+            results = copy / "results.jsonl"
+            results.chmod(0o644)
+            rows = [json.loads(l) for l in results.read_text().splitlines() if l.strip()]
+            ids = [r["id"] for r in rows]
+            alter(ids)
+            for r, i in zip(rows, ids):
+                r["id"] = i
+            results.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            r = check("acmp_accepted", "--summary", str(copy / "summary.json"), cwd=stage5)
+            hash_kept = not any("hash_differs" in p for p in r.get("problems", []))
+            case(f"acmp_accepted:{name}_summary_kept", r["ok"] is False and hash_kept
+                 and any(must in p for p in r["problems"]) and any("results:missing:" in p for p in r["problems"]), r)
     # a synthetic copy is refused (its hash is not the accepted one)
     for name, src in (("acmp_accepted", acmp), ("e4_accepted", e4)):
         if not (stage5 / src).is_file():

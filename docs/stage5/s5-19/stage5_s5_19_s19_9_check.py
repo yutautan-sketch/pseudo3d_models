@@ -23,6 +23,7 @@ Each subcommand prints one JSON line and exits 0 (ok) or 1 (not ok); the accepta
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib.util
 import json
 import re
@@ -44,6 +45,7 @@ s6 = s8.s6
 ACMP_RUN_ID = "20261108T153030Z"
 ACMP_SUMMARY_SHA256 = "9eb1659f06f71f37a9c9b20fa045f783033835a7718a9f053653f08db0956dfd"   # report 274.2, 275.3
 ACMP_CASES, ACMP_IDS, ACMP_SOURCES = 67, tuple(f"A-CMP-{i}" for i in range(1, 13)), 75
+CATALOG_PY = "checks/dummy/s5_19_verify_common.py"   # ACMP_CASES, the catalog of the A-CMP harness (fixed source)
 E4_RUN_ID = "20261109T200158Z"                                                               # report 273.3
 E4_SUMMARY_SHA256 = "ab2b39763f1135463fd4b8d5b714a5d293ed9e0f956bf49954427e98a91ad6e4"
 E4_FINGERPRINT = "e7ea4b9f5d058f86539e86f7ec398df726d89a50a8c2291282514a2da8eea1b9"
@@ -76,6 +78,27 @@ def _seconds(value, limit: float) -> bool:
 # ---- the accepted runs ----------------------------------------------------------------------------------------
 
 
+def acmp_expected_cases() -> tuple[set[str], list[str]]:
+    """The 67 case IDs of the fixed catalog (report 278.2 P1-A): ACMP_CASES of checks/dummy/s5_19_verify_common.py,
+    read as text (never imported) after that file is found to be the listed one."""
+    problems = []
+    if s6.candidates().get(CATALOG_PY) != s6.sha256(Path(CATALOG_PY)):
+        problems.append("catalog_file_not_the_listed_one")
+    found = []
+    for node in ast.parse(Path(CATALOG_PY).read_text(encoding="utf-8")).body:
+        target = node.target if isinstance(node, ast.AnnAssign) else \
+            (node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else None)
+        if isinstance(target, ast.Name) and target.id == "ACMP_CASES":
+            found.append(ast.literal_eval(node.value))
+    if len(found) != 1 or not isinstance(found[0], dict):
+        return set(), problems + ["catalog_acmp_cases_not_found_once"]
+    cases = {f"{vid}:{name}" for vid, names in found[0].items() for name in names}
+    if sorted(found[0]) != sorted(ACMP_IDS) or len(cases) != ACMP_CASES \
+            or sum(len(v) for v in found[0].values()) != ACMP_CASES:
+        problems.append("catalog_not_12_ids_67_cases")
+    return cases, problems
+
+
 def cmd_acmp_accepted(a) -> dict:
     path = Path(a.summary)
     run = path.parent
@@ -94,8 +117,13 @@ def cmd_acmp_accepted(a) -> dict:
         problems.append("summary:status_counts")
     rows = s6.jsonl(run / "results.jsonl")
     ids = [r.get("id") for r in rows]
-    if len(rows) != ACMP_CASES or len(set(ids)) != ACMP_CASES:
-        problems.append("results:not_67_unique_cases")
+    expected, catalog_problems = acmp_expected_cases()
+    problems += catalog_problems
+    problems += [f"results:missing:{c}" for c in sorted(expected - set(ids))]
+    problems += [f"results:unknown:{c}" for c in sorted(set(map(str, ids)) - expected)]
+    problems += [f"results:duplicate:{c}" for c in sorted({str(i) for i in ids if ids.count(i) > 1})]
+    if len(rows) != ACMP_CASES:
+        problems.append("results:not_67_rows")
     if sorted({str(r.get("verification_id")) for r in rows}) != sorted(ACMP_IDS):
         problems.append("results:not_the_12_ids")
     first = rows[0].get("source_sha256") if rows else None
@@ -257,7 +285,7 @@ def main() -> int:
            "resources": cmd_resources, "phase1_run": cmd_phase1_run}
     try:
         out = run[a.cmd](a)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, StopIteration) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, StopIteration, SyntaxError) as exc:
         out = {"check": a.cmd, "problems": [f"exception:{type(exc).__name__}"]}
     out["ok"] = not out["problems"]
     print(json.dumps(out, sort_keys=True))

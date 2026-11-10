@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 277（§277：段階Iの合成検査の結果、実行手順、実行承認の依頼） |
+| 版 | 279（§279：§278の同期、P1-A〜P1-Cの修正、合成検査の手順） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-8完了・E4受入済み（§273）。** S19-9計画のK10-1・2・5を採用、K10-4を暫定下限として条件付き採用（§275）。資源不足時の逐次停止、privateログ境界、予算見積りを補強して外側実装へ進む。K10-3の時間予算はユーザー了承済み（§275.5）。段階Iの外側の手順（run.sh、extract、check、check test 65件、run test 42件）を実装（§276）。合成検査はすべて通過（commit `7019340`）。段階Iの実行手順を提出し、コード監査と実行承認を依頼（§277）。正式学習は未承認。既存留保とinternal_test封印を維持。 |
+| 状態 | **S19-8完了・E4受入済み（§273）。** S19-9段階Iの外側実装と合成検査65件・42件を確認（§278）。A-CMPのcase集合、共有出力・読取り境界、run記録の整合性に修正が必要。段階Iの正式学習実行は修正・合成再検査・再監査まで保留。P1-A〜P1-Cを外側ツールで修正（check test 107件、run test 47件）、合成検査の実行を依頼（§279）。K10-3時間予算はユーザー了承済み（§275.5）で再判断不要。既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -585,6 +585,8 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 275.1 | 2026-11-10 | §275.5にK10-3の時間予算へのユーザー了承を追記。現行の了承待ち表記を更新し、正式学習の実行承認は別途とする境界を維持 |
 | 276 | 2026-11-10 | §276に§275の同期（管理書版186）とS19-9段階Iの外側の手順（`stage5_s5_19_s19_9_run.sh` `c07723b7…bd74`、extract `41a2833b…bbb9`、check `81517c6e…55b0`、check test 65件、run test 42件）、P1〜P4の反映、合成検査のコマンドを記載 |
 | 277 | 2026-11-10 | §277に段階Iの合成検査の結果（commit `7019340`、check test 65件pass、run test 42件pass、本物のA-CMP・E4共有記録の照合を含む）と実行手順（外側ツール9件のhash確認、`stage5_s5_19_s19_9_run.sh phase1 --approved 7cfaf437…4690`）を記載し、コード監査と段階Iの1回の実行承認を依頼 |
+| 278 | 2026-11-10 | §278にS276〜277監査を追記。合成65件・42件とhash一致を確認。P1-A〜Cの修正を依頼し、段階I実行を再監査まで保留。時間予算の再了承は不要 |
+| 279 | 2026-11-10 | §279に§278の同期（管理書版188）とP1-A（A-CMPの67 caseを固定catalogと完全照合）、P1-B（共有前の厳密な型検査、runの外を読まない、privateのpathを含むエラー出力をprivateへ）、P1-C（ledgerの順序・件数、identityのhash、厳密な整数・bool）の修正、合成検査のコマンド（check test 107件、run test 47件）を記載 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -12430,5 +12432,143 @@ fi
 
 1. §276のコードと、本節の合成検査の結果を監査してほしい。
 2. §277.2の手順による段階Iの1回の実行を承認するかを判断してほしい。
+
+S19-9の実行は未承認である。既存の留保とinternal_testの封印を維持する。
+
+## 278. 管理回答：S276〜277の実装・合成検査監査（2026-11-10 JST）
+
+### 278.1 結論と確認範囲
+
+**合成検査の成功は確認した。ただし、段階Iの正式初期9epochの実行承認は保留する。** 下記P1-A〜Cを外側スクリプトで修正し、合成検査と再監査を経て判断する。受入済みのS19-8・E4を取り消すものではない。
+
+［コード・記録］§276の新規5ファイル、S19-8から呼び出す照合・実行処理、固定学習入口の記録形式、§277のログ3本を確認した。新規5ファイルとログ3本のSHA-256は報告値と一致する。check testは65件成功・failed 0、run testは42件成功・failed 0で、双方exit 0。commitログの`70193403e3ca5a86d49b6bf4a6c111070700a00a`と8ファイルの記録も整合する。これらは提出された実機ログの照合であり、本監査でGPU・private入力・学習・合成テストを実行したものではない。
+
+固定順序・seed 42・epoch 1停止、privateへのlauncher生ログ保存、run前後の資源確認、後続停止、時間上限、終了gateを確認した。特に最終epochでexit 0でも`resource_stops`が残れば拒否する§275.2 P1は、コードと合成結果の両方で確認できた。
+
+### 278.2 実行前の修正事項
+
+**P1-A：A-CMPの67 caseを既定集合と照合する。**
+
+`stage5_s5_19_s19_9_check.py`の`cmd_acmp_accepted`（79行以降）は、67件の一意性、12検証IDの集合、case IDのprefixを調べるが、既定catalogの67 caseとの完全一致を調べていない。たとえば1行のcase IDを同じ検証IDの未知のsuffixに変更しても、他の条件を保てばこの検査では拒否されない。summaryの固定hashは別ファイルであるresultsのこの変更を拘束しない。§275.3で指定した集合照合が未完である。
+
+既定catalogに基づく期待case集合と実際の集合を完全一致させ、missing・unknown・duplicateを独立に拒否する。summaryを変更せずresultsだけを未知caseへ置換する合成caseを加える。現在の受入済みA-CMP記録に不整合を発見したという意味ではなく、開始gateの検出能力の修正である。
+
+**P1-B：privateから共有へ出す前の型検査と、失敗時・読取り時の境界を完成させる。**
+
+`extract.py`の124行以降では、`attempt_end.epoch`、`last_complete_epoch`、`process_memory.rss_high_water_bytes`等を型検査せず出力へコピーする。正常なwriterは所定の型を出すが、不正な記録にpath等が入った場合、共有checkerが拒否する前に共有JSONへ書き出される。共有後のpath検査だけでは漏出防止にならない。途中returnを含め、private由来の出力を数値・厳密なboolean・許可した固定語・hash等に限定し、型不正時は固定failure codeだけを返すこと。
+
+加えて、`run.sh`の`resources_record`（171行以降）は`df`のstderrを共有のresourcesファイルへ保存し、privateディレクトリ作成時の`mkdir`もstderrを共有実行ログへ流す。失敗時に対象private pathが出るため、これらの生stderrとextractのstderrは共有へ直結させず、共有には固定エラーだけを残す。診断情報を保存する場合はprivate側とし、その保存先自体を作れない場合も生エラーを共有へ出さない。
+
+また`extract.py`の192行以降はmanifest内の`..`のみを拒否しており、絶対pathおよびrun外を指すsymlinkを読める。hash/stat/readの前にrun内への解決を確認する。同じ境界をrun・ledger・manifest・pointer等にも適用し、runディレクトリ自体の外部symlinkも考慮する。合成では数値欄にprivate文字列を入れた場合、df/mkdirの失敗、絶対path・外部symlinkを確認し、非zero終了だけでなく共有ログ・session全体に禁止情報が残らないことを確認する。
+
+**P1-C：epoch 1の来歴を、ledgerの順序とidentityまで照合する。**
+
+`extract.py`の115〜128行では複数の`attempt_end`から最後だけを採用する。`attempt_start`1件と`epoch_complete`1件があっても、endの重複やイベント順序の逆転を拒否しない。またrun.json・attempt_start・manifestの`active_sha256`／`training_contract_sha256`の一致を確認していない。固定入口がこれらを記録することは確認できるが、抽出時の完了判定はその整合性まで拘束していない。
+
+段階Iの正常完了は同一`a001`のstart → epoch_complete → end各1件・この順序を要求し、run.jsonとmanifestの共通identity、およびstartのactive/training contract hashを照合する。必要なepoch・seed・件数は厳密な整数、booleanは厳密なbooleanとして扱う。end重複・順序逆転・各identity hash不一致の拒否を合成検査へ追加する。これは内部のcheckpoint tensorを新たに本環境で読む依頼ではない。現抽出が確認するcheckpointはファイルhashとmanifest上のepochの連結であり、checkpoint内部のepochをdeserializeして照合したとは記載しないこと。
+
+### 278.3 次の依頼範囲・ユーザー判断
+
+実装チャットはP1-A〜Cを外側ツールで修正し、管理書に本保留を同期する。合成の正常系65件・42件に対する回帰と上記異常系を実機で確認し、更新hash、ログ、具体的な実行手順を報告する。固定Stage5ソース・pins・候補一覧を変更せず、正式学習は再監査まで開始しない。§277.2の現hash付きコマンドは修正後に更新する。
+
+**追加のユーザー判断は現時点では不要。** §275.5で了承済みの各run 90分、9 run合計13.5時間、TERM後60秒、前後処理別という時間予算は維持し、再了承を求めない。今回の保留は実装上の監査条件である。段階II以降は段階Iの実測に基づき別途判断し、既存留保・internal_test封印を維持する。
+
+## 279. §278の同期、P1-A〜P1-Cの修正、合成検査の手順（2026-11-10 JST）
+
+§278を受け、管理書を版188に同期し、段階Iの実行承認が保留中であることを記録した。P1-A〜P1-Cを外側のツールで修正した。**修正後の合成検査は、実機でまだ実行していない。** 開発コンテナでは`py_compile`と`bash -n`だけを確かめた。Stage5、pins、候補一覧、S19-8のファイルは変えていない。時間予算（§275.5）は変えていない。
+
+### 279.1 変更したファイル
+
+| ファイル | SHA-256（前） | 変更 |
+| --- | --- | --- |
+| `stage5_s5_19_s19_9_check.py` | `773319a13777d58cb34295e58db5b9559cf1305fd5ddfbca10a2a50c591816a5`（`81517c6e…55b0`） | P1-A |
+| `stage5_s5_19_s19_9_extract.py` | `5fb707a6af683f31d7d1044db8eb28a52a5d19aff397afe6e4a7c789c9ab8d65`（`41a2833b…bbb9`） | P1-B、P1-C（書き直し） |
+| `stage5_s5_19_s19_9_run.sh` | `ffce6421656d53905eed6d11911e4f601c05aca3db26178a7e39bbac893e3070`（`c07723b7…bd74`） | P1-B |
+| `stage5_s5_19_s19_9_check_test.py` | `3d0834e3575cc0f00640343064a45bb9898cf2cab746329a7fb156e994f9fb09`（`d13ebf0b…4a69`） | 65件から107件へ |
+| `stage5_s5_19_s19_9_run_test.sh` | `01e3a4a83ef2debdbc24cae7491fea9d733fafe050743a86eba130bb2e8352e6`（`f5d8e481…ceb8`） | 42件から47件へ |
+
+### 279.2 P1-A：A-CMPの67 caseを既定の集合と照合する
+
+- `acmp_expected_cases()`を加えた。既定のcatalog `checks/dummy/s5_19_verify_common.py`のhashが候補一覧の値と一致することを確かめてから、`ACMP_CASES`を`ast`で読む（importはしない）。そこから、12 ID、67件の`<ID>:<case>`の集合を作る。catalogがその数でなければ拒否する。
+- `acmp_accepted`は、結果行のIDとこの集合を完全に照合する。**欠落（`results:missing:`）、未知（`results:unknown:`）、重複（`results:duplicate:`）を、それぞれ別に拒否する。** 行数67件の照合も残した。
+- **合成：** 受入済みのA-CMPの共有記録を一時ディレクトリに複製し、summaryは変えずに`results.jsonl`だけを変えたもの（未知のsuffixへの置換、既存のIDの重複）を拒否する（2件）。summaryのhashの照合は通ったまま、集合の照合で拒否されることを確かめる。
+
+### 279.3 P1-B：共有する前の型の検査と、読む範囲の境界
+
+**extract：**
+- 出力に入る値は、すべて先に検査する。許すのは、厳密な整数（boolを除く）、厳密なbool、有限の数、64桁・40桁のhash、固定の語（`attempt_end`のstatus・code、例外のクラス名、attempt ID）だけである。
+- 当てはまらない値があれば、固定コードで止まり、記録の中身は出さない。途中で返る場合（`not_one_attempt`、`epoch_1_not_completed`）も同じである。とくに、`attempt_end`の`last_complete_epoch`、`epoch`、`type`、`code`、`rss_high_water_bytes`は、`attempt_end_malformed`で止まる。以前は、型を確かめずに写すか、Noneに置き換えていた。
+- **読む範囲：** すべてのファイル（`run.json`、`ledger.jsonl`、manifest、pointers、manifestに載っているファイル、`epochs`、`manifests`、`stops`の一覧）は、runディレクトリの中に解決されることを確かめてから読む。絶対path、`..`、外を指すsymlinkは、`path_outside_the_run`で止まる。
+- runディレクトリ自体がsymlinkであるか、root直下の実体でなければ、`run_directory_not_in_the_root`で止まる。
+- runディレクトリの大きさは、linkをたどらず、通常のファイルだけで数える。
+
+**run.sh：**
+- private側のpathを読むステップのエラー出力は、private側の`<ログの根>/<session>/stderr_DO_NOT_SHARE.txt`へ送る。対象は、`df`（資源の記録）、RUN_ROOTの`ls`と`mkdir`、extract、record helperである。共有側には固定のメッセージだけを出す。
+- privateのログの根とディレクトリを作れないときは、そのエラー出力を捨て、固定のメッセージで止まる（保存先がないため）。
+- 共有側に残る`2>&1`は、J-1の記録（S19-8で受け入れたものと同じ内容）とGPUの記録だけである。
+
+**合成：**
+- extractで止まるもの（各2件）：
+  - `attempt_end`の数値欄と`type`にpathを入れた場合（3件）
+  - 失敗のrunの`rss_high_water_bytes`にpathを入れた場合
+  - 資源の値にpathを入れた場合
+  - 起動の秒数にpathを入れた場合
+  - manifestに絶対pathのファイルがある場合
+  - manifestに載っているファイルが外を指すsymlinkの場合
+  - runディレクトリがsymlinkの場合
+  - ledgerが外を指すsymlinkの場合
+  - **どれでも、出力にAP、loss、path、動画名が出ないことを確かめる。**
+- run test：
+  - privateのpathに目印の語`PRIVATEMARK`を含める。偽のextractと偽のrecord helperは、毎回、その語を含むエラーを出す。
+  - 次のそれぞれで、**共有のログとsessionの全体にその語が出ないことを確かめる**：9件が通る場合、`df`がその語を含むエラーで失敗する場合、ログの根を作れない場合。
+  - あわせて、エラー出力がprivate側の`stderr_DO_NOT_SHARE.txt`にあることを確かめる。
+
+### 279.4 P1-C：epoch 1の来歴を、ledgerの順序とidentityまで照合する
+
+- **完了の条件：** ledgerがちょうど`attempt_start`→`epoch_complete`→`attempt_end`の3件で、この順序であり、すべて`a001`であること。endの重複や順序の逆転は、`ledger_order`で止まる。完了していないrunでも、endが2件以上あるか、順序が崩れていれば止まる。
+- **identity：**
+  - `run.json`の`active_sha256`、`training_contract_sha256`、`split_manifest_sha256`は64桁であること。
+  - `attempt_start`の`active_sha256`と`training_contract_sha256`が、`run.json`と一致すること（`attempt_start_identity`）。
+  - manifestの3つのhashが、`run.json`と一致すること（`manifest_identity`）。
+- **厳密な型：** epoch、seed、`next_epoch`、`stop_after_epoch`、`last_complete_epoch`、pointerのepochは、boolを除く整数で比べる（`True`や`1.0`を1として通さない）。`new_best`、`best_update`、`dirty`は、厳密なboolで比べる。
+- **合成（各2件）：** endの重複、endとepoch_completeの順序の逆転、`attempt_start`の別のactive hash、manifestの別のcontract hash、manifestの別のsplit manifest、manifestのepochが`True`、`run_seed`が`42.0`、`epoch_complete`のepochが`1.0`、`new_best`が`1`、latest pointerのepochが`True`。
+- **checkpointについての記載：** 現在の取出しがcheckpointについて確かめるのは、ファイルのhashと、manifestのepoch・pathとの結び付けだけである。**checkpointの中身をdeserializeして、内部のepochを照合したものではない。**
+
+### 279.5 合成検査のコマンド（commitの後）
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+D=../docs/stage5/s5-19
+C=../.tmp/log_$(date +%y%m%d)_s279_check_test.log
+R=../.tmp/log_$(date +%y%m%d)_s279_run_test.log
+if [ -e "${C}" ] || [ -e "${R}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not run"
+elif ! printf '%s\n' \
+  "ffce6421656d53905eed6d11911e4f601c05aca3db26178a7e39bbac893e3070  ${D}/stage5_s5_19_s19_9_run.sh" \
+  "5fb707a6af683f31d7d1044db8eb28a52a5d19aff397afe6e4a7c789c9ab8d65  ${D}/stage5_s5_19_s19_9_extract.py" \
+  "773319a13777d58cb34295e58db5b9559cf1305fd5ddfbca10a2a50c591816a5  ${D}/stage5_s5_19_s19_9_check.py" \
+  "3d0834e3575cc0f00640343064a45bb9898cf2cab746329a7fb156e994f9fb09  ${D}/stage5_s5_19_s19_9_check_test.py" \
+  "01e3a4a83ef2debdbc24cae7491fea9d733fafe050743a86eba130bb2e8352e6  ${D}/stage5_s5_19_s19_9_run_test.sh" \
+  "5da029cb3a2fc9ecaaa166f6fd0388273eb7f508c9f438209685744d8f3a0848  ${D}/stage5_s5_19_s19_8_check.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  | sha256sum -c --quiet; then echo "files differ; not run"
+else
+  "${PY}" -I ${D}/stage5_s5_19_s19_9_check_test.py > "${C}" 2>&1; echo "exit=$?" >> "${C}"; tail -n 2 "${C}"
+  bash ${D}/stage5_s5_19_s19_9_run_test.sh > "${R}" 2>&1; echo "exit=$?" >> "${R}"; tail -n 2 "${R}"
+  echo "== tree after the tests (expected: clean)"; git status --porcelain --untracked-files=all; echo "(end)"
+fi
+```
+
+**期待する結果：**
+- check test：`{"cases": 107, "failed": 0, …}`と`exit=0`
+- run test：`run_test: 47 passed, 0 failed`と`exit=0`
+- 作業ツリーはclean
+
+既存の正常系（check testの65件、run testの42件）は、すべて残している。名前を変えたcaseは1件だけで、`failure_code_not_a_fixed_word`である。以前は「完了していない」として報告していたが、`attempt_end_malformed`で止まるように変えた。
+
+### 279.6 次の作業
+
+合成検査の結果を照合して報告し、§277.2の実行コマンドを新しいhashに直して提出する。そのうえで、管理側に再監査と、段階Iの実行承認の判断をお願いする。
 
 S19-9の実行は未承認である。既存の留保とinternal_testの封印を維持する。

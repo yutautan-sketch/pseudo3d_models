@@ -22,8 +22,10 @@ W="${T}/w"
 M="${T}/models"
 S="${M}/Stage5"
 D="${M}/docs/stage5/s5-19"
-ROOT_T="${T}/private/s5_19_formal"
-LOGS_T="${T}/private/s5_19_formal_logs"
+PRIV="${T}/PRIVATEMARK"   # every private path holds this word; it must never reach the shared log or session (P1-B)
+ROOT_T="${PRIV}/s5_19_formal"
+LOGS_T="${PRIV}/s5_19_formal_logs"
+REAL_DF="$(command -v df)"
 PASSED=0
 FAILED=0
 PGIDS=()
@@ -46,7 +48,7 @@ result() {
 }
 
 # ---- the world ------------------------------------------------------------------------------------------------
-mkdir -p "${W}" "${T}/bin" "${T}/private" "${S}/checks/real_h5" "${D}" "${S}/external/PointNeXt/openpoints" \
+mkdir -p "${W}" "${T}/bin" "${PRIV}" "${S}/checks/real_h5" "${D}" "${S}/external/PointNeXt/openpoints" \
   "${M}/.tmp/s5_19_verify/v1_runs/20261108T153247Z" "${M}/.tmp/s5_19_verify/v2_runs/20261109T015726Z" \
   "${M}/.tmp/s5_19_verify/v3_runs/20261109T173211Z" "${M}/.tmp/s5_19_verify/input_check/20261109T200158Z" \
   "${M}/.tmp/s5_19_verify/acmp_runs/20261108T153030Z" || exit 1
@@ -59,14 +61,20 @@ if [[ "\$1" == "-" ]]; then cat > /dev/null; echo "python (fake)"; exit 0; fi
 script="\$(basename "\$2")"; shift 2
 case "\${script}" in
   stage5_s5_19_s19_8_check.py|stage5_s5_19_s19_9_check.py) sub="\$1"; shift ;;
-  stage5_s5_19_s19_9_extract.py) sub=extract ;;
-  stage5_s5_19_s19_8_e4_record.py) sub=e4_record_helper ;;
+  stage5_s5_19_s19_9_extract.py) sub=extract; echo "extract: error at ${PRIV}" >&2 ;;
+  stage5_s5_19_s19_8_e4_record.py) sub=e4_record_helper; echo "e4_record: error at ${PRIV}" >&2 ;;
   *) echo "\${script} \$*" >> "${W}/unexpected_python.txt"; exit 3 ;;
 esac
 echo "\${sub} \$*" >> "${W}/calls.txt"
 n="\$(grep -c "^\${sub} " "${W}/calls.txt")"
 if grep -qx -e "\${sub}" -e "\${sub}@\${n}" "${W}/fail.txt" 2>/dev/null; then echo '{"ok": false}'; exit 1; fi
 echo '{"ok": true}'; exit 0
+EOF
+cat > "${T}/bin/df" <<EOF
+#!/usr/bin/env bash
+# fake df: fails with a message naming the private path when the case says so
+if [[ -e "${W}/df_fail.txt" ]]; then echo "df: \${@: -1}: cannot read (${PRIV})" >&2; exit 1; fi
+exec "${REAL_DF}" "\$@"
 EOF
 cat > "${T}/bin/nvidia-smi" <<EOF
 #!/usr/bin/env bash
@@ -85,7 +93,7 @@ case "\$(grep -x -e "fail:\${PRESET}" -e "hang:\${PRESET}" -e "squat:\${PRESET}"
 esac
 mkdir -p "\${RUN_ROOT}/s519_\${PRESET}_seed42/epochs/epoch_0001"; exit 0
 EOF
-chmod +x "${T}/bin/python" "${T}/bin/nvidia-smi"
+chmod +x "${T}/bin/python" "${T}/bin/nvidia-smi" "${T}/bin/df"
 echo '{"pins": "unfilled"}' > "${S}/checks/real_h5/s5_19_real_pins.json"
 echo "synthetic" > "${S}/train_stage5_s5_19.py"
 for f in log_261108_s216_j1.log s5_19_verify/v1_runs/20261108T153247Z/summary.json \
@@ -130,7 +138,7 @@ result copy:exactly_the_six_lines_differ \
 
 # ---- running the copy -----------------------------------------------------------------------------------------
 fresh() {  # $1 = launcher cases ("fail:C1-1" ...; "" for none), $2... = calls that fail ("sub" or "sub@n")
-  chmod -R u+w "${T}/private" 2>/dev/null
+  chmod -R u+w "${PRIV}" 2>/dev/null
   rm -rf "${ROOT_T}" "${W}"/*.txt
   printf '%s\n' ${1:-} > "${W}/launcher.txt"
   shift
@@ -160,6 +168,9 @@ go() {
 }
 calls() { grep -c "^$1 " "${W}/calls.txt" 2>/dev/null; }
 launched() { tr '\n' ' ' < "${W}/launched.txt" 2>/dev/null | sed 's/ $//'; }
+shared_clean() {  # nothing of a private path in the shared log or the shared session (report 278.2 P1-B)
+  ! grep -qF PRIVATEMARK "${W}/out.txt" && { [[ -z "${SESSION_DIR}" ]] || ! grep -rqF PRIVATEMARK "${S}/${SESSION_DIR}"; }
+}
 
 # 1 arguments
 before="$(sessions)"
@@ -206,6 +217,8 @@ result pass:launcher_output_private_only bash -c "! grep -rqF 'leak_video' '${W}
   && ! grep -rqF '0.98765' '${W}/out.txt' '${S}/${SESSION_DIR}' && grep -qF 'leak_video' '${LOGS_T}/$(basename "${SESSION_DIR}")/C0.log'"
 result pass:session_and_private_logs_read_only bash -c "[[ -n '${SESSION_DIR}' && -z \"\$(find '${S}/${SESSION_DIR}' '${LOGS_T}' -perm -u+w -type f)\" ]]"
 result pass:no_unexpected_call test ! -e "${W}/unexpected_python.txt"
+result pass:no_private_path_in_shared shared_clean
+result pass:private_errors_kept_private bash -c "grep -qF 'extract: error at' '${LOGS_T}/$(basename "${SESSION_DIR}")/stderr_DO_NOT_SHARE.txt'"
 
 # 3 the run root is not empty: nothing is started or removed
 fresh ""
@@ -213,6 +226,23 @@ mkdir -p "${ROOT_T}" && echo kept > "${ROOT_T}/earlier.txt"
 go phase1 --approved "${APPROVED}"
 result root_not_empty:stopped_nothing_removed bash -c "[[ ${RC} == 1 && ! -e '${W}/launched.txt' && -e '${ROOT_T}/earlier.txt' ]] \
   && grep -q '^STOP: the run root is not empty' '${W}/out.txt'"
+
+# 3b report 278.2 P1-B: a failing df names the private path; only a fixed message reaches the shared log
+fresh ""
+touch "${W}/df_fail.txt"
+go phase1 --approved "${APPROVED}"
+result df_fails:fixed_message_only bash -c "[[ ${RC} == 1 && ! -e '${W}/launched.txt' ]] \
+  && grep -q '^STOP: disk record of the parent of the run root' '${W}/out.txt'"
+result df_fails:no_private_path_in_shared shared_clean
+rm -f "${W}/df_fail.txt"
+
+# 3c the private log root cannot be created (a file is in its place): a fixed message only
+fresh ""
+rm -rf "${LOGS_T}" && echo "in the way" > "${LOGS_T}"
+go phase1 --approved "${APPROVED}"
+result log_root_fails:fixed_message_no_private_path bash -c "[[ ${RC} == 1 && ! -e '${W}/launched.txt' ]] \
+  && grep -q '^STOP: cannot create the private log root' '${W}/out.txt' && ! grep -qF PRIVATEMARK '${W}/out.txt'"
+rm -f "${LOGS_T}"
 
 # 4 a start gate fails: no launcher, no run root
 for f in "acmp_accepted@1" "e4_record@1" "e4_accepted@1" "stage5_diff@1"; do

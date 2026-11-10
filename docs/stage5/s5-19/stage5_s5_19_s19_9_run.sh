@@ -81,6 +81,7 @@ SESSION=""
 SAMPLER=""
 RUN_HEAD=""
 PRIVATE_LOGS=""
+PRIVATE_ERR="/dev/null"
 
 # shellcheck source=stage5_s5_19_s19_8_lib.sh
 source "${LIB}" || { echo "STOP: cannot read ${LIB}"; exit 1; }
@@ -121,8 +122,10 @@ SESSION="../.tmp/s5_19_s19_9/$(date -u +%Y%m%dT%H%M%SZ)_phase1"
 mkdir -p "$(dirname "${SESSION}")" || fail "cannot create the session root"
 mkdir "${SESSION}" || { SESSION=""; fail "session directory exists; refusing to reuse it"; }
 PRIVATE_LOGS="${LOG_ROOT}/$(basename "${SESSION}")"
-mkdir -p -m 700 "${LOG_ROOT}" || fail "cannot create the private log root"
-mkdir -m 700 "${PRIVATE_LOGS}" || { PRIVATE_LOGS=""; fail "private log directory exists; refusing to reuse it"; }
+# an error message of these names a private path: it is not printed (report 278.2 P1-B)
+mkdir -p -m 700 "${LOG_ROOT}" 2>/dev/null || { PRIVATE_LOGS=""; fail "cannot create the private log root"; }
+mkdir -m 700 "${PRIVATE_LOGS}" 2>/dev/null || { PRIVATE_LOGS=""; fail "cannot create the private log directory, or it exists"; }
+PRIVATE_ERR="${PRIVATE_LOGS}/stderr_DO_NOT_SHARE.txt"   # the error output of every step that reads a private path
 
 echo "== S19-9 session ${SESSION} (phase1)"
 echo "started $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -194,20 +197,21 @@ gate() {
   check8 v2 --summary "${V2_SUMMARY}" || fail "gate ${tag}: formal V2 summary"
   check8 v3_accepted --summary "${V3_SUMMARY}" || fail "gate ${tag}: the formal V3 run"
   check9 e4_accepted --summary "${E4_SUMMARY}" || fail "gate ${tag}: the accepted E4 run"
-  "${P}" -I "${E4_RECORD}" --run "${E4_RUN_ID}" > "${d}/e4_record.json" 2>&1
+  "${P}" -I "${E4_RECORD}" --run "${E4_RUN_ID}" > "${d}/e4_record.json" 2>> "${PRIVATE_ERR}"
   check9 e4_record --output "${d}/e4_record.json" || fail "gate ${tag}: the final input_check record"
   check9 acmp_accepted --summary "${ACMP_SUMMARY}" || fail "gate ${tag}: the formal A-CMP run"
   echo "gate ${tag}: HEAD ${head}, clean, sources as allowed, environment as J-1, V1 V2 V3 E4 A-CMP as accepted"
 }
 
 resources_ok() {  # $1 = label; on the run root (report 275.2 P4)
-  resources_record "${RUN_ROOT}" > "${SESSION}/resources_$1.txt" 2>&1 || return 1
+  resources_record "${RUN_ROOT}" > "${SESSION}/resources_$1.txt" 2>> "${PRIVATE_ERR}" || return 1
   check9 resources --record "${SESSION}/resources_$1.txt" --disk-min "${DISK_MIN_BYTES}" --ram-min-percent "${RAM_MIN_PERCENT}"
 }
 
 check_phase1() {  # CHECK_FN of s8_stage: the private records, read by the extract, then the shared check
   local name="$1"
-  "${P}" -I "${EXTRACT}" --run-root "${RUN_ROOT}" --preset "${name}" --seed "${SEED}" > "${SESSION}/run_${name}.json" 2>&1
+  "${P}" -I "${EXTRACT}" --run-root "${RUN_ROOT}" --preset "${name}" --seed "${SEED}" > "${SESSION}/run_${name}.json" \
+    2>> "${PRIVATE_ERR}"
   check9 phase1_run --extract "${SESSION}/run_${name}.json" --preset "${name}" --approved "${APPROVED}" \
     --head "${RUN_HEAD}" --limit-seconds "${RUN_LIMIT_SECONDS}"
 }
@@ -230,12 +234,14 @@ phase1_stage() {  # STAGE_FN of s8_in_order
 gate start
 # the run root: absent or empty before the first run; nothing is removed or replaced (report 275.1 K10-1)
 if [[ -e "${RUN_ROOT}" ]]; then
-  [[ -d "${RUN_ROOT}" && -z "$(ls -A "${RUN_ROOT}")" ]] || fail "the run root is not empty; nothing was started or removed"
+  [[ -d "${RUN_ROOT}" && -z "$(ls -A "${RUN_ROOT}" 2>> "${PRIVATE_ERR}")" ]] \
+    || fail "the run root is not empty; nothing was started or removed"
 else
-  resources_record "$(dirname "${RUN_ROOT}")" > "${SESSION}/resources_parent.txt" 2>&1 || fail "disk record of the parent"
+  resources_record "$(dirname "${RUN_ROOT}")" > "${SESSION}/resources_parent.txt" 2>> "${PRIVATE_ERR}" \
+    || fail "disk record of the parent of the run root"
   check9 resources --record "${SESSION}/resources_parent.txt" --disk-min "${DISK_MIN_BYTES}" \
     --ram-min-percent "${RAM_MIN_PERCENT}" || fail "resources of the parent of the run root"
-  mkdir -m 700 "${RUN_ROOT}" || fail "cannot create the run root"
+  mkdir -m 700 "${RUN_ROOT}" 2>> "${PRIVATE_ERR}" || fail "cannot create the run root"
 fi
 setsid bash -c 'while true; do
     echo "# $(date -u +%Y-%m-%dT%H:%M:%SZ)"
