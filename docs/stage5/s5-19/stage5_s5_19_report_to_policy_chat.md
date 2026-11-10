@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 299（§299：P1-R1〜R3と計測記録の補足を修正、合成検査の手順） |
+| 版 | 300（§300：§299の合成検査すべて通過、P1の実行手順の更新） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **段階Iとphase2のP2-R1・P2-R2修正は受入済み。** P1の実装・合成69件／53件を監査し、起動時の所有PGID照合、複数process群の停止、数値比較の絶対差判定に修正を依頼（§298）。**§299：起動のhandshakeと一覧の後の所有の照合、同時のTERMと共通の期限、分岐ごとの閾値と集計、processごとのGPU使用量と読取り失敗の記録を実装、計画書版4。合成検査（check test 87件・run test 73件の見込み）の実行を依頼。** P1のGPU実行は合成再検査・再監査まで保留。予算は通常4.5時間・限定追加込み6時間を了承済み。正式段階II・本番並列は未承認、残り360epochは段階II完了時に判断。既存留保とinternal_test封印を維持。 |
+| 状態 | **段階Iとphase2のP2-R1・P2-R2修正は受入済み。** P1の実装・合成69件／53件を監査し、起動時の所有PGID照合、複数process群の停止、数値比較の絶対差判定に修正を依頼（§298）。**§299：起動のhandshakeと一覧の後の所有の照合、同時のTERMと共通の期限、分岐ごとの閾値と集計、processごとのGPU使用量と読取り失敗の記録を実装、計画書版4。**§300：合成検査すべて通過（commit `6239392`、check test 87件、run test 73件）。更新したhashでP1の実行手順を提出し、再監査と1回の実行承認を依頼。** P1のGPU実行は再監査まで保留。予算は通常4.5時間・限定追加込み6時間を了承済み。正式段階II・本番並列は未承認、残り360epochは段階II完了時に判断。既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -609,6 +609,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 297 | 2026-11-10 | §297にrun testの再実行の結果（commit `6c1e982`、53件pass、check test 69件と合わせ合成検査すべて通過）とP1の実行手順（外側ツール11件のhash、`pilot_run.sh pilot --approved 7cfaf437…4690`、見込み1.5〜2時間）を記載し、コード監査とP1の1回の実行承認を依頼 |
 | 298 | 2026-11-10 | §298にS295〜297監査を追記。合成69件・53件と実行用hash一致を確認。P1-R1〜R3の修正を依頼しGPU実行は保留。時間予算の再了承は不要 |
 | 299 | 2026-11-10 | §299にP1-R1〜R3と§298.5の修正を記載（pilot_run `d21602ca…e8c5`：起動のhandshake、一覧の後に所有の記録を読む、終了した群を許さない、同時のTERMと共通の期限、`stops.txt`、`procs`と`owned_read_failures`。compare `573dd80d…9e6b`：分岐ごとの閾値と集計、負の値、`train.groups`。check `c1f9286b…5051`。check test 87件・run test 73件の見込み、計画書版4）。合成検査の手順を提出 |
+| 300 | 2026-11-10 | §300に§299の合成検査の結果（commit `6239392`、check test 87件・run test 73件すべてpass、handshake・一覧の取得中の起動・存在しないPID・取り直しの失敗・TERMの無視の各caseを含む）と、更新したhashによるP1の実行手順（§297.1に代わる）を記載し、再監査と1回の実行承認を依頼 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -14011,3 +14012,67 @@ fi
 
 1. §299.1〜299.4の修正（コード、計画書版4）を監査してほしい。
 2. 合成検査の結果（§299.6）を提出した後に、P1の実行手順（更新したhash）を出す。P1の実行、`retry_parallel`、段階IIの正式の実行、P2、本番の並列は、どれも未承認である。既存の留保とinternal_testの封印を維持する。
+
+## 300. §299の合成検査の結果（すべて通過）、P1の実行手順（更新したhash）、再監査と実行承認の依頼（2026-11-10 JST）
+
+§299.6を実機で実行した。**check test 87件、run test 73件がすべて通った（どちらもexit 0）。** 件数は§299.5の見込みと一致した。本チャットはログ3本を全文で照合した。
+
+| ログ | SHA-256 | 内容 |
+| --- | --- | --- |
+| `.tmp/log_261110_s299_commit.log` | `dbfe3b0560366d1966044c3d39f4f8ff496ea1cd0382a663c75564d367756274` | commit `6239392962cdd1c231ddcced358eb66c6abc0d10`（親`b934449`）。9ファイル、6ファイルのhashはOK、clean、exit 0 |
+| `.tmp/log_261110_s299_pilot_check_test.log` | `ce1d602c5f090a1e30aea3160b790b9004f27edd8d21fe358b4905973aa0b3ab` | `"cases": 87, "failed": 0`、exit 0 |
+| `.tmp/log_261110_s299_pilot_run_test.log` | `92612f4718c487896d9bf7f5a9bf01863642ed7546573e78626ab0408fd43847` | `pass`が73行、FAILは0行。`run_test: 73 passed, 0 failed`、exit 0 |
+
+**確認したこと：**
+- 9行だけが異なる複製で実行された（`copy:exactly_the_nine_lines_differ`）。
+- **P1-R1：** 4つのlauncherはすべて、自分の群が所有として記録された後に始まった（`pass:handshake_registered_before_start`）。GPUへの登録の遅れなし、一覧の取得中の2つの起動、片方の終了後のいずれも、外部扱いにならずに通った。真の外部PIDは停止した。存在しないPIDは、一覧から消えれば数えず、まだ一覧にあれば、または取り直しが失敗すれば`monitor_failure`で停止した。
+- **P1-R2：** 先頭の群だけがTERMを無視したcaseでは、2群へのTERMが同じ秒で、KILLは先頭の群だけ、TERMの2秒（試験の期限）後以降だった。両方の区間は回収の秒で終わった。両方が無視したcaseでは、同じ秒のTERMと同じ秒のKILLで、残りは0、外部のprocessは生きていた。
+- **P1-R3と§298.5：** 分岐ごとの境界（絶対差ちょうど1e-12は超えず、1.8e-12は超える）、負の値、`train.groups`との不一致、両側で同じgroupの欠落、processごとのGPU使用量の最大、読取り失敗の件数、`procs`の形式の誤りが、すべて想定どおりだった。
+- run testのログには、`setsid sleep 6081`と`setsid sleep 6082`が強制終了されたという行が1行ずつある。これは、外部のprocessの2つのcaseでテストが起動した外部のprocessを、`external_untouched`（停止の後も生きていた）が通った後に、テスト自身が後始末で止めた表示である。
+
+テストの後の作業ツリーは、本チャットが現在のHEAD `6239392`で、cleanであることを確かめた。
+
+### 300.1 P1の実行手順（承認されたら実行。§297.1に代わる）
+
+**前提：** §297.1と同じである。
+- 管理側の承認を同期し、文書をcommitしてから実行する。作業ツリーがcleanであること。
+- 正式のRUN_ROOTには触れない（pilotは別のprivateのroot `s5_19_pilot_parallel`を使う）。
+- GPUを使うほかの作業、入力の更新、文書の編集とcommitを、並行させない。切れない端末（tmuxなど）で実行する。
+- **時間（§292.5で了承済み）：** 経過時間の枠は通常最大4.5時間。見込みは1.5〜2時間。前後の処理と回収の猶予は別。
+- 実行は1回だけで、自動の再実行はしない。`retry_parallel`は、判定が`retry_eligible: true`の場合に限り、改めて手順を出して承認を受ける。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+D=../docs/stage5/s5-19
+L=../.tmp/log_$(date +%y%m%d)_s300_pilot.log
+if [ -e "${L}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not started"
+elif ! printf '%s\n' \
+  "d21602ca990322360dad21c1be53c0273613bdb0e4da6396db95f0dc1235e8c5  ${D}/stage5_s5_19_s19_9_pilot_run.sh" \
+  "573dd80d28c24d20e90556ea2624c1b3fa5906ba9a4fff1f27349bc0ce3b9e6b  ${D}/stage5_s5_19_s19_9_pilot_compare.py" \
+  "c1f9286be0407393ae9fa9bd06c53594735e78ff26eb11cc41f3f271747a5051  ${D}/stage5_s5_19_s19_9_pilot_check.py" \
+  "5fb707a6af683f31d7d1044db8eb28a52a5d19aff397afe6e4a7c789c9ab8d65  ${D}/stage5_s5_19_s19_9_extract.py" \
+  "773319a13777d58cb34295e58db5b9559cf1305fd5ddfbca10a2a50c591816a5  ${D}/stage5_s5_19_s19_9_check.py" \
+  "5da029cb3a2fc9ecaaa166f6fd0388273eb7f508c9f438209685744d8f3a0848  ${D}/stage5_s5_19_s19_8_check.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  "145ef6a7021befff885af6cf291f104ac5fc01acac928a10c161bb8e83941fd0  ${D}/stage5_s5_19_s19_8_e4_record.py" \
+  "811e0a4e6f32f3ce2a4295d65cce9b6f66062a6e3c6c5df39d52b29b029e9e6d  ${D}/stage5_s5_19_s19_7_lib.sh" \
+  "c93a29223bec59a072c3003c55c1380c595ee1d7a8e6fdac06e41502203f5791  ${D}/stage5_s5_19_s19_6_check.py" \
+  "b85c09cd761165acb9efb6e87f7318d46a0ea99f53423a8a44c71eb494674b3d  ${D}/stage5_s5_19_s19_7_check.py" \
+  | sha256sum -c --quiet; then echo "outer tools differ; not started"
+else
+  bash ${D}/stage5_s5_19_s19_9_pilot_run.sh pilot --approved 7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690 > "${L}" 2>&1
+  echo "exit=$?" >> "${L}"; tail -n 5 "${L}"
+fi
+```
+
+**期待する結果：** §297.1と同じである。ログに`== S19-9 pilot pilot: every launcher, check and both gates passed; verdict written`の行があり、最後の行が`exit=0`。判定（`verdict.json`）がログに出る。判定が「逐次に戻る」や「判定不能」でもexitは0で、exit 0は並列の採用を示さない。判定の`resources`には、§299.4の`gpu_process_max_mib`と`owned_read_failures`が加わる。
+
+**止まった場合：** 記録（共有のsession、`stops.txt`、判定、privateのrootとログ）を保持し、自動の再実行はしない。ログのpathを提出してほしい。
+
+### 300.2 管理側への依頼
+
+1. §299の修正と、§300の合成検査の結果を再監査してほしい。
+2. §300.1の手順によるP1の1回の実行を承認するかを判断してほしい。時間予算は§292.5で了承済みである。
+
+§297.1の旧hashのコマンドは使わない。段階IIの正式の実行、P2、本番の並列は、どれも未承認である。既存の留保とinternal_testの封印を維持する。
