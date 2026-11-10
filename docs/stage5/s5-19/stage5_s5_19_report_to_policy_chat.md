@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 286（§286：phase2の合成検査の結果（2件の失敗）と修正） |
+| 版 | 287（§287：phase2の合成検査の結果（すべて通過）、段階IIの実行手順、監査と実行承認の依頼） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **S19-8完了・E4受入済み（§273）。S19-9段階Iの正式9 run・各epoch 1を受入（§284）。** 共有session49件と両gate・9 runの完了を確認。段階IIの外側手順実装・合成検査準備を承認。段階IIの171epochは各run最大10.5時間・合計94.5時間の予算をユーザー了承済み（§284.6）。段階IIの学習開始はコード・合成結果・具体手順の監査後に承認。seed 100/200の残り360epochの予算・実行は段階II完了時に判断し、全体287.4時間の案は承認済み枠と扱わない。phase2の外側の手順（run、extract、check、check test 78件、run test 41件）を実装し、合成検査の実行を依頼（§285）。run test 41件pass、check testは2件失敗（照合スクリプトの要約の型エラー、テストのroot名）、修正しcheck testの再実行を依頼（§286）。既存留保とinternal_test封印を維持。 |
+| 状態 | **S19-8完了・E4受入済み（§273）。S19-9段階Iの正式9 run・各epoch 1を受入（§284）。** 共有session49件と両gate・9 runの完了を確認。段階IIの外側手順実装・合成検査準備を承認。段階IIの171epochは各run最大10.5時間・合計94.5時間の予算をユーザー了承済み（§284.6）。段階IIの学習開始はコード・合成結果・具体手順の監査後に承認。seed 100/200の残り360epochの予算・実行は段階II完了時に判断し、全体287.4時間の案は承認済み枠と扱わない。phase2の外側の手順（run、extract、check、check test 78件、run test 41件）を実装し、合成検査の実行を依頼（§285）。run test 41件pass、check testは2件失敗（照合スクリプトの要約の型エラー、テストのroot名）、修正（§286）、check test 79件pass。段階IIの実行手順を提出し、コード監査と実行承認を依頼（§287）。既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -595,6 +595,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 284.1 | 2026-11-10 | §284.6にユーザー判断を追記。段階II171epochの時間予算を了承済みへ更新。残り360epochは段階II完了時に判断し、全体予算の一括承認とはしない |
 | 285 | 2026-11-10 | §285に§284の同期（管理書版192）と段階IIの外側の手順（`phase2_run.sh` `623b8101…9c4d`、extract `abefc093…480f`、check `7ad1a1e3…6ecc`、check test 78件、run test 41件。段階Iのファイルは変えず再利用）、合成検査のコマンドを記載 |
 | 286 | 2026-11-10 | §286にphase2の合成検査の結果（commit `1bc32ea`、run test 41件pass、check test 76件pass・2件FAIL）、原因（照合スクリプトの要約が不正値でTypeError、テストのrootの名前の長さでrun_dir_bytesが変化）と修正（check `11b5f293…1859`、check test 79件 `00dc3af2…27c1`）、再実行のコマンドを記載 |
+| 287 | 2026-11-10 | §287にcheck testの再実行の結果（commit `f51af45`、79件pass、run test 41件と合わせ合成検査すべて通過）と段階IIの実行手順（外側ツール11件のhash確認、`phase2_run.sh phase2 --approved 7cfaf437…4690`）を記載し、コード監査と段階IIの1回の実行承認を依頼 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -13100,3 +13101,71 @@ fi
 **期待する結果：** `{"cases": 79, "failed": 0, …}`と`exit=0`、作業ツリーはclean。
 
 段階IIの学習の開始は未承認である。既存の留保とinternal_testの封印を維持する。
+
+## 287. phase2の合成検査の結果（すべて通過）、段階IIの実行手順、監査と実行承認の依頼（2026-11-10 JST）
+
+§286.4を実機で実行した。**check testは79件すべて通った（exit 0）。** §285のrun test 41件と合わせ、phase2の合成検査はすべて通過した。本チャットはログ2本を全文で照合した。
+
+| ログ | SHA-256 | 内容 |
+| --- | --- | --- |
+| `.tmp/log_261110_s286_commit.log` | `9208d3db7ad8cfc3f37a8db3b3c23adab739f38927f56b95fa2a4f330a12bcde` | commit `f51af4507b5b69152901954f71a10c2b6c808b31`（親`1bc32ea`）。4ファイル、hashはOK、clean、exit 0 |
+| `.tmp/log_261110_s286_check_test.log` | `496776bb00813584dbd739d171d2b9c0b363fd561184bd9d88580dc1fded81f0` | `"pass": true`が79行。`{"cases": 79, "failed": 0}`、exit 0 |
+
+**確認したこと：**
+- §286で失敗した2件（`phase2_run:a_resource_missing`、`untouched:the_same_phase1_run`）と、追加した`phase2_run:seconds_a_string`が通った。
+- 本物の段階Iのsessionの`phase1_baseline`と、改変した複製の拒否も通った。
+
+テストの後の作業ツリーは、本チャットが現在のHEAD `f51af45`で、cleanであることを確かめた。
+
+### 287.1 段階IIの実行手順（承認されたら実行）
+
+**前提：**
+- 管理側の承認を同期し、文書をcommitしてから実行する。作業ツリーがcleanであること。
+- RUN_ROOTには、段階Iの9 runだけがあること（スクリプトが確かめる）。
+- 実行中は、文書の編集、commit、入力の更新、ほかのGPUの仕事を並行させない。
+- 切れない端末（tmuxなど）で実行する。privateの生ログは共有しない。
+- **時間（§284.6で了承済み）：** 各runの上限は10.5時間（37,800秒）、9 runの合計は94.5時間。TERMの後60秒でKILLする。gate、回収、取出しは別にかかる。
+  - 段階Iの実測からの見込みは、1 runが約8.2時間、全体が約74時間（約3.1日）である。
+  - 予算を超える見込みになったら、次のrunを始めずに保留する。
+- 実行は1回だけで、自動の再実行、restart、epochの途中からのresume、削除はしない。段階IIIへは自動では移らない。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+D=../docs/stage5/s5-19
+L=../.tmp/log_$(date +%y%m%d)_s287_phase2.log
+if [ -e "${L}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not started"
+elif ! printf '%s\n' \
+  "623b8101c2f7d317b1fb952e9794bd7a956a4afe8e121242fae04c5ced7d9c4d  ${D}/stage5_s5_19_s19_9_phase2_run.sh" \
+  "abefc0937777a65ab167472590c47b9535bda3dd699ef6a48210a0b27c31480f  ${D}/stage5_s5_19_s19_9_phase2_extract.py" \
+  "11b5f293af4fe58fc12c82dbde5b3af0649f0a9c4d5903d9c1a41d97c69d1859  ${D}/stage5_s5_19_s19_9_phase2_check.py" \
+  "5fb707a6af683f31d7d1044db8eb28a52a5d19aff397afe6e4a7c789c9ab8d65  ${D}/stage5_s5_19_s19_9_extract.py" \
+  "773319a13777d58cb34295e58db5b9559cf1305fd5ddfbca10a2a50c591816a5  ${D}/stage5_s5_19_s19_9_check.py" \
+  "5da029cb3a2fc9ecaaa166f6fd0388273eb7f508c9f438209685744d8f3a0848  ${D}/stage5_s5_19_s19_8_check.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  "145ef6a7021befff885af6cf291f104ac5fc01acac928a10c161bb8e83941fd0  ${D}/stage5_s5_19_s19_8_e4_record.py" \
+  "811e0a4e6f32f3ce2a4295d65cce9b6f66062a6e3c6c5df39d52b29b029e9e6d  ${D}/stage5_s5_19_s19_7_lib.sh" \
+  "c93a29223bec59a072c3003c55c1380c595ee1d7a8e6fdac06e41502203f5791  ${D}/stage5_s5_19_s19_6_check.py" \
+  "b85c09cd761165acb9efb6e87f7318d46a0ea99f53423a8a44c71eb494674b3d  ${D}/stage5_s5_19_s19_7_check.py" \
+  | sha256sum -c --quiet; then echo "outer tools differ; not started"
+else
+  bash ${D}/stage5_s5_19_s19_9_phase2_run.sh phase2 --approved 7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690 > "${L}" 2>&1
+  echo "exit=$?" >> "${L}"; tail -n 5 "${L}"
+fi
+```
+
+**期待する結果：** ログに`== S19-9 phase2: every run, its check and both gates passed`の行があり、最後の行が`exit=0`である。9 runの`phase2_run`の照合結果（attemptと確定処理の秒数、固定epochのvalidationの秒数、GPU peak、runのサイズ）がログに出る。性能値とprivateのpathは出ない。
+
+**止まった場合：**
+- 完了したrunと、止まったrunの記録を保持する。
+- 自動の再実行、restart、無断のresume、削除はしない。
+- 共有のログとsessionを提出し、原因を確かめたうえで、再実行は別に判断を受ける。
+
+**提出してほしいもの：** ログのpath。本チャットが、ログ全文、session、9 runの取出しの結果を照合する。あわせて、段階IIIとIVの判断の材料をまとめる。材料は、条件ごとの時間、固定epochと確定処理の実測費用、残り360 epochの見積り、diskとRAMである（§284.6）。
+
+### 287.2 管理側への依頼
+
+1. §285と§286のコード、§285〜287の合成検査の結果を監査してほしい。
+2. §287.1の手順による段階IIの1回の実行を承認するかを判断してほしい。時間予算は§284.6で了承済みである。
+
+段階IIの学習の開始は未承認である。段階IIIとIVは、段階IIが完了した時点で判断する。既存の留保とinternal_testの封印を維持する。
