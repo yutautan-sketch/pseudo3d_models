@@ -3,14 +3,15 @@
 
 Run from Stage5/. Never imports Stage5 code, never touches the GPU, never opens the private area: it reads the files the
 outer script wrote into its SHARED session (launcher intervals, the phase-1 form extracts of the four runs, the 5-second
-monitor samples, the stop reason, the private comparison's enumerated output) and the phase-1 checker (by path).
+monitor samples, the owned groups, the stop reason, the private comparison's enumerated output) and the phase-1 checker (by path).
 
   verdict --session D --approved X --head H --limit-seconds S [--baseline-session B]
       The verdict of one pilot (or of a limited parallel retry against the sequential baseline of B):
         invalid                   a stop (monitor, launcher, time limit, interruption), a launcher not exiting 0, a run
                                   record that does not pass, a comparison that could not be made
         undetermined              the comparison's premises differ, a value cannot be compared (non-finite, a missing
-                                  norm), or the numeric warning 1e-3 is exceeded (report 294.3 PP2-A, plan §6)
+                                  norm, a negative value), or a numeric warning is exceeded: 1e-3 in the relative
+                                  branch, 1e-12 in the absolute branch (report 294.3 PP2-A, 298.4, plan §6)
         return_to_sequential      S < 1.30 or f > 1.9 for a condition; the GPU device maximum over 90 % or the sum of the
                                   two peaks reserved over 90 % of the total; RAM available under 20 % at an observation
                                   point; the runs not independent (plan §5, report 294.3 PP2-C)
@@ -42,8 +43,8 @@ RETRY_REASONS = ("external_gpu_process", "monitor_failure")
 RETRY_MAX_SECONDS = 6 * 3600
 SAMPLE_KEYS = ("t", "gpu_used_mib", "gpu_total_mib", "gpu_util", "ram_total_kib", "ram_avail_kib", "cpu_busy",
                "cpu_total", "disk_read_sectors", "disk_write_sectors", "disk_io_ms", "disk_found", "owned_rss_kib",
-               "owned_read_bytes",
-               "owned_write_bytes", "apps", "external")
+               "owned_read_bytes", "owned_write_bytes", "owned_read_failures", "apps", "external", "procs")
+PROC = re.compile(r"^([0-9]+):([0-9]+):([0-9]+)$")   # pid:pgid:MiB of one GPU process (report 298.5)
 LINE = re.compile(r"^(sequential|parallel) (C0|C2-3) ([0-9]+) ([0-9]+) ([0-9]+)$")
 WORD = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -79,10 +80,46 @@ def _samples(session: Path) -> list[dict]:
         if not line.strip():
             continue
         fields = dict(part.split("=", 1) for part in line.split() if "=" in part)
-        if set(fields) != set(SAMPLE_KEYS) or not all(v.isdigit() for v in fields.values()):
+        procs = fields.pop("procs", None)
+        if set(fields) | {"procs"} != set(SAMPLE_KEYS) or not all(v.isdigit() for v in fields.values()) or procs is None:
             raise ValueError("monitor sample malformed")
-        rows.append({k: int(v) for k, v in fields.items()})
+        row = {k: int(v) for k, v in fields.items()}
+        row["procs"] = []
+        for item in ([] if procs == "-" else procs.split(",")):
+            m = PROC.match(item)
+            if not m:
+                raise ValueError("monitor sample malformed")
+            row["procs"].append(tuple(int(x) for x in m.groups()))
+        if len(row["procs"]) != row["apps"]:
+            raise ValueError("monitor sample malformed")
+        rows.append(row)
     return rows
+
+
+def _owned(*sessions: Path) -> dict:
+    """pgid -> 'phase_name' from owned_pgids.txt (pgid phase name registered ended|-) of the given sessions."""
+    out = {}
+    for session in sessions:
+        path = Path(session) / "owned_pgids.txt"
+        for line in (path.read_text().splitlines() if path.is_file() else []):
+            f = line.split()
+            if len(f) != 5 or not f[0].isdigit() or f[1] not in ("sequential", "parallel") or f[2] not in PRESETS:
+                raise ValueError("owned record malformed")
+            out[int(f[0])] = f"{f[1]}_{f[2]}"
+    return out
+
+
+def _process_max(samples: list[dict], owned: dict) -> dict:
+    """Per run, the largest GPU memory (MiB) its processes held together at one observation point (report 298.5)."""
+    best = {}
+    for s in samples:
+        per = {}
+        for _pid, pgid, mib in s["procs"]:
+            name = owned.get(pgid, "external")
+            per[name] = per.get(name, 0) + mib
+        for name, mib in per.items():
+            best[name] = max(best.get(name, 0), mib)
+    return dict(sorted(best.items()))
 
 
 def _run_ok(extract: Path, preset: str, a) -> bool:
@@ -108,7 +145,7 @@ def cmd_verdict(a) -> dict:
             if p in launched and not _run_ok(root / f"{phase_name}_{p}.json", p, a):
                 reasons.append(f"record_not_ok:{phase_name}:{p}")
     compared = json.loads((session / "compare.json").read_text()) if (session / "compare.json").is_file() else None
-    if not isinstance(compared, dict) or compared.get("schema") != "s5_19_pilot_compare_v1" or "conditions" not in compared:
+    if not isinstance(compared, dict) or compared.get("schema") != "s5_19_pilot_compare_v2" or "conditions" not in compared:
         reasons.append("comparison_not_made")
     out["retry_eligible"] = bool(stop in RETRY_REASONS and phase == "parallel" and set(seq) == set(PRESETS)
                                  and all(v["rc"] == 0 for v in seq.values())
@@ -143,6 +180,10 @@ def cmd_verdict(a) -> dict:
                           "owned_read_bytes_max": max((s["owned_read_bytes"] for s in samples), default=None),
                           "owned_write_bytes_max": max((s["owned_write_bytes"] for s in samples), default=None),
                           "disk_device_found_in_every_sample": all(s["disk_found"] == 1 for s in samples),
+                          "gpu_process_max_mib": _process_max(samples, _owned(base, session)),
+                          "owned_read_failures": {"samples_with_failures": sum(s["owned_read_failures"] > 0
+                                                                                for s in samples),
+                                                  "total": sum(s["owned_read_failures"] for s in samples)},
                           "note": "observation points every 5 s; a peak between them can be missed"},
                overlap=compared.get("overlap"), comparison=compared["conditions"])
     if not samples or gpu_max is None or ram_min is None:

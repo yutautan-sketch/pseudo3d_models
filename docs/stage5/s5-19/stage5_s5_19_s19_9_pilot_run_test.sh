@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # ------------------------------------------------------------
-# S5-19 S19-9 parallel pilot: synthetic checks of stage5_s5_19_s19_9_pilot_run.sh itself (pilot plan v3; report 294.4).
+# S5-19 S19-9 parallel pilot: synthetic checks of stage5_s5_19_s19_9_pilot_run.sh itself (pilot plan v3; report 294.4,
+# 298: the start handshake and the order of the GPU list and the owned groups, the shared stop deadline).
 # CPU, no real data, no GPU, no Stage5 code: everything lives in a temporary directory.
 #
-# The script under test is a COPY in which exactly eight named lines differ (checked below): the Stage5 directory, the
+# The script under test is a COPY in which exactly nine named lines differ (checked below): the Stage5 directory, the
 # fixed revision, the python, the pilot root and the private log root (temporary), the meminfo file (a fake one, so RAM
-# can be made low), the launcher limit (4 s) and the sample interval (1 s). The fake interpreter answers the checkers,
+# can be made low), the launcher limit (4 s), the sample interval (1 s) and the stop grace (2 s). The fake interpreter answers the checkers,
 # the extract, the comparison and the record helper ("ok" unless the case says which call fails); a fake launcher
 # registers its own PID as a GPU process while it runs and writes a metric and a path (private log only); a fake
 # nvidia-smi reports those PIDs (and, when the case says, an external one, high memory, or a failure). The monitor then
@@ -82,10 +83,14 @@ case "\$*" in
   *--query-gpu=memory.used,memory.total,utilization.gpu*)
     if [[ -e "${W}/gpu_high.txt" ]]; then echo "30000, 32607, 100"; else echo "9000, 32607, 99"; fi ;;
   *--query-compute-apps=pid,used_memory*)
+    [[ -e "${W}/slow_apps.txt" ]] && sleep 1.5   # a launcher registers and starts while the list is being made
     for f in "${W}"/gpu/*; do [[ -e "\${f}" ]] && echo "\$(cat "\${f}"), 4000"; done
+    [[ -e "${W}/ghost_pid.txt" ]] && echo "\$(cat "${W}/ghost_pid.txt"), 300"   # a process that no longer exists
     [[ -e "${W}/external_pid.txt" ]] && echo "\$(cat "${W}/external_pid.txt"), 500" ;;
   *--query-compute-apps=pid*)
+    [[ -e "${W}/requery_fail.txt" ]] && exit 9
     for f in "${W}"/gpu/*; do [[ -e "\${f}" ]] && cat "\${f}"; done
+    [[ -e "${W}/ghost_both.txt" ]] && cat "${W}/ghost_pid.txt"   # still listed and without a process
     [[ -e "${W}/external_pid.txt" ]] && cat "${W}/external_pid.txt" ;;
   *--query-gpu=name*) echo "name, memory.total [MiB], memory.used [MiB], utilization.gpu [%]"; echo "NVIDIA GeForce RTX 5090, 32607 MiB, 1 MiB, 0 %" ;;
   *--query-compute-apps=pid,used_memory\ --format=csv) echo "pid, used_gpu_memory [MiB]" ;;
@@ -98,14 +103,19 @@ cat > "${S}/train_stage5_s5_19.sh" <<EOF
 key="\$(basename "\$(dirname "\${RUN_ROOT}")")_\$(basename "\${RUN_ROOT}")_\${PRESET}"
 echo "\$(basename "\${RUN_ROOT}") \${PRESET} \$(date +%s)" >> "${W}/launched.txt"   # at once: the order of the starts
 env | sort > "${W}/env_\$(basename "\${RUN_ROOT}")_\${PRESET}.txt"
-sleep 0.5   # as a real process appears on the GPU only after CUDA starts: after the copy recorded its group
+g="\$(ps -o pgid= -p \$\$ | tr -d ' ')"   # the handshake: its group is registered as owned before it starts
+if awk -v g="\${g}" '\$1 == g && \$5 == "-" { f = 1 } END { exit !f }' "${M}"/.tmp/s5_19_s19_9_pilot/*/owned_pgids.txt 2>/dev/null; then
+  echo "\${key} registered" >> "${W}/handshake.txt"; else echo "\${key} NOT_registered" >> "${W}/handshake.txt"; fi
+[[ -e "${W}/immediate_gpu.txt" ]] || sleep 0.5   # else on the GPU at once (report 298.2)
 echo \$\$ > "${W}/gpu/\${key}"
 trap 'rm -f "${W}/gpu/\${key}"' EXIT
 echo "${LEAK}"
 mkdir -p "\${RUN_ROOT}/s519_\${PRESET}_seed42"
-case "\$(grep -x -e "fail:\$(basename "\${RUN_ROOT}"):\${PRESET}" -e "hang:\$(basename "\${RUN_ROOT}"):\${PRESET}" "${W}/launcher.txt" 2>/dev/null)" in
+case "\$(grep -E -x "(fail|hang|stubborn|quick):\$(basename "\${RUN_ROOT}"):\${PRESET}" "${W}/launcher.txt" 2>/dev/null)" in
   fail:*) sleep 1; exit 1 ;;
   hang:*) sleep 6071 & wait \$! ;;
+  stubborn:*) trap '' TERM; while true; do sleep 0.2; done ;;   # ignores TERM (its children too): only KILL ends it
+  quick:*) exit 0 ;;
 esac
 sleep 2
 exit 0
@@ -141,17 +151,18 @@ ORIG=(
   'MEMINFO="/proc/meminfo"'
   'RUN_LIMIT_SECONDS=5400  # 90 minutes per launcher (report 292.5)'
   'SAMPLE_SECONDS=5'
+  'GRACE_SECONDS=60'
 )
 NEW=("STAGE5_DIR_FIXED=\"${S}\"" "FIXED=\"${FIXED_T}\"" "P=\"${T}/bin/python\"" "PILOT_ROOT=\"${ROOT_T}\""
-     "LOG_ROOT=\"${LOGS_T}\"" "MEMINFO=\"${W}/meminfo\"" 'RUN_LIMIT_SECONDS=4' 'SAMPLE_SECONDS=1')
+     "LOG_ROOT=\"${LOGS_T}\"" "MEMINFO=\"${W}/meminfo\"" 'RUN_LIMIT_SECONDS=4' 'SAMPLE_SECONDS=1' 'GRACE_SECONDS=2')
 COPY="${D}/stage5_s5_19_s19_9_pilot_run.sh"
 cp "${RUN}" "${COPY}"
-for i in 0 1 2 3 4 5 6 7; do
+for i in 0 1 2 3 4 5 6 7 8; do
   result "copy:line_present_once:${ORIG[$i]%%=*}" test "$(grep -cxF -- "${ORIG[$i]}" "${RUN}")" == 1
   awk -v o="${ORIG[$i]}" -v n="${NEW[$i]}" '{ if ($0 == o) print n; else print }' "${COPY}" > "${COPY}.tmp" && mv "${COPY}.tmp" "${COPY}"
 done
-result copy:exactly_the_eight_lines_differ \
-  test "$(diff "${RUN}" "${COPY}" | grep -c '^<')" == 8 -a "$(diff "${RUN}" "${COPY}" | grep -c '^>')" == 8
+result copy:exactly_the_nine_lines_differ \
+  test "$(diff "${RUN}" "${COPY}" | grep -c '^<')" == 9 -a "$(diff "${RUN}" "${COPY}" | grep -c '^>')" == 9
 
 # ---- running the copy -----------------------------------------------------------------------------------------
 fresh() {  # $1 = launcher cases ("fail:parallel:C2-3" ...), $2... = calls that fail
@@ -188,7 +199,7 @@ launched() { cut -d' ' -f1,2 "${W}/launched.txt" 2>/dev/null | tr '\n' ',' | sed
 stopfile() { cat "${S}/${SESSION_DIR}/stop_reason.txt" 2>/dev/null; }
 groups_gone() {
   local g
-  for g in $(cat "${S}/${SESSION_DIR}/owned_pgids.txt" 2>/dev/null); do
+  for g in $(awk '{ print $1 }' "${S}/${SESSION_DIR}/owned_pgids.txt" 2>/dev/null); do
     [[ "$(ps -eo pgid= | awk -v g="${g}" '$1 == g' | wc -l)" == 0 ]] || return 1
   done
 }
@@ -224,7 +235,10 @@ result pass:launcher_values bash -c "grep -qx 'MODE=new' '${W}/env_parallel_C2-3
   && grep -qx 'SEED=42' '${W}/env_sequential_C0.txt' && grep -qx 'RUN_ROOT=${ROOT_T}/${PASS_SESSION}/sequential' '${W}/env_sequential_C0.txt' \
   && grep -qx 'RUN_ROOT=${ROOT_T}/${PASS_SESSION}/parallel' '${W}/env_parallel_C0.txt' && ! grep -q LEAK_CHECK '${W}/env_parallel_C0.txt'"
 result pass:monitor_samples_with_the_owned_processes bash -c "[[ \$(grep -c '^t=' '${S}/${SESSION_DIR}/monitor.txt') -ge 3 ]] \
-  && grep -q ' apps=2 external=0$' '${S}/${SESSION_DIR}/monitor.txt' && ! grep -q 'external=[1-9]' '${S}/${SESSION_DIR}/monitor.txt'"
+  && grep -Eq ' owned_read_failures=[0-9]+ apps=2 external=0 procs=[0-9]+:[0-9]+:4000,[0-9]+:[0-9]+:4000$' '${S}/${SESSION_DIR}/monitor.txt' \
+  && ! grep -q 'external=[1-9]' '${S}/${SESSION_DIR}/monitor.txt'"
+result pass:handshake_registered_before_start bash -c "[[ \$(grep -c ' registered$' '${W}/handshake.txt') == 4 ]] && ! grep -q NOT_registered '${W}/handshake.txt'"
+result pass:owned_records_ended bash -c "[[ \$(awk 'NF == 5 && \$2 ~ /^(sequential|parallel)\$/ && \$5 ~ /^[0-9]+\$/ && \$5 >= \$4' '${S}/${SESSION_DIR}/owned_pgids.txt' | wc -l) == 4 ]]"
 result pass:four_owned_groups test "$(wc -l < "${S}/${SESSION_DIR}/owned_pgids.txt")" == 4
 result pass:checks_and_verdict test "$(calls extract)" == 4 -a "$(calls phase1_run)" == 4 -a "$(calls compare)" == 1 \
   -a "$(calls verdict)" == 1 -a "$(calls gpu)" == 3 -a -s "${S}/${SESSION_DIR}/verdict.json"
@@ -272,7 +286,37 @@ result external:owned_groups_gone groups_gone
 result external:external_untouched bash -c "kill -0 ${EXTERNAL}"
 kill -KILL -- "-${EXTERNAL}" 2>/dev/null; EXTERNAL=""
 result external:verdict_written test -s "${S}/${SESSION_DIR}/verdict.json"
+result external:one_term_for_both bash -c "[[ \$(grep -c '^parallel ' '${S}/${SESSION_DIR}/stops.txt') == 2 \
+  && \$(grep -o ' term=[0-9]*' '${S}/${SESSION_DIR}/stops.txt' | sort -u | wc -l) == 1 && \$(grep -c ' kill=- ' '${S}/${SESSION_DIR}/stops.txt') == 2 ]]"
 EXTERNAL_SESSION="${SESSION_NAME}"
+
+# 6b TERM ignored by the first group only: TERM to both at once, KILL only to the first after the one deadline (298.3)
+fresh "stubborn:parallel:C0 hang:parallel:C2-3"
+go pilot --approved "${APPROVED}"
+st="${S}/${SESSION_DIR}/stops.txt"
+result term_ignored_one:stopped bash -c "[[ ${RC} == 1 ]] && grep -q '^STOP: parallel: time_limit_' '${W}/out.txt'"
+result term_ignored_one:one_term_kill_only_the_first bash -c "[[ \$(grep -o ' term=[0-9]*' '${st}' | sort -u | wc -l) == 1 \
+  && \$(grep -o ' collected=[0-9]*' '${st}' | sort -u | wc -l) == 1 ]] && grep -Eq '^parallel C0 time_limit_[A-Za-z0-9-]+ .* kill=[0-9]+ ' '${st}' \
+  && grep -Eq '^parallel C2-3 time_limit_[A-Za-z0-9-]+ .* kill=- ' '${st}' \
+  && awk '\$2 == \"C0\" { split(\$5, a, \"=\"); split(\$6, b, \"=\"); exit !(b[2] - a[2] >= 2) }' '${st}'"
+result term_ignored_one:interval_ends_at_collection bash -c "c=\$(grep -o ' collected=[0-9]*' '${st}' | head -n 1 | cut -d= -f2); \
+  [[ \$(awk -v c=\"\$c\" '\$1 == \"parallel\" && \$4 == c && \$5 == 255' '${S}/${SESSION_DIR}/launchers.txt' | wc -l) == 2 ]]"
+result term_ignored_one:groups_gone groups_gone
+
+# 6c TERM ignored by both groups, with an external GPU process: both KILLed after the one deadline, the external untouched
+fresh "stubborn:parallel:C0 stubborn:parallel:C2-3"
+setsid sleep 6082 > /dev/null 2>&1 < /dev/null &
+EXTERNAL=$!
+( while [[ ! -e "${W}/launched.txt" ]] || [[ "$(grep -c '^parallel' "${W}/launched.txt")" != 2 ]]; do sleep 0.2; done
+  sleep 1; echo "${EXTERNAL}" > "${W}/external_pid.txt" ) &
+go pilot --approved "${APPROVED}"
+st="${S}/${SESSION_DIR}/stops.txt"
+result term_ignored_both:stopped_external bash -c "[[ ${RC} == 1 && '$(stopfile)' == 'parallel external_gpu_process' ]]"
+result term_ignored_both:one_term_one_kill bash -c "[[ \$(grep -c '^parallel ' '${st}') == 2 && \$(grep -o ' term=[0-9]*' '${st}' | sort -u | wc -l) == 1 \
+  && \$(grep -o ' kill=[0-9]*' '${st}' | sort -u | wc -l) == 1 && \$(grep -c ' left=0$' '${st}') == 2 ]]"
+result term_ignored_both:groups_gone groups_gone
+result term_ignored_both:external_untouched bash -c "kill -0 ${EXTERNAL}"
+kill -KILL -- "-${EXTERNAL}" 2>/dev/null; EXTERNAL=""
 
 # 7 a monitor failure during the parallel part
 fresh "hang:parallel:C0 hang:parallel:C2-3"
@@ -314,7 +358,40 @@ fresh "" "retry_allowed"
 go retry_parallel --approved "${APPROVED}" --baseline "${EXTERNAL_SESSION}"
 result retry:refused_nothing_launched bash -c "[[ ${RC} == 1 && ! -e '${W}/launched.txt' ]] && grep -q '^STOP: the retry of ${EXTERNAL_SESSION} is not allowed' '${W}/out.txt'"
 
-# 12 the production values
+# 12 the owned groups are read after the GPU list (report 298.2)
+fresh ""
+touch "${W}/immediate_gpu.txt"
+go pilot --approved "${APPROVED}"
+result immediate_gpu:passes bash -c "[[ ${RC} == 0 ]] && [[ ! -s '${S}/${SESSION_DIR}/stop_reason.txt' ]] && ! grep -q NOT_registered '${W}/handshake.txt'"
+fresh ""
+touch "${W}/immediate_gpu.txt" "${W}/slow_apps.txt"
+go pilot --approved "${APPROVED}"
+result race:launch_during_the_list_not_external bash -c "[[ ${RC} == 0 ]] && [[ ! -s '${S}/${SESSION_DIR}/stop_reason.txt' ]] \
+  && grep -q ' apps=2 external=0 ' '${S}/${SESSION_DIR}/monitor.txt'"
+fresh "quick:parallel:C2-3"
+touch "${W}/immediate_gpu.txt"
+go pilot --approved "${APPROVED}"
+result one_side_ended:the_other_goes_on bash -c "[[ ${RC} == 0 ]] && [[ ! -s '${S}/${SESSION_DIR}/stop_reason.txt' ]] \
+  && grep -q ' apps=1 external=0 ' '${S}/${SESSION_DIR}/monitor.txt'"
+# 13 a PID that has no process: gone from the second query = skipped; still listed = monitor failure; failing query = failure
+sleep 0 & wait $!
+GHOST=$!
+fresh ""
+echo "${GHOST}" > "${W}/ghost_pid.txt"
+go pilot --approved "${APPROVED}"
+result ghost_gone:skipped bash -c "[[ ${RC} == 0 ]] && [[ ! -s '${S}/${SESSION_DIR}/stop_reason.txt' ]] && ! grep -q ':300' '${S}/${SESSION_DIR}/monitor.txt'"
+fresh ""
+echo "${GHOST}" > "${W}/ghost_pid.txt"; touch "${W}/ghost_both.txt"
+go pilot --approved "${APPROVED}"
+result ghost_listed:monitor_failure bash -c "[[ ${RC} == 1 && '$(stopfile)' == 'sequential monitor_failure' ]]"
+result ghost_listed:groups_gone groups_gone
+fresh ""
+echo "${GHOST}" > "${W}/ghost_pid.txt"; touch "${W}/requery_fail.txt"
+go pilot --approved "${APPROVED}"
+result requery_failed:monitor_failure bash -c "[[ ${RC} == 1 && '$(stopfile)' == 'sequential monitor_failure' ]]"
+result requery_failed:groups_gone groups_gone
+
+# 14 the production values
 result production:limits_presets_thresholds bash -c "grep -qx 'RUN_LIMIT_SECONDS=5400  # 90 minutes per launcher (report 292.5)' '${RUN}' \
   && grep -qx 'SAMPLE_SECONDS=5' '${RUN}' && grep -qx 'GPU_MAX_PERCENT=90      # report 294.3 PP2-C: the criterion is the stop line' '${RUN}' \
   && grep -qx 'RAM_MIN_PERCENT=20' '${RUN}' && grep -qx 'PILOT_PRESETS=(C0 C2-3)' '${RUN}' && grep -qx 'SEED=42' '${RUN}' \

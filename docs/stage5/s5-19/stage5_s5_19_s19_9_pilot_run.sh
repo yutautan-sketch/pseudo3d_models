@@ -19,9 +19,13 @@
 #   monitor   every 5 s while launchers run (report 294.3 PP2-C, plan §4, §7): the GPU device (used, total, use) and
 #             its compute processes, each of which must belong to a process group this script started (else an
 #             external GPU process; a process that cannot be matched, or a failing nvidia-smi, is a monitor failure);
-#             RAM, CPU, the I/O of the pilot root's device and of the owned processes. It stops the owned process groups
-#             (TERM, KILL after 60 s; nothing else is touched) when the device is over 90 % or RAM available under
-#             20 %, on an external process, or on a monitor failure, and records why
+#             RAM, CPU, the I/O of the pilot root's device and of the owned processes, and each GPU process (PID, group,
+#             MiB). The owned groups are read after the GPU list, and a launcher reaches the GPU only after its group was
+#             registered (a start handshake); a group that ended is no longer allowed (report 298.2). A failing query is
+#             a monitor failure, a process that left the list between two queries is not. The owned process groups are
+#             stopped when the device is over 90 % or RAM available under 20 %, on an external process, or on a monitor
+#             failure: TERM to all at once, KILL after one common 60 s deadline to those left (report 298.3); nothing
+#             else is touched. Detection, TERM, KILL and collection are recorded in stops.txt
 #   launch    each launcher in its own process group, limit 5400 s, TERM and KILL after 60 s; the launcher interval is
 #             start to end and collection, recorded apart from the extract and checks after it (report 288.3, PP-R3).
 #             Sequential: C0, then C2-3 (not started if C0 did not pass). Parallel: both at once; when one fails, is
@@ -104,6 +108,8 @@ OWNED_FILE=""
 RUNNING_NAMES=()
 RUNNING_PIDS=()
 RUNNING_STARTS=()
+LEFTOVER_PGIDS=()
+STOP_COLLECTED=""
 WHY=""
 
 # shellcheck source=stage5_s5_19_s19_8_lib.sh
@@ -115,14 +121,62 @@ check8() { "${P}" -I "${CHECK8}" "$@"; }
 check9() { "${P}" -I "${CHECK9}" "$@"; }
 checkp() { "${P}" -I "${CHECKP}" "$@"; }
 
-stop_owned() {  # every running launcher group this script started (and only those)
-  local i
+name_of() { awk -v g="$1" '$1 == g { print $3; exit }' "${OWNED_FILE}" 2>/dev/null; }
+owned_add() {  # PGID NAME -> "pgid phase name registered ended|-", replaced as a whole (the monitor never reads a part)
+  { cat "${OWNED_FILE}"; echo "$1 ${PHASE} $2 $(date +%s) -"; } > "${OWNED_FILE}.tmp" && mv "${OWNED_FILE}.tmp" "${OWNED_FILE}"
+}
+owned_end() {  # the group ended at this second: from then on its processes are not allowed on the GPU
+  awk -v g="$1" -v t="$(date +%s)" '$1 == g && $5 == "-" { $5 = t } { print }' "${OWNED_FILE}" > "${OWNED_FILE}.tmp" \
+    && mv "${OWNED_FILE}.tmp" "${OWNED_FILE}"
+}
+stop_groups() {  # WHY PGID...: TERM to every given owned group at once, then KILL after ONE common deadline to the
+                 # groups still alive, then their collection (report 298.3). Only groups this script started.
+  local why="$1" g left="" kill_at="-" detected term collected still
+  shift
+  [[ "$#" -gt 0 ]] || return 0
+  detected="$(date +%s)"
+  for g in "$@"; do kill -TERM -- "-${g}" 2>/dev/null; done
+  term="$(date +%s)"
+  while (( $(date +%s) < term + GRACE_SECONDS )); do   # one deadline for all groups
+    still=0
+    for g in "$@"; do still=$(( still + $(s7_alive "${g}") )); done
+    (( still == 0 )) && break
+    sleep 0.2
+  done
+  for g in "$@"; do [[ "$(s7_alive "${g}")" != "0" ]] && left="${left} ${g}"; done
+  if [[ -n "${left}" ]]; then
+    kill_at="$(date +%s)"
+    for g in ${left}; do kill -KILL -- "-${g}" 2>/dev/null; done
+    while (( $(date +%s) < kill_at + 10 )); do
+      still=0
+      for g in ${left}; do still=$(( still + $(s7_alive "${g}") )); done
+      (( still == 0 )) && break
+      sleep 0.2
+    done
+  fi
+  collected="$(date +%s)"
+  for g in "$@"; do
+    echo "${PHASE} $(name_of "${g}") ${why} detected=${detected} term=${term} kill=$([[ " ${left} " == *" ${g} "* ]] && echo "${kill_at}" || echo -) collected=${collected} left=$(s7_alive "${g}")" >> "${SESSION}/stops.txt"
+    echo "stopped $(name_of "${g}") (group ${g}): TERM at ${term}, KILL at $([[ " ${left} " == *" ${g} "* ]] && echo "${kill_at}" || echo -), collected at ${collected}"
+  done
+  STOP_COLLECTED="${collected}"
+}
+stop_owned() {  # WHY: every running launcher group this script started (and only those), and the groups left behind
+  local why="${1:-exit}" i groups=()
+  for i in "${!RUNNING_PIDS[@]}"; do [[ -n "${RUNNING_PIDS[$i]}" ]] && groups+=("${RUNNING_PIDS[$i]}"); done
+  groups+=("${LEFTOVER_PGIDS[@]}")
+  [[ "${#groups[@]}" -gt 0 ]] || return 0
+  stop_groups "${why}" "${groups[@]}"
   for i in "${!RUNNING_PIDS[@]}"; do
     [[ -n "${RUNNING_PIDS[$i]}" ]] || continue
-    echo "stopping ${RUNNING_NAMES[$i]} (group ${RUNNING_PIDS[$i]}): left $(s7_stop "${RUNNING_PIDS[$i]}" "${GRACE_SECONDS}")"
     wait "${RUNNING_PIDS[$i]}" 2>/dev/null
+    # launcher interval of a stopped launcher: start to its collection (the stop details are in stops.txt)
+    echo "${PHASE} ${RUNNING_NAMES[$i]} ${RUNNING_STARTS[$i]} ${STOP_COLLECTED} 255" >> "${SESSION}/launchers.txt"
+    owned_end "${RUNNING_PIDS[$i]}"
     RUNNING_PIDS[$i]=""
   done
+  for i in "${LEFTOVER_PGIDS[@]}"; do owned_end "${i}"; done
+  LEFTOVER_PGIDS=()
 }
 monitor_stop() {
   if [[ -n "${MONITOR}" ]]; then kill "${MONITOR}" 2>/dev/null; wait "${MONITOR}" 2>/dev/null; MONITOR=""; fi
@@ -130,7 +184,7 @@ monitor_stop() {
 finish() {
   local rc=$?
   trap - EXIT INT TERM HUP
-  stop_owned
+  stop_owned exit
   monitor_stop
   if [[ -n "${PRIVATE_LOGS}" && -d "${PRIVATE_LOGS}" ]]; then chmod -R a-w "${PRIVATE_LOGS}" 2>/dev/null; fi
   if [[ -n "${SESSION}" && -d "${SESSION}" ]]; then
@@ -244,8 +298,9 @@ record_stop() {  # the first reason only; the phase it happened in
 
 pgid_of() { ps -o pgid= -p "$1" 2>/dev/null | tr -d ' '; }
 
-monitor_loop() {  # every SAMPLE_SECONDS while launchers run (report 294.3 PP2-C, plan §4, §7); a subshell
-  local dev used total util rt ra busy all rd wr io rss rb wb n ext pid mib pgid owned g p v line
+monitor_loop() {  # every SAMPLE_SECONDS while launchers run (report 294.3 PP2-C, 298.2, plan §4, §7); a subshell
+  local dev used total util rt ra busy all rd wr io found rss rb wb n ext pid mib pgid owned t1 line apps again procs
+  local fails allowed g p v
   dev="$(df --output=source "${PILOT_ROOT}" 2>> "${PRIVATE_ERR}" | tail -n 1)" || { record_stop monitor_failure; return; }
   dev="$(basename "${dev}")"
   while true; do
@@ -254,37 +309,49 @@ monitor_loop() {  # every SAMPLE_SECONDS while launchers run (report 294.3 PP2-C
     IFS=', ' read -r used total util <<< "${line}"
     [[ "${used}" =~ ^[0-9]+$ && "${total}" =~ ^[0-9]+$ && "${total}" -gt 0 && "${util}" =~ ^[0-9]+$ ]] \
       || { record_stop monitor_failure; return; }
+    t1="$(date +%s)"
+    apps="$(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits 2>> "${PRIVATE_ERR}")" \
+      || { record_stop monitor_failure; return; }
+    # the owned groups are read AFTER the GPU list: a launcher reaches the GPU only after its group was registered
+    # (launch), so every process in the list belongs to a group registered before this read (report 298.2)
     owned="$(cat "${OWNED_FILE}")"
-    n=0; ext=0
+    n=0; ext=0; procs=""
     while IFS=', ' read -r pid mib; do
       [[ -n "${pid}" ]] || continue
-      [[ "${pid}" =~ ^[0-9]+$ ]] || { record_stop monitor_failure; return; }
-      n=$((n + 1))
+      [[ "${pid}" =~ ^[0-9]+$ && "${mib}" =~ ^[0-9]+$ ]] || { record_stop monitor_failure; return; }
       pgid="$(pgid_of "${pid}")"
-      if [[ -z "${pgid}" ]]; then   # gone, or not matched: look once more after 0.5 s
+      if [[ -z "${pgid}" ]]; then   # no such process now: ask the GPU once more after 0.5 s
         sleep 0.5
-        if nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>> "${PRIVATE_ERR}" | tr -d ' ' | grep -qx "${pid}"; then
+        again="$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>> "${PRIVATE_ERR}")" \
+          || { record_stop monitor_failure; return; }   # a failing query is not a vanished process
+        if tr -d ' ' <<< "${again}" | grep -qx "${pid}"; then
           pgid="$(pgid_of "${pid}")"
-          [[ -n "${pgid}" ]] || { record_stop monitor_failure; return; }
+          [[ -n "${pgid}" ]] || { record_stop monitor_failure; return; }   # listed and not matchable
         else
-          continue
+          continue   # it left the GPU list between the two queries (a process that ended)
         fi
       fi
-      grep -qx "${pgid}" <<< "${owned}" || ext=$((ext + 1))
-    done < <(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits 2>> "${PRIVATE_ERR}" \
-               || echo "failed")
+      n=$((n + 1))
+      procs="${procs:+${procs},}${pid}:${pgid}:${mib}"
+      # allowed: an owned group still running, or one that ended at or after the second of this GPU list
+      allowed="$(awk -v g="${pgid}" -v t="${t1}" '$1 == g && ($5 == "-" || $5 >= t) { print "yes"; exit }' <<< "${owned}")"
+      [[ "${allowed}" == "yes" ]] || ext=$((ext + 1))
+    done <<< "${apps}"
     read -r rt ra < <(awk '$1 == "MemTotal:" { t = $2 } $1 == "MemAvailable:" { a = $2 } END { print t + 0, a + 0 }' "${MEMINFO}")
     read -r busy all < <(awk '$1 == "cpu" { b = $2 + $3 + $4 + $7 + $8; print b, b + $5 + $6; exit }' /proc/stat)
     read -r rd wr io found < <(awk -v d="${dev}" '$3 == d { print $6, $10, $13, 1; f = 1; exit } END { if (!f) print 0, 0, 0, 0 }' /proc/diskstats)
-    rss=0; rb=0; wb=0
-    for g in ${owned}; do
-      for p in $(pgrep -g "${g}" 2>/dev/null); do
-        v="$(awk '$1 == "VmRSS:" { print $2 }' "/proc/${p}/status" 2>/dev/null)"; rss=$((rss + ${v:-0}))
-        v="$(awk '$1 == "read_bytes:" { print $2 }' "/proc/${p}/io" 2>/dev/null)"; rb=$((rb + ${v:-0}))
-        v="$(awk '$1 == "write_bytes:" { print $2 }' "/proc/${p}/io" 2>/dev/null)"; wb=$((wb + ${v:-0}))
+    rss=0; rb=0; wb=0; fails=0
+    for g in $(awk '$5 == "-" { print $1 }' <<< "${owned}"); do
+      for p in $(pgrep -g "${g}" 2>/dev/null); do   # a value that cannot be read is counted, not taken as 0
+        v="$(awk '$1 == "VmRSS:" { print $2 }' "/proc/${p}/status" 2>/dev/null)"
+        if [[ "${v}" =~ ^[0-9]+$ ]]; then rss=$((rss + v)); else fails=$((fails + 1)); fi
+        v="$(awk '$1 == "read_bytes:" { print $2 }' "/proc/${p}/io" 2>/dev/null)"
+        if [[ "${v}" =~ ^[0-9]+$ ]]; then rb=$((rb + v)); else fails=$((fails + 1)); fi
+        v="$(awk '$1 == "write_bytes:" { print $2 }' "/proc/${p}/io" 2>/dev/null)"
+        if [[ "${v}" =~ ^[0-9]+$ ]]; then wb=$((wb + v)); else fails=$((fails + 1)); fi
       done
     done
-    echo "t=$(date +%s) gpu_used_mib=${used} gpu_total_mib=${total} gpu_util=${util} ram_total_kib=${rt} ram_avail_kib=${ra} cpu_busy=${busy} cpu_total=${all} disk_read_sectors=${rd} disk_write_sectors=${wr} disk_io_ms=${io} disk_found=${found} owned_rss_kib=${rss} owned_read_bytes=${rb} owned_write_bytes=${wb} apps=${n} external=${ext}" >> "${SESSION}/monitor.txt"
+    echo "t=$(date +%s) gpu_used_mib=${used} gpu_total_mib=${total} gpu_util=${util} ram_total_kib=${rt} ram_avail_kib=${ra} cpu_busy=${busy} cpu_total=${all} disk_read_sectors=${rd} disk_write_sectors=${wr} disk_io_ms=${io} disk_found=${found} owned_rss_kib=${rss} owned_read_bytes=${rb} owned_write_bytes=${wb} owned_read_failures=${fails} apps=${n} external=${ext} procs=${procs:--}" >> "${SESSION}/monitor.txt"
     if (( ext > 0 )); then record_stop external_gpu_process; return; fi
     if (( used * 100 > GPU_MAX_PERCENT * total )); then record_stop gpu_over_90; return; fi
     if (( rt <= 0 || ra * 100 < RAM_MIN_PERCENT * rt )); then record_stop ram_under_20; return; fi
@@ -292,16 +359,19 @@ monitor_loop() {  # every SAMPLE_SECONDS while launchers run (report 294.3 PP2-C
   done
 }
 monitor_start() { monitor_loop & MONITOR=$!; }
+owned_ok() { [[ -f "${OWNED_FILE}" && -w "${SESSION}" ]] || { WHY="owned_record_unwritable"; return 1; }; }
 
-launch() {  # NAME ROOT: one launcher in its own process group, recorded as owned and running
-  local name="$1" root="$2"
-  if ! s7_start "${PRIVATE_LOGS}/${PHASE}_${name}.log" env -i "${S7_ENV[@]}" "PRESET=${name}" "SEED=${SEED}" \
-      "RUN_ROOT=${root}" MODE=new STOP_AFTER_EPOCH=1 "INPUT_CHECK_RECORD=${INPUT_CHECK_RECORD}" \
-      "APPROVED_PINS_SHA256=${APPROVED}" CONFIRM=1 bash train_stage5_s5_19.sh; then
+launch() {  # NAME ROOT: one launcher in its own process group; it waits until its group is registered as owned
+            # (report 298.2), so it cannot reach the GPU before the monitor can recognise it
+  local name="$1" root="$2" go="${PRIVATE_LOGS}/go_${PHASE}_$1"
+  if ! owned_ok || ! s7_start "${PRIVATE_LOGS}/${PHASE}_${name}.log" bash -c 'while [ ! -e "$1" ]; do sleep 0.05; done; shift; exec "$@"' \
+      handshake "${go}" env -i "${S7_ENV[@]}" "PRESET=${name}" "SEED=${SEED}" "RUN_ROOT=${root}" MODE=new STOP_AFTER_EPOCH=1 \
+      "INPUT_CHECK_RECORD=${INPUT_CHECK_RECORD}" "APPROVED_PINS_SHA256=${APPROVED}" CONFIRM=1 bash train_stage5_s5_19.sh; then
     kill -TERM "${S7_PID}" 2>/dev/null; WHY="not_in_its_own_process_group"; return 1
   fi
-  echo "${S7_PID}" >> "${OWNED_FILE}"
+  owned_add "${S7_PID}" "${name}" || { kill -KILL -- "-${S7_PID}" 2>/dev/null; WHY="owned_record_failed"; return 1; }
   RUNNING_NAMES+=("${name}"); RUNNING_PIDS+=("${S7_PID}"); RUNNING_STARTS+=("$(date +%s)")
+  : > "${go}"   # only now may the launcher start
   echo "${PHASE} ${name}: process group ${S7_PID}"
 }
 
@@ -317,12 +387,14 @@ wait_all() {  # until every running launcher ended; a failure, the limit, a moni
       else
         wait "${RUNNING_PIDS[$i]}"; rc=$?
         end="$(date +%s)"
-        if [[ "$(s7_alive "${RUNNING_PIDS[$i]}")" != "0" ]]; then
-          s7_stop "${RUNNING_PIDS[$i]}" "${GRACE_SECONDS}" > /dev/null
-          WHY="${WHY:-processes_left_${RUNNING_NAMES[$i]}}"
-        fi
         echo "${PHASE} ${RUNNING_NAMES[$i]} ${RUNNING_STARTS[$i]} ${end} ${rc}" >> "${SESSION}/launchers.txt"
         echo "${PHASE} ${RUNNING_NAMES[$i]}: exit=${rc} after $(( end - RUNNING_STARTS[i] )) s"
+        if [[ "$(s7_alive "${RUNNING_PIDS[$i]}")" != "0" ]]; then   # left behind: stopped with the others, together
+          LEFTOVER_PGIDS+=("${RUNNING_PIDS[$i]}")
+          WHY="${WHY:-processes_left_${RUNNING_NAMES[$i]}}"
+        else
+          owned_end "${RUNNING_PIDS[$i]}"
+        fi
         [[ "${rc}" == "0" ]] || WHY="${WHY:-exit_${rc}_${RUNNING_NAMES[$i]}}"
         RUNNING_PIDS[$i]=""
       fi
@@ -333,11 +405,7 @@ wait_all() {  # until every running launcher ended; a failure, the limit, a moni
     fi
     [[ "${S7_INTERRUPTED}" == "1" ]] && WHY="${WHY:-interrupted}"
     if [[ -n "${WHY}" ]]; then
-      end="$(date +%s)"
-      for i in "${!RUNNING_PIDS[@]}"; do   # the stopped ones: their interval up to now, rc 255
-        [[ -n "${RUNNING_PIDS[$i]}" ]] && echo "${PHASE} ${RUNNING_NAMES[$i]} ${RUNNING_STARTS[$i]} ${end} 255" >> "${SESSION}/launchers.txt"
-      done
-      stop_owned
+      stop_owned "${WHY}"
       return 1
     fi
     (( any )) || return 0
@@ -392,7 +460,7 @@ if [[ "${MODE}" == "pilot" ]]; then
     gpu_record > "${SESSION}/gpu_before_sequential_${name}.txt" 2>&1
     check8 gpu --record "${SESSION}/gpu_before_sequential_${name}.txt" || stop_phase "sequential ${name}: GPU not to itself"
     monitor_start
-    launch "${name}" "${SEQ_ROOT}" || stop_phase "sequential ${name}: ${WHY}"
+    launch "${name}" "${SEQ_ROOT}" || { stop_owned "${WHY}"; stop_phase "sequential ${name}: ${WHY}"; }
     wait_all || stop_phase "sequential ${name}: ${WHY}"
     monitor_stop
     RUNNING_NAMES=(); RUNNING_PIDS=(); RUNNING_STARTS=()
@@ -404,7 +472,7 @@ PHASE="parallel"
 gpu_record > "${SESSION}/gpu_before_parallel.txt" 2>&1
 check8 gpu --record "${SESSION}/gpu_before_parallel.txt" || stop_phase "parallel: GPU not to itself"
 monitor_start
-for name in "${PILOT_PRESETS[@]}"; do launch "${name}" "${PAR_ROOT}" || { stop_owned; stop_phase "parallel ${name}: ${WHY}"; }; done
+for name in "${PILOT_PRESETS[@]}"; do launch "${name}" "${PAR_ROOT}" || { stop_owned "${WHY}"; stop_phase "parallel ${name}: ${WHY}"; }; done
 wait_all || stop_phase "parallel: ${WHY}"
 monitor_stop
 for name in "${PILOT_PRESETS[@]}"; do extract_and_check "${name}" "${PAR_ROOT}" || stop_phase "parallel ${name}: the check of the run"; done

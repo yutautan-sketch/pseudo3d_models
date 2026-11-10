@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """S5-19 S19-9 parallel pilot: synthetic checks of stage5_s5_19_s19_9_pilot_compare.py and
-stage5_s5_19_s19_9_pilot_check.py (pilot plan v3; report 294). Standard library only.
+stage5_s5_19_s19_9_pilot_check.py (pilot plan v3; report 294, 298). Standard library only.
 
 The comparison runs as a separate process on synthetic run directories (run.json with base.initial_state_hashes and
 base.init_artifact, ledger.jsonl with the epoch-1 epoch_complete, epochs/epoch_0001/metrics.json with train.group_records)
@@ -28,6 +28,9 @@ COMPARE = HERE / "stage5_s5_19_s19_9_pilot_compare.py"
 _spec = importlib.util.spec_from_file_location("pilot_check", HERE / "stage5_s5_19_s19_9_pilot_check.py")
 pc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pc)
+_spec = importlib.util.spec_from_file_location("pilot_compare", COMPARE)   # its helpers only (the warning values)
+pcm = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(pcm)
 RESULTS: list[tuple[str, bool, object]] = []
 LOSS = 0.7321987654
 PRESETS = ("C0", "C2-3")
@@ -112,8 +115,11 @@ case("compare:same_records_valid", rc == 0 and c0.get("comparison_valid") is Tru
      and c0.get("invalid") == [], out)
 case("compare:none_both_not_updated_left_out", c0.get("grad_norm", {}).get("left_out_none_both_not_updated") == 1
      and c0.get("grad_norm", {}).get("compared") == 5, c0)
-case("compare:both_zero_absolute_branch", c0.get("sum_s", {}).get("absolute_branch") == 1
-     and c0.get("sum_s", {}).get("relative_branch") == 5, c0)
+case("compare:both_zero_absolute_branch", c0.get("sum_s", {}).get("absolute", {}).get("count") == 1
+     and c0.get("sum_s", {}).get("relative", {}).get("count") == 5, c0)
+case("compare:branch_stats_apart", set(c0.get("sum_s", {}).get("relative", {})) == {"count", "max", "median", "p95", "exceeded"}
+     and set(c0.get("sum_s", {}).get("absolute", {})) == {"count", "max", "median", "p95", "exceeded"}
+     and c0["sum_s"]["absolute"]["max"] == 0.0 and c0["sum_s"]["relative"]["exceeded"] == 0, c0)
 case("compare:no_loss_no_ap_no_path", str(LOSS)[:6] not in text and "0.61" not in text and "/" not in text, text[-300:])
 case("compare:independent", out.get("independent") is True, out)
 ov = out.get("overlap", {})
@@ -127,7 +133,8 @@ rc, out, _ = compare_run(par_change=edit_metrics("C2-3", group(2, "grad_norm_bef
 case("compare:group_norm_over_the_warning", out["conditions"]["C2-3"]["warning_exceeded"] is True, out["conditions"]["C2-3"])
 rc, out, _ = compare_run(par_change=edit_metrics("C0", group(1, "sum_s", 71.0 * (1 + 2e-3))))
 case("compare:group_sum_s_over_the_warning", out["conditions"]["C0"]["warning_exceeded"] is True
-     and out["conditions"]["C0"]["sum_s"]["max"] > 1e-3, out["conditions"]["C0"])
+     and out["conditions"]["C0"]["sum_s"]["relative"]["max"] > 1e-3
+     and out["conditions"]["C0"]["sum_s"]["relative"]["exceeded"] == 1, out["conditions"]["C0"])
 
 
 def premise(name: str, alter, code: str) -> None:
@@ -156,6 +163,18 @@ premise("a_group_fewer", edit_metrics("C0", lambda m: m["train"]["group_records"
 premise("group_denominator", edit_metrics("C0", group(3, "sum_z", 999.0)), "group_3:not_the_same_group")
 premise("group_videos", edit_metrics("C0", group(0, "videos", [9, 9])), "group_0:not_the_same_group")
 premise("group_key_missing", edit_metrics("C0", lambda m: m["train"]["group_records"][2].pop("remainder")), "group_2:keys")
+
+
+def groups_seven(root: Path) -> None:   # train.groups says 7 on both sides, 6 records on both sides (report 298.4)
+    for side_root in (root, root.parent / "sequential"):
+        edit_metrics("C0", lambda m: m["train"].__setitem__("groups", 7))(side_root)
+premise("groups_not_the_records", groups_seven, "train.group_records_count")
+
+
+def same_group_missing(root: Path) -> None:   # the same record missing on both sides is not a success (report 298.4)
+    for side_root in (root, root.parent / "sequential"):
+        edit_metrics("C0", lambda m: m["train"]["group_records"].pop())(side_root)
+premise("same_group_missing_both_sides", same_group_missing, "train.group_records_count")
 premise("group_index_shifted", edit_metrics("C0", lambda m: [g.__setitem__("index", g["index"] + 1)
                                                              for g in m["train"]["group_records"]]), "not_the_same_group")
 
@@ -172,6 +191,18 @@ invalid("norm_nan", edit_metrics("C0", group(2, "grad_norm_before_clip", float("
 invalid("sum_s_infinite", edit_metrics("C0", group(1, "sum_s", float("inf"))), "not_finite")
 invalid("norm_a_bool", edit_metrics("C0", group(2, "grad_norm_before_clip", True)), "not_finite")
 invalid("train_loss_nan", edit_metrics("C0", lambda m: m["train"].__setitem__("loss", float("nan"))), "train_loss_not_finite")
+invalid("validation_loss_negative", edit_metrics("C0", lambda m: m["validation"].__setitem__("loss", -0.5)),
+        "validation_loss_not_finite_or_negative")
+
+
+def negative_both(root: Path) -> None:   # the same negative value on both sides is still invalid (report 298.4)
+    for side_root in (root, root.parent / "sequential"):
+        edit_metrics("C0", group(2, "grad_norm_before_clip", -3.0))(side_root)
+        edit_metrics("C0", group(1, "sum_s", -71.0))(side_root)
+rc, out, _ = compare_run(par_change=negative_both)
+case("compare:invalid_negative_on_both_sides", {"group_2:grad_norm_before_clip_not_finite_or_negative",
+                                                 "group_1:sum_s_not_finite_or_negative"}
+     <= set(out["conditions"]["C0"].get("invalid", [])), out["conditions"]["C0"])
 
 
 def none_updated(root: Path) -> None:   # both sides None for a group that was updated: not legitimate
@@ -187,10 +218,20 @@ def tiny(root: Path) -> None:   # values below 1e-12 on both sides: the absolute
         edit_metrics("C0", group(0, "sum_s", 1e-13))(side_root)
     edit_metrics("C0", group(0, "sum_s", 2e-13))(root)
 rc, out, _ = compare_run(par_change=tiny)
-case("compare:tiny_values_absolute_branch", out["conditions"]["C0"]["sum_s"]["absolute_branch"] == 2
+case("compare:tiny_values_absolute_branch", out["conditions"]["C0"]["sum_s"]["absolute"]["count"] == 2
+     and out["conditions"]["C0"]["sum_s"]["absolute"]["exceeded"] == 0
      and out["conditions"]["C0"]["warning_exceeded"] is False, out["conditions"]["C0"])
+case("compare:absolute_branch_exactly_1e-12_not_over", pcm.difference(-5e-13, 5e-13) == ("absolute", 1e-12)
+     and not pcm.over(*pcm.difference(-5e-13, 5e-13)), pcm.difference(-5e-13, 5e-13))
+case("compare:absolute_branch_over_1e-12", pcm.difference(-9e-13, 9e-13)[0] == "absolute"
+     and pcm.over(*pcm.difference(-9e-13, 9e-13)) and pcm.summary([5e-13, 1.8e-12], 1e-12)["exceeded"] == 1,
+     pcm.difference(-9e-13, 9e-13))
+case("compare:relative_branch_boundary", not pcm.over("relative", 1e-3) and pcm.over("relative", 1.0001e-3)
+     and not pcm.over("invalid", 1.0) and pcm.difference(-2.0, 2.0) == ("relative", 2.0), None)
+case("compare:measured_negative_invalid_general_not", pcm.measured(-1.0, -1.0) == ("invalid", None)
+     and pcm.measured(0.0, -1e-13) == ("invalid", None) and pcm.difference(-1.0, -1.0) == ("relative", 0.0), None)
 rc, out, _ = compare_run(par_change=edit_metrics("C0", group(0, "sum_s", 0.0)))
-case("compare:one_side_zero_relative_1", out["conditions"]["C0"]["sum_s"]["max"] == 1.0
+case("compare:one_side_zero_relative_1", out["conditions"]["C0"]["sum_s"]["relative"]["max"] == 1.0
      and out["conditions"]["C0"]["warning_exceeded"] is True, out["conditions"]["C0"])
 
 
@@ -198,7 +239,7 @@ def boundary(root: Path) -> None:   # just under the warning value is not over i
     edit_metrics("C0", group(0, "sum_s", 70.0 / (1 - 0.999e-3)))(root)
 rc, out, _ = compare_run(par_change=boundary)
 case("compare:just_under_the_warning_not_over", out["conditions"]["C0"]["warning_exceeded"] is False
-     and abs(out["conditions"]["C0"]["sum_s"]["max"] - 0.999e-3) < 1e-9, out["conditions"]["C0"])
+     and abs(out["conditions"]["C0"]["sum_s"]["relative"]["max"] - 0.999e-3) < 1e-9, out["conditions"]["C0"])
 
 rc, out, _ = compare_run(parallel_C0={"seconds": {"train": 1400.0, "validation": 110.0, "save": 30.0, "epoch_total": 1500.0}})
 case("compare:negative_remainder_not_estimated", out.get("overlap") == {"estimated": False, "reason": "negative_remainder"},
@@ -217,26 +258,33 @@ case("compare:missing_metrics_stops", rc == 4 and out.get("failure_code") == "pa
 # ---- the verdict -----------------------------------------------------------------------------------------------------
 
 APPROVED, HEAD = "7" * 64, "c" * 40
-GOOD_COMPARE = {"schema": "s5_19_pilot_compare_v1", "independent": True,
+GOOD_COMPARE = {"schema": "s5_19_pilot_compare_v2", "independent": True,
                 "overlap": {"estimated": True, "pairs": {"C0.train|C2-3.train": 1400.0}, "uncertain": []},
                 "conditions": {p: {"comparison_valid": True, "invalid": [], "warning_exceeded": False} for p in PRESETS}}
 
 
-def sample(t: int, used: int = 15000, avail: int = 40_000_000, external: int = 0) -> str:
+def sample(t: int, used: int = 15000, avail: int = 40_000_000, external: int = 0, procs: str = "101:101:7000,202:202:6500",
+           apps: int | None = None, fails: int = 0) -> str:
+    n = apps if apps is not None else (0 if procs == "-" else len(procs.split(",")))
     return (f"t={t} gpu_used_mib={used} gpu_total_mib=32607 gpu_util=99 ram_total_kib=64000000 ram_avail_kib={avail} "
             f"cpu_busy=1 cpu_total=2 disk_read_sectors=0 disk_write_sectors=0 disk_io_ms=0 disk_found=1 "
-            f"owned_rss_kib=1 owned_read_bytes=0 owned_write_bytes=0 apps=2 external={external}")
+            f"owned_rss_kib=1 owned_read_bytes=0 owned_write_bytes=0 owned_read_failures={fails} apps={n} "
+            f"external={external} procs={procs}")
+
+
+OWNED = "11 sequential C0 1000 2600\n22 sequential C2-3 3000 4600\n101 parallel C0 6000 8300\n202 parallel C2-3 6001 8302\n"
 
 
 def session(root: Path, name: str = "20261111T010000Z_pilot", *, seq=(1600, 1600), par=(2300, 2300), rc=(0, 0, 0, 0),
             compare=None, samples=None, stop: str | None = None, peak=(7_000_000_000, 7_000_000_000),
-            parallel_extracts: bool = True) -> Path:
+            parallel_extracts: bool = True, owned: str = OWNED) -> Path:
     d = root / name
     d.mkdir(parents=True)
     lines = [f"sequential C0 1000 {1000 + seq[0]} {rc[0]}", f"sequential C2-3 3000 {3000 + seq[1]} {rc[1]}",
              f"parallel C0 6000 {6000 + par[0]} {rc[2]}", f"parallel C2-3 6001 {6001 + par[1]} {rc[3]}"]
     (d / "launchers.txt").write_text("\n".join(lines) + "\n")
     (d / "head.txt").write_text(HEAD + "\n")
+    (d / "owned_pgids.txt").write_text(owned)
     for p in PRESETS:
         (d / f"sequential_{p}.json").write_text("{}\n")
         if parallel_extracts:
@@ -324,6 +372,21 @@ v_case("no_comparison", "invalid", "comparison_not_made", compare=False)
 v_case("external_in_samples", "invalid", "external_gpu_process_in_samples", samples=[sample(6000, external=1)])
 v_case("no_samples", "invalid", "no_monitor_samples", samples=[])
 v_case("malformed_sample", "exception", "ValueError", samples=["t=1 gpu_used_mib=x"])
+r = v_case("process_max_per_run", "candidate_for_additional_verification",
+           samples=[sample(6000, procs="101:101:7000,202:202:6500"), sample(6005, procs="101:101:7600,202:202:6400"),
+                    sample(6010, procs="101:101:100,303:101:900,202:202:6000"), sample(6015, procs="-", fails=3)])
+case("verdict:gpu_process_max_per_run", r.get("resources", {}).get("gpu_process_max_mib") == {"parallel_C0": 7600,
+     "parallel_C2-3": 6500}, r.get("resources"))
+case("verdict:owned_read_failures_counted", r.get("resources", {}).get("owned_read_failures")
+     == {"samples_with_failures": 1, "total": 3}, r.get("resources"))
+r = v_case("process_of_no_owned_group_reported", "invalid", "external_gpu_process_in_samples",
+           samples=[sample(6000, procs="101:101:7000,909:909:500", external=1)])
+case("verdict:unowned_process_named_external", r.get("resources", {}).get("gpu_process_max_mib", {}).get("external") == 500,
+     r.get("resources"))
+v_case("procs_malformed", "exception", "ValueError", samples=[sample(6000, procs="101:x:7000")])
+v_case("procs_not_the_apps_count", "exception", "ValueError", samples=[sample(6000, apps=3)])
+v_case("procs_missing", "exception", "ValueError", samples=[sample(6000).rsplit(" procs=", 1)[0]])
+v_case("owned_record_malformed", "exception", "ValueError", owned="101 parallel C0\n")
 
 
 def retry_verdict() -> None:   # the parallel retry uses the baseline's sequential intervals and extracts

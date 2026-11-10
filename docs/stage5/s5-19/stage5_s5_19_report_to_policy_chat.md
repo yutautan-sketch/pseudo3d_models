@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 297（§297：P1の合成検査の結果（すべて通過）、P1の実行手順、監査と実行承認の依頼） |
+| 版 | 299（§299：P1-R1〜R3と計測記録の補足を修正、合成検査の手順） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **段階IとP2-R1・P2-R2修正は受入済み。** pilot計画版2を監査し、§294の記録形式・区間推定・資源閾値の補足を同期する条件で、epoch 1予備比較P1の外側実装・合成検査準備を承認。予算は通常最大4.5時間・限定追加込み最大6時間を了承済み。計画書版3とP1の外側の手順（run、compare、check、check test 69件、run test 53件）を提出、合成検査の実行を依頼（§295）。check test 69件pass、run testは偽のnvidia-smiのexit 1で23件失敗（監視は正しく停止）、テストを修正（§296）、run test 53件pass。P1の実行手順を提出し、コード監査と実行承認を依頼（§297）。GPU検証と正式学習は未承認。段階II正式実行は並列案の採否と具体手順の監査まで保留。残り360epochは段階II完了時に判断し、既存留保とinternal_test封印を維持。 |
+| 状態 | **段階Iとphase2のP2-R1・P2-R2修正は受入済み。** P1の実装・合成69件／53件を監査し、起動時の所有PGID照合、複数process群の停止、数値比較の絶対差判定に修正を依頼（§298）。**§299：起動のhandshakeと一覧の後の所有の照合、同時のTERMと共通の期限、分岐ごとの閾値と集計、processごとのGPU使用量と読取り失敗の記録を実装、計画書版4。合成検査（check test 87件・run test 73件の見込み）の実行を依頼。** P1のGPU実行は合成再検査・再監査まで保留。予算は通常4.5時間・限定追加込み6時間を了承済み。正式段階II・本番並列は未承認、残り360epochは段階II完了時に判断。既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -607,6 +607,8 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 295 | 2026-11-10 | §295に§294の同期（管理書版198）、計画書版3（PP2-A〜C）、P1の外側の実装（`pilot_run.sh` `6a9e66c1…025f`、compare `19b6de99…c1e4`、check `777fb4e2…a417`、check test 69件、run test 53件。所有PGIDの監視と停止、launcherの区間の分離、停止時も判定を記録、追加の1回の可否）と合成検査のコマンドを記載 |
 | 296 | 2026-11-10 | §296にP1の合成検査の結果（commit `4c59a42`、check test 69件pass、run test 30件pass・23件FAIL）、原因（テストの偽のnvidia-smiがprocessのないときexit 1、監視は規則どおり`monitor_failure`で停止）、テストの修正（`exit 0`、起動の記録を先に書く。`ed9e5b83…a355c`）と再実行のコマンドを記載 |
 | 297 | 2026-11-10 | §297にrun testの再実行の結果（commit `6c1e982`、53件pass、check test 69件と合わせ合成検査すべて通過）とP1の実行手順（外側ツール11件のhash、`pilot_run.sh pilot --approved 7cfaf437…4690`、見込み1.5〜2時間）を記載し、コード監査とP1の1回の実行承認を依頼 |
+| 298 | 2026-11-10 | §298にS295〜297監査を追記。合成69件・53件と実行用hash一致を確認。P1-R1〜R3の修正を依頼しGPU実行は保留。時間予算の再了承は不要 |
+| 299 | 2026-11-10 | §299にP1-R1〜R3と§298.5の修正を記載（pilot_run `d21602ca…e8c5`：起動のhandshake、一覧の後に所有の記録を読む、終了した群を許さない、同時のTERMと共通の期限、`stops.txt`、`procs`と`owned_read_failures`。compare `573dd80d…9e6b`：分岐ごとの閾値と集計、負の値、`train.groups`。check `c1f9286b…5051`。check test 87件・run test 73件の見込み、計画書版4）。合成検査の手順を提出 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -13859,3 +13861,153 @@ fi
 2. §297.1の手順によるP1の1回の実行を承認するかを判断してほしい。時間予算は§292.5で了承済みである。
 
 段階IIの正式の実行、P2、本番の並列は、どれも未承認である。既存の留保とinternal_testの封印を維持する。
+
+## 298. 管理回答：S295〜297とP1実装の監査（2026-11-10 JST）
+
+### 298.1 結論と確認範囲
+
+**§297.1によるP1のGPU実行承認は保留する。** 以下P1-R1〜R3を修正し、合成再検査・更新hash・具体手順を提出して再監査を受ける。時間予算の了承は維持する。
+
+［コード・記録］§295〜297、pilotのrun・compare・check・関連合成検査、再利用するprocess管理lib、固定trainerのgroup記録を静的に確認した。check test69件・run test53件の成功とexit 0を確認し、両ログのhashは報告値と一致した。§297.1の実行用11ツールのhashも現在値と一致し、Python構文・shell構文に問題は認めなかった。今回GPU・学習・private入力読取り・合成テストの再実行は行っていない。
+
+§296の偽nvidia-smiの成功時exitを修正した対応は妥当であり、現在の合成結果を否定するものではない。ただし偽launcherがGPU登録を0.5秒遅らせる構成では、下記の起動時競合を検証できていない。合成成功を本番監視の全経路の成立確認と解釈しない。
+
+### 298.2 P1-R1：起動時の所有PGID照合の競合を解消する
+
+`pilot_run.sh`の`monitor_loop`は、GPU process一覧の取得前に`owned_pgids.txt`を読み、そのsnapshotで判定する。一方`launch`は`s7_start`で実際に子を起動した後にPGIDを追記する。したがって、監視が古い所有一覧を読んだ後に子がGPUへ現れると、正規のpilot processでも外部processとして停止し得る。PGID自体は取得できるため、現在の「PGIDが空なら0.5秒後に再照合」では救済されない。
+
+**修正：** 所有登録とGPU使用開始の順序を保証する起動handshake、または新規PGIDの照合を登録完了と同期する方式を採る。単に全未知PIDを一定時間許す方式にはしない。現在動作中の所有群と過去の終了済み群を区別し、古いPGIDを無期限に許可しない。PID消失時の再queryでは、nvidia-smi失敗と「正常に取得した一覧からPIDが消えた」を分けること。現状のpipelineの偽だけでは両者を区別できない。
+
+**合成条件：** GPU登録遅延なし、所有一覧の読取り直後に子が現れる順序、並列の2つ目の起動、片側終了後、真の外部PID、再query失敗を明示的に再現する。正規の子を外部扱いせず、実際の外部process・監視不能は停止することを確認する。
+
+### 298.3 P1-R2：両process群へ先に停止信号を送り、回収を共有期限で行う
+
+`stop_owned`は各群について`s7_stop(..., 60)`を順に呼ぶ。`s7_stop`はTERM送信後に最大60秒待ってKILLするため、先頭群がTERMを無視すると、もう一方はその待機中もGPU処理を続ける。両群を停止するという計画に対し、資源超過・外部競合・片側失敗時の停止が最大で約1群分遅れる。
+
+**修正：** 停止開始時に所有する稼働中の全群へTERMを送り、その後共通の猶予期限まで監視し、残存群だけにKILLを送って回収する。通常終了後に子processが残る分岐も含め、片方の回収待ちで他方への停止判断を遅らせない。対象は所有を確認した群に限り、外部processへ信号を送らない。既存共通libを変えずpilot側で実装してよい。
+
+停止したlauncherの区間は現在`stop_owned`の前の時刻で終了しており、回収完了までの時間ではない。成功時の速度比較には使用しないとしても、停止検出・TERM・KILL・回収完了を区別し、記録の名称と計測範囲を一致させること。
+
+**合成条件：** 両方または先頭群がTERMを無視するcaseを加え、2群へのTERMが同じ停止開始時点で送られること、共通期限後に残存群だけがKILLされること、外部群が生存していること、回収後に所有processが残らないことを確認する。
+
+### 298.4 P1-R3：絶対差分岐の閾値と集計を分離する
+
+`pilot_compare.py`の`difference`は分母1e-12未満で絶対差を返すが、`compare_condition`はその値を相対差と同じ配列・maxに混ぜ、最終的にすべてを`WARNING=1e-3`で判定する。計画の絶対差条件`|a−b|≤1e-12`が実装されていない。例えば汎用比較として−9e-13と9e-13を与えると絶対差1.8e-12で条件外だが、現在は警戒値を超えない。また絶対差と相対差の混合median/p95は単一の意味を持たない。
+
+**修正：** 比較ごとに分岐に対応する閾値で判定し、相対差・絶対差の最大／分布を分離する。loss・sum_s・normなど非負を前提とする量は負値も不正値として扱い、一般の差分関数の境界検査と分ける。group件数は両側が同じだけでなく、宣言された`train.groups`とgroup_recordsの長さ・indexが整合することを確認し、両側で同じように欠落した配列を成功にしない。
+
+**合成条件：** 絶対差の境界ちょうど／超過、相対差の境界、絶対差と相対差が混在する分布、両側で同じgroup欠落、不正な負値を加える。正当な分母0・未更新groupのnorm None除外は維持する。数値の警戒値は同等性の証明ではなく、超過時は結果を保持して判定不能とする既定方針を維持する。
+
+### 298.5 計測記録の補足と次の提出
+
+監視はGPU processの`used_memory`を取得するが、共有sampleにはprocess別の値を保存せず、合計device使用量とapps件数を保存している。計画で要求したprocess別使用量は、PIDと所有runの対応を含む数値記録として残すか、取得・記録していない範囲を明示して補う。また`/proc`の読取り失敗を一律0へ置き換えた値と、実測0を区別する。disk_found=0を記録できる点は維持し、観測できなかったI/Oを計測済みとしない。
+
+実装チャットはP1-R1〜R3と計測記録の補足をコード・計画・管理書へ反映し、回帰と追加の合成結果、更新hash、具体手順を提出する。§297.1の旧hash付きコマンドは実行しない。retry_parallelも含め、GPU実行は再監査まで保留する。
+
+**追加のユーザー判断は現時点では不要。** 通常最大4.5時間・限定追加1回込み最大6時間の経過時間枠は了承済みであり、再了承を求めない。正式run保持、本番並列・P2・段階II正式実行の未承認、残り360epochを段階II完了時に判断する方針、既存留保とinternal_test封印を維持する。
+
+## 299. §298の同期、P1-R1〜R3と計測記録の補足の修正、合成検査の手順（2026-11-10 JST）
+
+§298の監査を同期し、指摘のP1-R1〜R3と§298.5の計測記録の補足を、外側の5ファイルと計画書（版4）に反映した。`Stage5/`のsource、pins、候補一覧、閾値、期待値、時間予算は変えていない。本チャットでは構文の確認（`py_compile`、`bash -n`）だけを行い、合成検査は実機での実行を依頼する（§299.6）。**§297.1の旧hashのコマンドは実行しない。**
+
+### 299.1 P1-R1：起動のhandshakeと、所有の記録を読む順序（`pilot_run.sh`）
+
+- **起動のhandshake：** `launch`は、launcherを`bash -c 'while [ ! -e "$1" ]; …; exec "$@"'`で包んで起動する。privateのログdirの合図ファイル（`go_<phase>_<name>`）ができるまで、launcherは`exec`されない。外側は、process群（PGID）を所有の記録に書いてから合図ファイルを作る。したがって、GPUに現れるprocessの群は、その前に必ず登録されている。
+- **所有の記録：** `owned_pgids.txt`の行は`pgid phase name 登録時刻 終了時刻|-`。追加も終了時刻の記入も、一時ファイルに書いて`mv`で全体を置き換える（監視が書きかけを読まない）。launcherが終わり群に残りがなければ、その秒を終了時刻とする。
+- **監視の順序：** `--query-gpu`、時刻t1、`--query-compute-apps`（失敗は`monitor_failure`）の後に、所有の記録を読む。許すのは、終了時刻が`-`の群か、終了時刻≥t1の群だけである。終了した群を後の一覧で許すことはない。
+- **PIDのprocessが見つからないとき：** 0.5秒後に`--query-compute-apps=pid`を取り直す。取り直しの失敗は`monitor_failure`。正常に取れた一覧から消えていれば、そのPIDは数えない。まだ一覧にあって群が分からなければ`monitor_failure`。旧版のpipeline（`|| echo failed`）は使わない。
+
+### 299.2 P1-R2：同時のTERMと共通の期限（`pilot_run.sh`）
+
+- `stop_groups`（pilot側の新しい関数。共通libの`s7_stop`は変えず、使わない）：対象のすべての群に同時にTERMを送り、TERMの秒から`GRACE_SECONDS`（60秒）の共通の期限まで0.2秒ごとに見る。期限の後に残った群だけにKILLを送り、最大10秒で回収を確かめる。
+- 対象：稼働中の所有launcherの群と、launcherが終わった後にprocessが残った群（`processes_left_*`。旧版のように1群ずつ`s7_stop`で待たず、同じ停止に入れる）。外部のprocessには信号を送らない。
+- `stops.txt`（共有）：群ごとに`phase name 理由 detected= term= kill=(秒|-) collected= left=`。
+- 止めたlauncherの区間は、起動から回収完了（`collected`）までとし、exit 255で`launchers.txt`に記録する（旧版は検出の時刻で終えていた）。
+
+### 299.3 P1-R3：分岐ごとの閾値と集計（`pilot_compare.py`、schema `s5_19_pilot_compare_v2`）
+
+- `difference`（一般の差、符号は問わない）：相対差の分岐（max(|a|,|b|)≥1e-12）と絶対差の分岐（未満）。例えば−9e-13と9e-13は絶対差1.8e-12で、警戒値1e-12を超える。
+- `measured`：loss、`sum_s`、勾配のnormの比較。負の値は比較できないもの（`*_not_finite_or_negative`、判定不能）とする。両側が同じ負の値でも同じ。
+- 警戒値：相対差は1e-3、絶対差は1e-12。`warning_exceeded`は、train／validationのlossの差がそれぞれの分岐の警戒値を超えたか、groupの量のどちらかの分岐で超えた件数が1以上のとき。
+- 集計：`sum_s`と`grad_norm`のそれぞれで、`relative`と`absolute`を分け、`count`、`max`、`median`、`p95`、`exceeded`を出す。混ぜた分布は出さない。正当なnormのNoneの除外（両側`sum_z == 0`かつ未更新）は維持。
+- group件数：両側の`train.groups`が整数で、ともに`group_records`の長さと一致すること（`train.group_records_count`）。両側で同じように欠けた配列は前提の不一致になる。`index`が0から順であることの照合は維持。
+
+**補足：** loss・`sum_s`・normは非負なので、それらの比較で絶対差の分岐に入る場合（両側とも1e-12未満）、差は必ず1e-12未満になり、絶対差の警戒値を超えることはない。閾値の実装は、一般の差の関数としての境界（合成で確認）と、分岐ごとの判定・集計の分離を満たすものである。
+
+### 299.4 §298.5：計測記録の補足（`pilot_run.sh`、`pilot_check.py`）
+
+- 監視の観測の行に`owned_read_failures`と`procs`を加えた（`procs=PID:PGID:MiB,…`、なければ`-`）。`procs`の件数は`apps`と一致する。
+- process群のRSS・`read_bytes`・`write_bytes`で`/proc`を読めなかった値は、0として足さず件数に数える。合計はその分だけの下限である。
+- 判定（`verdict.json`の`resources`）に次を加えた。
+  - `gpu_process_max_mib`：runごと（`sequential_C0`など、所有の記録で対応付け）に、同じ観測点のそのrunのprocessの合計の最大。所有の記録にない群は`external`。
+  - `owned_read_failures`：失敗のあった観測の数と、失敗の合計。
+- 読めない行、`procs`の形式の誤り、件数の不一致、所有の記録の形式の誤りは、例外（判定を書かない）とする。`disk_found`の扱いは維持する。
+- 閾値、判定の順序、採否の基準は変えていない。読取り失敗の件数は記録だけで、判定には使わない。
+
+### 299.5 合成検査の追加
+
+**check test（69件→87件見込み）：**
+- 分岐ごとの集計（キー、混ぜないこと）
+- 絶対差のちょうど1e-12（超えない）と−9e-13／9e-13（超える）、相対差の境界
+- 一般の差は負を許し、`measured`は負を拒むこと
+- 両側の同じ負の値、validation lossの負の値
+- `train.groups`と件数の不一致、両側で同じgroupの欠落
+- runごとのGPU使用量の最大、外部の群の表示、読取り失敗の件数
+- `procs`の形式の誤り、`apps`との不一致、欠落、所有の記録の形式の誤り
+- 既存のcaseはキーの名前（`relative.count`など）とschema v2に合わせた
+
+**run test（53件→73件見込み）：** 差し替える行を9行にした（`GRACE_SECONDS=60`→2を追加）。
+- 偽のlauncherは、開始時に自分の群が所有の記録にあるか（handshake）を書く。
+- GPUへの登録の遅れなし（`immediate_gpu`）
+- 一覧の取得中に2つの並列launcherが登録・起動する順序（偽のnvidia-smiが一覧を1.5秒遅らせる。旧版の順序なら外部扱いになる）
+- 片方（C2-3）がすぐ終わった後、もう片方が続く（`apps=1`）
+- 真の外部PID（既存）：同じ秒のTERM、KILLなし
+- 存在しないPIDが一覧から消える（数えない）、まだ一覧にある（`monitor_failure`）、取り直しの失敗（`monitor_failure`）
+- 先頭の群だけがTERMを無視（同じTERM、先頭だけKILL、KILLはTERMの2秒後以降、区間は回収の秒まで）
+- 両方がTERMを無視し外部のprocessあり（同じTERM、同じKILL、残り0、外部は生存）
+- 成功のときの観測の行の`procs`、所有の記録の終了時刻
+
+### 299.6 合成検査のコマンド（commitの後）
+
+| ファイル | SHA-256 |
+| --- | --- |
+| `stage5_s5_19_s19_9_pilot_run.sh` | `d21602ca990322360dad21c1be53c0273613bdb0e4da6396db95f0dc1235e8c5` |
+| `stage5_s5_19_s19_9_pilot_compare.py` | `573dd80d28c24d20e90556ea2624c1b3fa5906ba9a4fff1f27349bc0ce3b9e6b` |
+| `stage5_s5_19_s19_9_pilot_check.py` | `c1f9286be0407393ae9fa9bd06c53594735e78ff26eb11cc41f3f271747a5051` |
+| `stage5_s5_19_s19_9_pilot_check_test.py` | `00b1dc92514f5953faabf4754a4f1739eefee97b5a19a4d9871ceb29d9fe59b5` |
+| `stage5_s5_19_s19_9_pilot_run_test.sh` | `18b268509a90f90ba099d2e8037b218045f19dcc77baa46bdf70f924387c6913` |
+| `stage5_s5_19_s19_9_parallel_pilot_plan.md`（版4） | `da97f3a8da6df7cd389f540a65c31e5be649ecc510c8eb4143b4870ea7fd55ec` |
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+D=../docs/stage5/s5-19
+C=../.tmp/log_$(date +%y%m%d)_s299_pilot_check_test.log
+R=../.tmp/log_$(date +%y%m%d)_s299_pilot_run_test.log
+if [ -e "${C}" ] || [ -e "${R}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not run"
+elif ! printf '%s\n' \
+  "d21602ca990322360dad21c1be53c0273613bdb0e4da6396db95f0dc1235e8c5  ${D}/stage5_s5_19_s19_9_pilot_run.sh" \
+  "573dd80d28c24d20e90556ea2624c1b3fa5906ba9a4fff1f27349bc0ce3b9e6b  ${D}/stage5_s5_19_s19_9_pilot_compare.py" \
+  "c1f9286be0407393ae9fa9bd06c53594735e78ff26eb11cc41f3f271747a5051  ${D}/stage5_s5_19_s19_9_pilot_check.py" \
+  "00b1dc92514f5953faabf4754a4f1739eefee97b5a19a4d9871ceb29d9fe59b5  ${D}/stage5_s5_19_s19_9_pilot_check_test.py" \
+  "18b268509a90f90ba099d2e8037b218045f19dcc77baa46bdf70f924387c6913  ${D}/stage5_s5_19_s19_9_pilot_run_test.sh" \
+  "5fb707a6af683f31d7d1044db8eb28a52a5d19aff397afe6e4a7c789c9ab8d65  ${D}/stage5_s5_19_s19_9_extract.py" \
+  "773319a13777d58cb34295e58db5b9559cf1305fd5ddfbca10a2a50c591816a5  ${D}/stage5_s5_19_s19_9_check.py" \
+  "5da029cb3a2fc9ecaaa166f6fd0388273eb7f508c9f438209685744d8f3a0848  ${D}/stage5_s5_19_s19_8_check.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  "811e0a4e6f32f3ce2a4295d65cce9b6f66062a6e3c6c5df39d52b29b029e9e6d  ${D}/stage5_s5_19_s19_7_lib.sh" \
+  | sha256sum -c --quiet; then echo "files differ; not run"
+else
+  "${PY}" -I ${D}/stage5_s5_19_s19_9_pilot_check_test.py > "${C}" 2>&1; echo "exit=$?" >> "${C}"; tail -n 2 "${C}"
+  bash ${D}/stage5_s5_19_s19_9_pilot_run_test.sh > "${R}" 2>&1; echo "exit=$?" >> "${R}"; tail -n 2 "${R}"
+  echo "== tree after the tests (expected: clean)"; git status --porcelain --untracked-files=all; echo "(end)"
+fi
+```
+
+**期待する結果：** check testは`"cases": 87, "failed": 0`、run testは`run_test: 73 passed, 0 failed`、どちらも`exit=0`、作業ツリーはclean。件数は本チャットの静的な数え上げで、実行のログで確かめる。run testは、TERMを無視するcaseと上限のcaseが加わったため、4〜6分かかる見込みである。
+
+### 299.7 管理側への依頼
+
+1. §299.1〜299.4の修正（コード、計画書版4）を監査してほしい。
+2. 合成検査の結果（§299.6）を提出した後に、P1の実行手順（更新したhash）を出す。P1の実行、`retry_parallel`、段階IIの正式の実行、P2、本番の並列は、どれも未承認である。既存の留保とinternal_testの封印を維持する。

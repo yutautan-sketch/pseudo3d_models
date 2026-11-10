@@ -8,10 +8,12 @@ inside its run directory (the reading rules of stage5_s5_19_s19_9_extract.py, lo
   per condition    whether the comparison is valid (the same initial state, artifact, identity, seed, input order and
                    counts, and group by group the same index, videos, visits, update, remainder and denominator), else the
                    fixed codes of what differs; the relative differences of the epoch-1 train and validation losses; per
-                   group sum_s and the gradient norm before clipping: compared, relative / absolute branch counts,
-                   maximum, median, 95th percentile, groups left out because both sides legitimately hold no norm
-                   (sum_z == 0, not updated, None on both sides), and the invalid cases (non-finite, None on one side
-                   only, None for an updated group); whether the warning value 1e-3 is exceeded
+                   group sum_s and the gradient norm before clipping, SEPARATELY per branch (report 298.4): relative
+                   branch (max(|a|,|b|) >= 1e-12, warning 1e-3) and absolute branch (below it, warning 1e-12), each
+                   with count, maximum, median, 95th percentile and the number over its warning value; groups left out
+                   because both sides legitimately hold no norm (sum_z == 0, not updated, None on both sides), and the
+                   invalid cases (non-finite, negative, None on one side only, None for an updated group); whether a
+                   warning value is exceeded. The group records must be exactly train.groups, indexed 0..n-1
   overlap          the ESTIMATED overlap of the train / validation / save / remainder intervals of the two parallel runs
                    (start = epoch_complete UTC - epoch_total, then train, validation, save in this order; the remainder
                    after them is apart), with the cases that are uncertain (under 2 s, or a save interval) or that cannot
@@ -39,11 +41,12 @@ p1 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(p1)
 Stop, Run, is_int, is_bool, is_hex = p1.Stop, p1.Run, p1.is_int, p1.is_bool, p1.is_hex
 
-SCHEMA = "s5_19_pilot_compare_v1"
+SCHEMA = "s5_19_pilot_compare_v2"
 PRESETS = ("C0", "C2-3")
 SEED = 42
-WARNING = 1e-3
-TINY = 1e-12
+WARNING = 1e-3          # relative branch (report 294.3 PP2-A)
+TINY = 1e-12            # the branch boundary, and the warning value of the absolute branch (report 298.4)
+WARNINGS = {"relative": WARNING, "absolute": TINY}
 UNCERTAIN_SECONDS = 2.0
 TRAIN_COUNTS = ("order_sha256", "visits", "windows", "groups", "updates", "zero_denominator_skips", "remainder_groups",
                 "empty_videos", "supervised_videos")
@@ -55,7 +58,8 @@ def finite(x) -> bool:
 
 
 def difference(a, b) -> tuple[str, float | None]:
-    """('relative'|'absolute', value) or ('invalid', None). |a-b| / max(|a|, |b|); below 1e-12 the absolute difference."""
+    """('relative'|'absolute', value) or ('invalid', None). |a-b| / max(|a|, |b|); below 1e-12 the absolute difference.
+    General: any sign. The quantities compared here are never negative; that is checked apart (measured)."""
     if not (finite(a) and finite(b)):
         return "invalid", None
     m = max(abs(a), abs(b))
@@ -64,12 +68,24 @@ def difference(a, b) -> tuple[str, float | None]:
     return "relative", abs(a - b) / m
 
 
-def summary(values: list[float]) -> dict:
+def summary(values: list[float], limit: float) -> dict:
     if not values:
-        return {"max": None, "median": None, "p95": None}
+        return {"count": 0, "max": None, "median": None, "p95": None, "exceeded": 0}
     ordered = sorted(values)
     p95 = ordered[min(len(ordered) - 1, math.ceil(0.95 * len(ordered)) - 1)]
-    return {"max": ordered[-1], "median": statistics.median(ordered), "p95": p95}
+    return {"count": len(ordered), "max": ordered[-1], "median": statistics.median(ordered), "p95": p95,
+            "exceeded": sum(v > limit for v in ordered)}
+
+
+def measured(a, b) -> tuple[str, float | None]:
+    """difference() of a loss, sum_s or gradient norm: a negative value is invalid as well (report 298.4)."""
+    if (finite(a) and a < 0) or (finite(b) and b < 0):
+        return "invalid", None
+    return difference(a, b)
+
+
+def over(kind: str, value) -> bool:
+    return kind in WARNINGS and value is not None and value > WARNINGS[kind]
 
 
 def load(root: Path, preset: str) -> dict:
@@ -103,8 +119,9 @@ def compare_condition(seq: dict, par: dict) -> dict:
         if key not in ts or key not in tp or ts[key] != tp[key] or type(ts[key]) is not type(tp[key]):
             mismatch.append(f"train.{key}")
     gs, gp = ts.get("group_records"), tp.get("group_records")
-    if not isinstance(gs, list) or not isinstance(gp, list) or len(gs) != len(gp):
-        mismatch.append("train.group_records_count")
+    if not isinstance(gs, list) or not isinstance(gp, list) or len(gs) != len(gp) \
+            or not (is_int(ts.get("groups")) and is_int(tp.get("groups")) and ts["groups"] == len(gs) == tp["groups"]):
+        mismatch.append("train.group_records_count")     # exactly train.groups records on both sides (report 298.4)
         gs, gp = [], []
     for i, (a, b) in enumerate(zip(gs, gp)):
         if not isinstance(a, dict) or not isinstance(b, dict) or any(k not in a or k not in b for k in GROUP_SAME) \
@@ -118,15 +135,15 @@ def compare_condition(seq: dict, par: dict) -> dict:
     if mismatch:
         return out
     invalid = []
-    kind_t, train = difference(ts.get("loss"), tp.get("loss"))
-    kind_v, val = difference(seq["metrics"]["validation"].get("loss"), par["metrics"]["validation"].get("loss"))
+    kind_t, train = measured(ts.get("loss"), tp.get("loss"))
+    kind_v, val = measured(seq["metrics"]["validation"].get("loss"), par["metrics"]["validation"].get("loss"))
     if kind_t == "invalid":
-        invalid.append("train_loss_not_finite")
+        invalid.append("train_loss_not_finite_or_negative")
     if kind_v == "invalid":
-        invalid.append("validation_loss_not_finite")
+        invalid.append("validation_loss_not_finite_or_negative")
     measures = {}
     for name in ("sum_s", "grad_norm_before_clip"):
-        values, rel, absolute, skipped = [], 0, 0, 0
+        values, skipped = {"relative": [], "absolute": []}, 0
         for i, (a, b) in enumerate(zip(gs, gp)):
             x, y = a[name], b[name]
             if name == "grad_norm_before_clip" and x is None and y is None:
@@ -138,19 +155,20 @@ def compare_condition(seq: dict, par: dict) -> dict:
             if x is None or y is None:
                 invalid.append(f"group_{i}:{name}_none_on_one_side")
                 continue
-            kind, value = difference(x, y)
+            kind, value = measured(x, y)
             if kind == "invalid":
-                invalid.append(f"group_{i}:{name}_not_finite")
+                invalid.append(f"group_{i}:{name}_not_finite_or_negative")
                 continue
-            values.append(value)
-            rel += kind == "relative"
-            absolute += kind == "absolute"
-        measures[name] = {"compared": len(values), "relative_branch": rel, "absolute_branch": absolute,
-                          "left_out_none_both_not_updated": skipped, **summary(values)}
-    worst = [v for v in (train, val, measures["sum_s"]["max"], measures["grad_norm_before_clip"]["max"]) if v is not None]
+            values[kind].append(value)
+        measures[name] = {"compared": len(values["relative"]) + len(values["absolute"]),
+                          "relative": summary(values["relative"], WARNINGS["relative"]),
+                          "absolute": summary(values["absolute"], WARNINGS["absolute"]),
+                          "left_out_none_both_not_updated": skipped}
+    exceeded = over(kind_t, train) or over(kind_v, val) or any(
+        measures[n][k]["exceeded"] > 0 for n in measures for k in WARNINGS)
     out.update(train_loss={"branch": kind_t, "difference": train}, validation_loss={"branch": kind_v, "difference": val},
                groups=len(gs), sum_s=measures["sum_s"], grad_norm=measures["grad_norm_before_clip"],
-               invalid=sorted(set(invalid))[:50], warning_exceeded=any(v > WARNING for v in worst))
+               invalid=sorted(set(invalid))[:50], warning_exceeded=exceeded)
     return out
 
 
