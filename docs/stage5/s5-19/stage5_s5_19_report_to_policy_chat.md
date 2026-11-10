@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 296（§296：P1の合成検査の結果（run testの23件の失敗）と、テストの修正） |
+| 版 | 297（§297：P1の合成検査の結果（すべて通過）、P1の実行手順、監査と実行承認の依頼） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **段階IとP2-R1・P2-R2修正は受入済み。** pilot計画版2を監査し、§294の記録形式・区間推定・資源閾値の補足を同期する条件で、epoch 1予備比較P1の外側実装・合成検査準備を承認。予算は通常最大4.5時間・限定追加込み最大6時間を了承済み。計画書版3とP1の外側の手順（run、compare、check、check test 69件、run test 53件）を提出、合成検査の実行を依頼（§295）。check test 69件pass、run testは偽のnvidia-smiのexit 1で23件失敗（監視は正しく停止）、テストを修正しrun testの再実行を依頼（§296）。GPU検証と正式学習は未承認。段階II正式実行は並列案の採否と具体手順の監査まで保留。残り360epochは段階II完了時に判断し、既存留保とinternal_test封印を維持。 |
+| 状態 | **段階IとP2-R1・P2-R2修正は受入済み。** pilot計画版2を監査し、§294の記録形式・区間推定・資源閾値の補足を同期する条件で、epoch 1予備比較P1の外側実装・合成検査準備を承認。予算は通常最大4.5時間・限定追加込み最大6時間を了承済み。計画書版3とP1の外側の手順（run、compare、check、check test 69件、run test 53件）を提出、合成検査の実行を依頼（§295）。check test 69件pass、run testは偽のnvidia-smiのexit 1で23件失敗（監視は正しく停止）、テストを修正（§296）、run test 53件pass。P1の実行手順を提出し、コード監査と実行承認を依頼（§297）。GPU検証と正式学習は未承認。段階II正式実行は並列案の採否と具体手順の監査まで保留。残り360epochは段階II完了時に判断し、既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -606,6 +606,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 294 | 2026-11-10 | §294にS293・pilot計画版2監査を追記。P1外側実装を補足条件付き承認。記録の参照階層、正当なnorm未定義、区間推定の限界、資源閾値を指定。追加ユーザー判断なし、GPU実行は未承認 |
 | 295 | 2026-11-10 | §295に§294の同期（管理書版198）、計画書版3（PP2-A〜C）、P1の外側の実装（`pilot_run.sh` `6a9e66c1…025f`、compare `19b6de99…c1e4`、check `777fb4e2…a417`、check test 69件、run test 53件。所有PGIDの監視と停止、launcherの区間の分離、停止時も判定を記録、追加の1回の可否）と合成検査のコマンドを記載 |
 | 296 | 2026-11-10 | §296にP1の合成検査の結果（commit `4c59a42`、check test 69件pass、run test 30件pass・23件FAIL）、原因（テストの偽のnvidia-smiがprocessのないときexit 1、監視は規則どおり`monitor_failure`で停止）、テストの修正（`exit 0`、起動の記録を先に書く。`ed9e5b83…a355c`）と再実行のコマンドを記載 |
+| 297 | 2026-11-10 | §297にrun testの再実行の結果（commit `6c1e982`、53件pass、check test 69件と合わせ合成検査すべて通過）とP1の実行手順（外側ツール11件のhash、`pilot_run.sh pilot --approved 7cfaf437…4690`、見込み1.5〜2時間）を記載し、コード監査とP1の1回の実行承認を依頼 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -13789,3 +13790,72 @@ fi
 **期待する結果：** `run_test: 53 passed, 0 failed`と`exit=0`、作業ツリーはclean。2〜3分かかる見込みである。
 
 P1の実行、段階IIの正式の実行、GPUの使用は、どれも未承認である。既存の留保とinternal_testの封印を維持する。
+
+## 297. P1の合成検査の結果（すべて通過）、P1の実行手順、監査と実行承認の依頼（2026-11-10 JST）
+
+§296.4を実機で実行した。**run testは53件すべて通った（exit 0）。** §295のcheck test 69件と合わせて、P1の合成検査はすべて通過した。本チャットはログ2本を全文で照合した。
+
+| ログ | SHA-256 | 内容 |
+| --- | --- | --- |
+| `.tmp/log_261110_s296_commit.log` | `a2e9fb9575781859aa92d5438784c9f5050147a9ae051f2f86d7caacc3e88e8a` | commit `6c1e9826267a8953725be5af36af3a9026461184`（親`4c59a42`）。3ファイル、run testのhashはOK、clean、exit 0 |
+| `.tmp/log_261110_s296_pilot_run_test.log` | `ccdeac96cf225d38d10b48a72f5e19adc06d237ad901365ccc85f6404df4d6ee` | `pass`が53行、FAILは0行。`run_test: 53 passed, 0 failed`、exit 0 |
+
+**確認したこと：**
+- run testのログには、`setsid sleep 6081`が強制終了されたという行が1行ある。これは、外部のprocessのcaseでテストが起動した外部のprocessを、テスト自身が後始末で止めた表示である。`external:external_untouched`（監視の停止の後も、外部のprocessは生きていた）が通った後に出ている。
+- 外部のprocess、監視の失敗、GPU 90%超、RAM 20%未満、上限、片方の失敗のそれぞれで、所有するprocess群だけが止まり、残らないことが通った。
+- launcherの区間に取出しが入らないこと、追加の1回の流れも通った。
+
+テストの後の作業ツリーは、本チャットが現在のHEAD `6c1e982`で、cleanであることを確かめた。
+
+### 297.1 P1の実行手順（承認されたら実行）
+
+**前提：**
+- 管理側の承認を同期し、文書をcommitしてから実行する。作業ツリーがcleanであること。
+- 正式の段階IIはまだ実行しない。正式のRUN_ROOTには触れない（pilotは別のprivateのroot `s5_19_pilot_parallel`を使う）。
+- GPUを使うほかの作業、入力の更新、文書の編集とcommitを、並行させない。
+- 切れない端末（tmuxなど）で実行する。
+- **時間（§292.5で了承済み）：** 経過時間の枠は通常最大4.5時間（逐次2 run×90分＋並列のgroup 90分）。見込みは1.5〜2時間である。前後の処理と回収の猶予は別。
+- 実行は1回だけで、自動の再実行はしない。追加の1回（`retry_parallel`）は、判定が`retry_eligible: true`の場合に限り、改めて手順を出して承認を受ける。
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+D=../docs/stage5/s5-19
+L=../.tmp/log_$(date +%y%m%d)_s297_pilot.log
+if [ -e "${L}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not started"
+elif ! printf '%s\n' \
+  "6a9e66c1fb6f9bdbfba3cff7f4bf8f9ec7f2d76c7ea6ffd20ae970c7a3ad025f  ${D}/stage5_s5_19_s19_9_pilot_run.sh" \
+  "19b6de99b4ecd5bdca3028fd352542d7bb9bc779fb6296f26c7f0b1b89d8c1e4  ${D}/stage5_s5_19_s19_9_pilot_compare.py" \
+  "777fb4e26f9e94099f6be0ba754efe22e4a9dc5c0ada65e458ad0e65ec5ca417  ${D}/stage5_s5_19_s19_9_pilot_check.py" \
+  "5fb707a6af683f31d7d1044db8eb28a52a5d19aff397afe6e4a7c789c9ab8d65  ${D}/stage5_s5_19_s19_9_extract.py" \
+  "773319a13777d58cb34295e58db5b9559cf1305fd5ddfbca10a2a50c591816a5  ${D}/stage5_s5_19_s19_9_check.py" \
+  "5da029cb3a2fc9ecaaa166f6fd0388273eb7f508c9f438209685744d8f3a0848  ${D}/stage5_s5_19_s19_8_check.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  "145ef6a7021befff885af6cf291f104ac5fc01acac928a10c161bb8e83941fd0  ${D}/stage5_s5_19_s19_8_e4_record.py" \
+  "811e0a4e6f32f3ce2a4295d65cce9b6f66062a6e3c6c5df39d52b29b029e9e6d  ${D}/stage5_s5_19_s19_7_lib.sh" \
+  "c93a29223bec59a072c3003c55c1380c595ee1d7a8e6fdac06e41502203f5791  ${D}/stage5_s5_19_s19_6_check.py" \
+  "b85c09cd761165acb9efb6e87f7318d46a0ea99f53423a8a44c71eb494674b3d  ${D}/stage5_s5_19_s19_7_check.py" \
+  | sha256sum -c --quiet; then echo "outer tools differ; not started"
+else
+  bash ${D}/stage5_s5_19_s19_9_pilot_run.sh pilot --approved 7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690 > "${L}" 2>&1
+  echo "exit=$?" >> "${L}"; tail -n 5 "${L}"
+fi
+```
+
+**期待する結果：**
+- ログに`== S19-9 pilot pilot: every launcher, check and both gates passed; verdict written`の行があり、最後の行が`exit=0`である。
+- 判定（`verdict.json`の内容）がログに出る。判定が「逐次に戻る」や「判定不能」でも、exitは0になる。exit 0は実行と判定の書込みが済んだことを示し、並列の採用を示すものではない。
+
+**止まった場合：**
+- 記録（共有のsessionと判定、privateのrootとログ）を保持する。
+- 自動の再実行はしない。
+- ログのpathを提出してほしい。
+
+**提出してほしいもの：** ログのpath。本チャットが、ログ全文、session（監視の観測、launcherの区間、4つのrunの照合、比較、判定）を照合して報告する。その結果をもとに、計画書§9のとおり、P2へ進む候補とするか、逐次（段階II）に戻るかの判断をお願いする。
+
+### 297.2 管理側への依頼
+
+1. §295のコードと、§295〜297の合成検査の結果を監査してほしい。
+2. §297.1の手順によるP1の1回の実行を承認するかを判断してほしい。時間予算は§292.5で了承済みである。
+
+段階IIの正式の実行、P2、本番の並列は、どれも未承認である。既存の留保とinternal_testの封印を維持する。
