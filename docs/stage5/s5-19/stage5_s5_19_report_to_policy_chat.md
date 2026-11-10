@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-10 JST |
-| 版 | 274（§274：§273の同期、S19-9の計画） |
+| 版 | 276（§276：§275の同期、S19-9段階Iの外側の手順の実装、合成検査の手順） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **正式V3・D0に続き、E4 run `20261109T200158Z`を受入（§273）。S19-8の限定検証・入力検査を完了。** E4のsummary・fingerprint・record hashを後続用に固定。S19-9の正式初期9epochの計画（範囲、開始gate、RUN_ROOT、共有の境界、段階IIへのつなぎ、時間・資源・予算gate）を提出し、K10-1〜K10-5の判断を依頼（§274）。S19-9正式学習は未承認。既存留保、期待値の来歴・内容に関する留保とinternal_test封印を継続する。 |
+| 状態 | **S19-8完了・E4受入済み（§273）。** S19-9計画のK10-1・2・5を採用、K10-4を暫定下限として条件付き採用（§275）。資源不足時の逐次停止、privateログ境界、予算見積りを補強して外側実装へ進む。K10-3の時間予算はユーザー了承済み（§275.5）。段階Iの外側の手順（run.sh、extract、check、check test 65件、run test 42件）を実装し、コード監査と合成検査を依頼（§276）。正式学習は未承認。既存留保とinternal_test封印を維持。 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -581,6 +581,9 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 272 | 2026-11-10 | §272にE4の実行結果（HEAD `7479ba0`、session `20261109T200157Z_e4`、run `20261109T200158Z`、summary `ab2b3976…d6e4`、両gate通過、162件、内容不変、fingerprint `e7ea4b9f…a1b9`、record `d818730b…0622`がsummaryと一致、launcher約2秒）と所要時間の検討を記載し、E4の受入と値の固定を依頼 |
 | 273 | 2026-11-10 | §273にS271〜S272監査を追記。E4・確定記録hash照合を受入、後続用4値を固定。約2秒の解釈と検証限界を記録し、S19-9計画提出を依頼。正式学習は未承認 |
 | 274 | 2026-11-10 | §274に§273の同期（管理書版185）とS19-9の計画（seed42の9条件を各epoch1まで逐次、gateにE4・A-CMP（summary `9eb1659f…6dfd`）の照合、RUN_ROOT案、性能指標は共有しない、runごと90分の上限案、disk 20 GB以上、新しい外側スクリプト案）を記載し、K10-1〜K10-5を依頼 |
+| 275 | 2026-11-10 | §275にS274計画監査・K10-1〜5回答を追記。private RUN_ROOT、共有制限、新規外側手順を採用。最終epochのresource_stops、private生ログ、容量・時間外挿の補強を指定。学習予算はユーザー了承待ち |
+| 275.1 | 2026-11-10 | §275.5にK10-3の時間予算へのユーザー了承を追記。現行の了承待ち表記を更新し、正式学習の実行承認は別途とする境界を維持 |
+| 276 | 2026-11-10 | §276に§275の同期（管理書版186）とS19-9段階Iの外側の手順（`stage5_s5_19_s19_9_run.sh` `c07723b7…bd74`、extract `41a2833b…bbb9`、check `81517c6e…55b0`、check test 65件、run test 42件）、P1〜P4の反映、合成検査のコマンドを記載 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -12155,3 +12158,204 @@ E4の受入とS19-9の正式学習は、未承認である。既存の留保、�
 2. 合成検査の結果を受け入れてもらい、ユーザーが時間予算（K10-3）を了承した後に、段階Iの実行の承認を依頼する。
 
 S19-9の実行は未承認である。既存の留保、期待値の来歴と内容の留保、一時的な変更の検出の限界、旧結果、internal_testの封印を維持する。
+
+## 275. 管理回答：S274計画監査・K10-1〜5と実装条件（2026-11-10 JST）
+
+### 275.1 結論と判断事項への回答
+
+**計画の基本方針を受け入れ、以下を反映した外側手順・抽出・照合・合成検査の実装へ進んでよい。正式学習の実行承認ではない。**
+
+| ID | 管理回答 |
+| --- | --- |
+| K10-1 | **採用。** `/mnt/data/3d_projects/stage5_private_work/s5_19_formal/`を全27論理run共通のRUN_ROOTとする。初回phase1の開始前に不存在または空を確認し、既存データがあれば削除・上書きせず停止する。各条件開始時にはその論理runが未作成であることを確認する。共通rootの空確認を2条件目以降にも要求しない。段階II以降は同rootを継続使用する |
+| K10-2 | **採用。** 段階Iの共有は完了・整合性・時間・資源・容量・hashの許可項目に限定し、train loss、validationのAP/loss等の性能値と動画別情報は共有しない。内部の正規の評価・best選択・保存は変更しない。全27 run後の比較方針も維持する |
+| K10-3 | **90分/runを採用。ユーザー了承済み（§275.5）。** 9 runのlauncher上限合計は13.5時間、TERM後60秒でKILL、gate・回収・抽出等は別。これは全工程を13.5時間で必ず打ち切る共通timerではない。承認値は明示し、停止時に次条件へ進まず、延長・再実行は別判断 |
+| K10-4 | **20 GBを暫定の最低空き条件として条件付き採用。** 下記の単位・確認頻度・実測更新を反映する。100 MB/runの概算だけをもって十分と保証しない |
+| K10-5 | **採用。** 新しいS19-9専用の外側スクリプトを作り、phase1だけを実装する。既存S19-8の受入記録・承認境界を保つ。共用関数を変更する場合は影響範囲と既存modeの回帰検査も提出する。テスト用差替えは複製側だけで行い、本番に差替え口を設けない |
+
+追加のprivate読取り・学習実行は本回答では承認しない。以下の指摘は計画・外側実装で対応でき、固定Stage5本体の改修を現時点で要求するものではない。
+
+### 275.2 コード照合で必要となった補強
+
+**P1：最終epochの資源不足を外側で止める。** `train_stage5_s5_19.py`はepoch_completeへ`resource_stops`を記録するが、`if stops and epoch < args.stop_after_epoch`の場合だけ`held_for_resources`を返す。段階Iのepoch1は停止指定epochなので、資源不足があっても`stopped_at_epoch_boundary`・exit 0になり得る。したがって、`phase1_run`はexit・attempt_end・epoch番号だけで成功扱いせず、epoch_completeの`resource_stops`が空であることと資源記録の完全性を確認する。理由があれば正常に保存されたepoch1は保持しつつ、phase1は資源保留として次条件を始めない。合成caseに「exit 0・epoch1完了・resource_stops非空」を含める。
+
+**P2：生ログもprivateに置く。** `.sh`はコマンド引数のpathを表示し、Python入口はtrain loss・validation APを出力する。stdout/stderr、ledger・manifestの全文、例外本文、学習出力を共有ログへ流さない。子processの生ログはprivate、共有側は許可schemaによる抽出結果と固定の状態・停止コードだけにする。抽出失敗時も生ログのtailや例外本文を共有しない。既存libの利用箇所は、ログの保存先と終了時の一覧表示まで確認する。抽出の正常・停止・不正記録について情報境界の合成検査を行う。
+
+**P3：epoch1の整合性を実体に結び付ける。** 対象preset・seed42・logical_run_id、初期artifact、E4のrecord hashとfingerprint、attempt_start/endの対応、唯一の完了epoch1、manifestとcheckpointの実hash・epoch整合、epoch_completeとの結合を確認する。初回実行は原則attempt1とし、未知のattemptや不完全な残存runを自動修復・再開しない。性能値は共有しないが、必要な記録整合性の検証を省略する理由にはしない。
+
+**P4：資源確認を各条件へ適用する。** 20 GBは十進の`20,000,000,000 bytes`とし、実装・表示の単位を統一する。rootが未作成なら既存親のfilesystemを確認し、作成後は実際のRUN_ROOTを再確認する。初回だけでなく各runの開始前と終了後に空きを確認する。RAM available/total、GPU専有、容量不足・OOM・記録欠損時の停止を明記する。20 GBは段階Iの暫定下限であり、全540 epochの容量保証ではない。初回以降の実測サイズと必要量を反映し、不足が見えたら次条件へ進まない。
+
+### 275.3 予算gate・計測の精密化
+
+- 2.79秒/windowと30〜40分/runはR-3からの外挿であり、全9条件の実学習時間を保証しない。90分で止まった場合は技術・資源保留として扱い、性能に基づくearly stoppingへ読み替えない。
+- epoch1には固定epoch5/10/20のsanity3推論がない。一方、入口はsanity dataset/indexを構築するため、「sanityデータを一切読まない」とはしない。また初回bestの保存は有効なAPでbest更新が成立する場合であり、無条件に保存される前提にしない。
+- 残り531 epochの算定は、条件別の学習・validation・保存・起動を分け、後続の固定epochで増えるsanity評価・幾何診断等の出力処理、一時ファイルとcheckpointの増加も計上する。epoch1平均を531倍して25%足すだけで未観測処理を吸収したとはみなさない。未測定項目は仮定・追加観測方法を明示する。
+- `attempt_start.input_check.recompute_seconds`は確認Aの再hash区間の計測値であり、入力確認全体や起動時間と混同しない。RSS・GPU peak等はprocess自身の記録か外側sampleか、sample周期・取り逃しの限界を区別する。
+- A-CMPのsummary hashは共有ファイルを再計算し、§274.2の`9eb1659f06f71f37a9c9b20fa045f783033835a7718a9f053653f08db0956dfd`と一致した。新checkerはこのhashだけでなく、既定catalogの12 ID・67 caseの集合と一意性、全必須pass、source75件の現在値、selftest129件の結果と集計の一致を確認する。E4も§273.3の4固定値を結び付けて確認する。
+
+### 275.4 次の提出物・ユーザー判断
+
+実装チャットは本回答を管理書・計画へ同期し、専用外側手順、privateからの抽出と共有checker、正常・異常・情報境界の合成検査を実装して提出する。コード・合成検査・具体実行手順を監査した後、正式初期9epochの実行を判断する。停止時はそれまでの完了runを保持し、初回rootの空条件を満たすための削除や別rootへの無断やり直しを行わない。
+
+**K10-3の時間予算は、本監査後にユーザー了承を得た（§275.5）。** 1 run最大90分、9 runのlauncher上限合計13.5時間、TERM後60秒でKILL、gate・回収等は別として計画修正・外側実装を進めてよい。RUN_ROOTと共有項目・暫定disk下限の採用には追加のユーザー判断を要しない。正式学習は未承認であり、既存留保とinternal_test封印を維持する。
+
+### 275.5 K10-3の時間予算へのユーザー了承（2026-11-10 JST追記）
+
+ユーザーから「時間予算は了承できます」と明示的な回答を受けた。**段階Iの各run最大90分、9 runのlauncher上限合計13.5時間、TERM後60秒でKILL、gate・回収・抽出等の前後処理は別というK10-3の時間予算を了承済みとして記録する。** 同じ条件について再度の了承を求める必要はない。
+
+実装チャットは管理書・計画・実行手順へこの了承を反映する。コード・合成検査・具体実行手順を提出し、管理側の監査後に正式初期9epochの実行承認を受ける。本追記は時間予算の了承であり、学習開始の承認ではない。段階II以降の予算と実行は、段階Iの実測を踏まえて別途判断する。
+
+## 276. §275の同期、S19-9段階Iの外側の手順の実装、合成検査の手順（2026-11-10 JST）
+
+§275を受け、管理書を版186に同期した。K10-1〜K10-5の採用と、時間予算へのユーザーの了承（§275.5：各run最大90分、合計13.5時間、TERMの後60秒でKILL、前後の処理は別）を記録した。本節では、P1〜P4を反映した外側の手順を提出する。**合成検査は、実機でまだ実行していない。** 開発コンテナでは`py_compile`と`bash -n`だけを確かめた。Stage5、候補一覧、pins、S19-8のファイル（run.sh、lib、check.py、e4_record）は変えていない。S19-8の照合スクリプトとlibは、変えずに呼び出す。
+
+### 276.1 新しいファイル（すべて`Stage5/`の外）
+
+| ファイル | SHA-256 | 役割 |
+| --- | --- | --- |
+| `stage5_s5_19_s19_9_run.sh` | `c07723b76bc38dd16921d1b2ba872cf09be6b85c61258945a8677139ed67bd74` | 段階Iの外側の手順（`phase1 --approved <digest>`だけ） |
+| `stage5_s5_19_s19_9_extract.py` | `41a2833b4f3e922cd78e0309a35c4744be7a41b217d66e9344d8ca95aaabb9bf` | 各runのprivateの記録を読み、許可した項目だけを1行のJSONで出す |
+| `stage5_s5_19_s19_9_check.py` | `81517c6eb97b5462ed526817ec8d6634bb0acc4091e208f993223e6d6df755b0` | 照合：`acmp_accepted`、`e4_accepted`、`e4_record`、`resources`、`phase1_run` |
+| `stage5_s5_19_s19_9_check_test.py` | `d13ebf0bf986576cf3ac067a321f7676f66b6abe5d5581f65479389c07f04a69` | extractと照合の合成検査（65件） |
+| `stage5_s5_19_s19_9_run_test.sh` | `f5d8e4816bbb35d29a48874e16315e683e7fcba369c9382e8ea9585ef828ceb8` | `run.sh`そのものの合成検査（42件） |
+
+### 276.2 `stage5_s5_19_s19_9_run.sh`
+
+- **固定の値：**
+  - RUN_ROOT `/mnt/data/3d_projects/stage5_private_work/s5_19_formal`（K10-1）
+  - privateのログの根 `…/stage5_private_work/s5_19_formal_logs`
+  - 各runの上限は5400秒、猶予は60秒
+  - diskの下限は`20,000,000,000` byte（十進、P4）
+  - RAMは20%
+  - 9条件の順序と、seed 42
+  - E4のrun IDと、確定記録の既定path
+  - いずれも通常の代入で、環境変数やoptionで変える経路はない（K10-5）
+- **引数：** `phase1 --approved <64桁>`だけを受け付ける。ほかはファイルに触れる前にexit 2で拒否する。
+- **gate（開始時と終了時）：**
+  - S19-8の`e4`と同じ項目（HEADの不変、clean、`--relative`の差がpinsだけ、97件、pins、J-1、V1、V2、V3）。S19-8の照合スクリプトで確かめる。
+  - 加えて、`e4_accepted`（summaryのhash、fingerprint、record）、`e4_record.py --run 20261109T200158Z`の出力が固定のrecord hashであること（`e4_record`）、`acmp_accepted`。
+- **RUN_ROOT（K10-1）：** 開始gateの後に確かめる。
+  - 存在して空でなければ止まる。何も削除しない。
+  - 存在しなければ、親のファイルシステムでdiskとRAMを確かめてから作る（mode 700）。
+- **各run（`s8_in_order`、止まったら次を始めない）：**
+  1. **開始前：** 論理runのディレクトリがないこと。RUN_ROOTのdiskとRAM（`resources`）。GPUを専有できること（S19-8の`check gpu`）。
+  2. **実行：** 固定launcher `train_stage5_s5_19.sh`を、J-1の子環境と、`PRESET`、`SEED=42`、`RUN_ROOT`、`MODE=new`、`STOP_AFTER_EPOCH=1`、`INPUT_CHECK_RECORD`、`APPROVED_PINS_SHA256`、`CONFIRM=1`だけで起動する。専用のprocess群で、上限は5400秒。
+  3. **出力（P2）：** launcherのstdoutとstderr（コマンドのpathやtrain loss、validation APを含む）は、**privateのログ**（`s5_19_formal_logs/<session>/<preset>.log`）にだけ書く。共有側に出るのは、process群の行、終了code、照合の結果だけである。
+  4. **照合：** `extract.py`がprivateの記録を読み、許可した項目を共有のsessionに書く。それを`phase1_run`で照合する（§276.3）。
+  5. **終了後：** diskとRAMを再び確かめる（P4）。
+- **GPUの記録：** 段階Iの全体で60秒ごとに行う（V3と同じ）。
+- **終了時：** sessionとprivateのログを読取り専用にし、sessionのファイルのhashを記録する。privateのログの中身は表示しない。
+
+### 276.3 extractと`phase1_run`（P1、P3、K10-2）
+
+**`extract.py`（private側で実行、標準ライブラリだけ）：**
+- **読むもの：** `run.json`、`ledger.jsonl`、epoch 1のmanifest、pointers。manifestに載っているすべてのファイルは、hashを取り直す。
+- **止まる条件：** 次のどれかに当たれば、固定コードで止まる（記録の中身は出さない）。
+  - 想定外のevent
+  - 新しい開始でない`attempt_start`
+  - manifestのhashが`epoch_complete`の記録と違う
+  - checkpointやファイルのhashが違う
+  - `file_bytes`が実際の大きさと違う
+  - epoch 1以外のmanifestやディレクトリ（`incomplete_before_*`を含む）がある
+  - `latest`、`best`のpointerが違う
+  - 未知の`resource_stops`の理由
+- **出さないもの：** train loss、validationのAPとloss、`best.json`のap、path、identity、例外の本文（`stops/`の中身）。`attempt_end`の`type`と`code`は、固定の語の形のときだけ出す。
+- **runが完了していない場合：** `status`を`not_one_attempt`または`epoch_1_not_completed`として、exit 0で返す。`phase1_run`がこれを拒否する。
+
+**`phase1_run`（共有側）：**
+- キーの集合は厳密に26個。
+- identityは、preset、seedの整数42、logical_run_id。
+- `output_dir`がRUN_ROOTであること。初期artifactが`55ec6e6b…438b`であること。
+- attemptが`a001`の1回だけで、停止の記録がないこと。`attempt_end`が`stopped_at_epoch_boundary`、`last_complete_epoch`が1であること。
+- 確認Aの記録が、E4の固定のrecord hashとfingerprintであること。pinsが承認digestであること。gitが実行時のHEADで、cleanであること。
+- 秒数は0〜5400で、部分の合計が全体を超えないこと。
+- **資源の10項目がすべて記録されていること。`resource_stops`が空であること（P1）。** 学習の入口は、最後のepochでは資源の停止理由を記録してもexit 0で終わる（§275.2 P1）。そのため、exit 0だけでは通さない。
+- サイズが整合していること（checkpointは0より大きく、runディレクトリはcheckpointと評価の合計以上）。
+- pathのような文字列がないこと。
+
+### 276.4 `acmp_accepted`と`e4_accepted`（§275.3）
+
+- **`acmp_accepted`：**
+  - summaryのhashが`9eb1659f…6dfd`で、ディレクトリ名がrun IDであること。
+  - summaryの次の項目が固定値どおりであること：catalog、想定と受領の67件、`collection_complete`、`all_required_pass`、missing・duplicated・unknown・invalid・not_passedが空であること、67件すべてpass。
+  - 結果行が67件で、IDが一意であること。検証IDの集合がA-CMP-1〜12であること。各行のIDがその検証IDで始まること。
+  - source記録が1種類で、75件が候補一覧と一致すること。
+  - selftestが129件passであること（S19-6の照合関数をそのまま使う）。
+- **`e4_accepted`：** summaryのhash、run ID、pass、fingerprint、recordが§273.3の固定値と一致すること。
+
+### 276.5 合成検査
+
+**check test（65件）：**
+- **正常：** epoch 1が完了した合成のrun（最初のbestあり／なし）、別のpresetのrun。
+- **extractが止まるもの（11件、それぞれphase1_runも拒否：22件）：** runディレクトリがない、seed 100、`run.json`のidentity、checkpointの改変、ledgerと違うmanifest、`incomplete`のディレクトリ、2つ目のmanifest、latest pointer、未知のevent、新しい開始でないattempt、未知の停止理由。
+- **extractは読めるが、phase1_runが拒否するもの（5件×2）：** **exit 0でepoch 1が完了していて`resource_stops`が空でない場合（P1）**、資源の項目の欠落、2回のattempt、技術的な失敗、固定の語でないcode。
+- **phase1_runの拒否（13件）：** 別のfingerprint、別のrecord、別のpins、別のHEAD、dirty、別の初期artifact、上限の超過、部分の合計が全体を超える、性能値の追加、pathのような値、output_dirの違い、checkpointが0 byte、seedが小数。
+- **情報の境界：** すべてのcaseで、出力に、合成のAP・loss・path・動画名が含まれないことを確かめる。
+- **その他：** `resources`の5件（ちょうど20,000,000,000 byte、1 byte不足、RAM 19%、欠落、数字以外）。`e4_record`の4件。
+- **受入済みのrun：** 本物の共有記録（A-CMPとE4）でそれぞれ通ること。改変した複製でそれぞれ拒否されること（4件）。
+
+**run test（42件）：**
+- 偽のgit repository、偽のinterpreter、偽のlauncher、偽の`nvidia-smi`の下で、複製した`run.sh`を動かす。差し替えるのは6行（Stage5、固定revision、python、RUN_ROOT、ログの根、上限3秒）で、違いがちょうど6行であることを確かめる（7件）。
+- **引数の拒否（7件）：** すべてexit 2で、何も呼ばず、sessionもRUN_ROOTも作らない。
+- **9件すべてが通る場合（11件）：**
+  - 固定の順序で起動する。
+  - launcherの環境は、J-1の子環境と、runの値だけである。
+  - 両方のgateの全項目と、runごとの照合（extract 9、phase1_run 9、GPU 9、resources 19）がある。
+  - 渡す値が正しい。
+  - **launcherの出力（APとpath）が共有側になく、privateのログにだけある（P2）。**
+  - sessionとprivateのログが読取り専用になる。
+- **止まる場合：**
+  - RUN_ROOTが空でない場合（何も始めず、何も削除しない）
+  - 開始gateの4種の失敗（launcherを起動せず、RUN_ROOTも作らない）
+  - 2つ目のrunのexit 1（後続も終了gateもない）
+  - 3つ目の照合の失敗
+  - 最初のrunの前のresources、最初のrunの後のresources
+  - 2つ目の前のGPU
+  - 上限（process群が残らない）
+  - 次のrunのディレクトリが既にある場合
+  - 終了gateの失敗
+- **本番の値：** 本番の値の確認、後始末。
+
+**既知の限界：**
+- 本物の学習、本物の`train_stage5_s5_19.sh`、本物のprivateの記録の形は、合成で再現したものしか確かめていない。extractの形の照合は、学習の入口のコード（`run_state.py`、`train_stage5_s5_19.py`）を読んで作ったものである。
+- 段階Iの最初のrunで形が合わなければ、extractの固定コードで止まる。その場合は、記録を残して報告する。
+
+### 276.6 合成検査のコマンド（commitの後）
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+D=../docs/stage5/s5-19
+C=../.tmp/log_$(date +%y%m%d)_s276_check_test.log
+R=../.tmp/log_$(date +%y%m%d)_s276_run_test.log
+if [ -e "${C}" ] || [ -e "${R}" ]; then echo "log exists; refusing to overwrite"
+elif [ -n "$(git status --porcelain --untracked-files=all)" ]; then echo "not clean; not run"
+elif ! printf '%s\n' \
+  "c07723b76bc38dd16921d1b2ba872cf09be6b85c61258945a8677139ed67bd74  ${D}/stage5_s5_19_s19_9_run.sh" \
+  "41a2833b4f3e922cd78e0309a35c4744be7a41b217d66e9344d8ca95aaabb9bf  ${D}/stage5_s5_19_s19_9_extract.py" \
+  "81517c6eb97b5462ed526817ec8d6634bb0acc4091e208f993223e6d6df755b0  ${D}/stage5_s5_19_s19_9_check.py" \
+  "d13ebf0bf986576cf3ac067a321f7676f66b6abe5d5581f65479389c07f04a69  ${D}/stage5_s5_19_s19_9_check_test.py" \
+  "f5d8e4816bbb35d29a48874e16315e683e7fcba369c9382e8ea9585ef828ceb8  ${D}/stage5_s5_19_s19_9_run_test.sh" \
+  "5da029cb3a2fc9ecaaa166f6fd0388273eb7f508c9f438209685744d8f3a0848  ${D}/stage5_s5_19_s19_8_check.py" \
+  "e7dccba33c8f13576dbd302535a7b554991b55403f2a05d82e4663082cdfd577  ${D}/stage5_s5_19_s19_8_lib.sh" \
+  | sha256sum -c --quiet; then echo "files differ; not run"
+else
+  "${PY}" -I ${D}/stage5_s5_19_s19_9_check_test.py > "${C}" 2>&1; echo "exit=$?" >> "${C}"; tail -n 2 "${C}"
+  bash ${D}/stage5_s5_19_s19_9_run_test.sh > "${R}" 2>&1; echo "exit=$?" >> "${R}"; tail -n 2 "${R}"
+  echo "== tree after the tests (expected: clean)"; git status --porcelain --untracked-files=all; echo "(end)"
+fi
+```
+
+**期待する結果：**
+- check test：`{"cases": 65, "failed": 0, …}`と`exit=0`
+- run test：`run_test: 42 passed, 0 failed`と`exit=0`
+- 作業ツリーはclean
+
+check testは`Stage5/`から実行する。受入済みのA-CMPとE4の共有記録を読むためである。privateの記録、GPU、実データは使わない。
+
+### 276.7 管理側への依頼
+
+1. §276.1〜276.5のコードを監査してほしい。
+2. 合成検査の結果を本チャットが照合して報告した後、段階Iの実行手順（`stage5_s5_19_s19_9_run.sh phase1 --approved 7cfaf437…4690`）を提出する。その時点で実行の承認を判断してほしい。時間予算は§275.5で了承済みである。
+
+S19-9の実行は未承認である。既存の留保とinternal_testの封印を維持する。
