@@ -131,12 +131,11 @@ def spec_from_record(record: Mapping[str, Any], *, allow_experimental: bool = Fa
                 or isinstance(requested_seed, bool) or not isinstance(requested_seed, int) \
                 or requested_seed != run_seed or requested.get("overrides") != {}:
             raise S519Error("checkpoint_spec_invalid", "the requested record does not match an initial preset run")
-        # Policy I-7a: the recompute mode is requested and contracted together (both absent in records written
-        # before the mode existed, i.e. the M-1 runs of the fixed source 75b794d).
-        saved_recompute = record["training_contract"].get("recompute")
-        saved_mode = saved_recompute.get("mode") if isinstance(saved_recompute, Mapping) else saved_recompute
-        if requested.get("recompute") != saved_mode:
-            raise S519Error("checkpoint_spec_invalid", "requested and contracted recompute modes differ")
+        # Policy I-7a, report 321 MB-C1: the recompute mode is requested and contracted together, with the exact
+        # schema; both absent only in records written before the mode existed (the M-1 runs of 75b794d).
+        from .geometry_memo import check_recorded_recompute
+
+        check_recorded_recompute(dict(requested), dict(record["training_contract"]))
     return spec, run_seed
 
 

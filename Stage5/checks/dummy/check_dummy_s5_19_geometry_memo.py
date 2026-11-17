@@ -208,7 +208,10 @@ for _label, _behaviour, _reason in (
         ("order (swap ball query / three_nn)", lambda n, s, v: (True if (n == 2 and s == "swap") else v), "replay_order"),
         ("an extra call (overflow)", lambda n, s, v: (True if (n == 2 and s == "extra") else v), "replay_overflow"),
         ("scalar argument (npoint)", lambda n, s, v: (v - 1 if (n == 2 and s == "npoint") else v), "replay_scalars"),
-        ("input meta (shape)", lambda n, s, v: (v[:, :-1].contiguous() if (n == 2 and s == "sub") else v), "replay_input_meta")):
+        ("input meta (shape)", lambda n, s, v: (v[:, :-1].contiguous() if (n == 2 and s == "sub") else v), "replay_input_meta"),
+        ("input meta (dtype)", lambda n, s, v: (v.double() if (n == 2 and s == "sub") else v), "replay_input_meta"),
+        ("input meta (device, meta tensor)", lambda n, s, v: (v.to("meta") if (n == 2 and s == "sub") else v),
+         "replay_input_meta")):
     case(f"C1 replay refuses: {_label}")(lambda b=_behaviour, r=_reason: (
         None if memo_reason(lambda: step(b)) == r else (_ for _ in ()).throw(AssertionError(memo_reason(lambda: step(b))))))
 
@@ -289,6 +292,19 @@ def _():
     assert gm.output_spec_problem("three_nn", (), (xyz, sub), fake_three_nn(xyz, sub)) is None
     assert gm.output_spec_problem("three_nn", (), (xyz, sub), fake_three_nn(xyz, sub)[0]) == "output_type"
     assert gm.output_spec_problem("fps", (7,), (xyz,), fake_fps(xyz, 8)) == "output_shape"
+
+
+@case("C1 output spec: tuple length, device, type and shape branches")
+def _():
+    xyz, _ = inputs()
+    sub = xyz[:, :8].contiguous()
+    dist, idx = fake_three_nn(xyz, sub)
+    assert gm.output_spec_problem("three_nn", (), (xyz, sub), (dist, idx, idx)) == "output_tuple_length"
+    assert gm.output_spec_problem("three_nn", (), (xyz, sub), (dist.to("meta"), idx)) == "output_device"
+    assert gm.output_spec_problem("fps", (8,), (xyz,), (fake_fps(xyz, 8),)) == "output_type"
+    assert gm.output_spec_problem("fps", (8,), (xyz,), [fake_fps(xyz, 8)]) == "output_type"
+    assert gm.output_spec_problem("ball_query", (0.5, 4), (xyz, sub), fake_ball_query(0.5, 3, xyz, sub)) == "output_shape"
+    assert gm.output_spec_problem("three_nn", (), (xyz, sub), (dist.double(), idx)) == "output_dtype"
 
 
 @case("C1 second replay of a region is refused (replayed_twice)")
@@ -578,6 +594,54 @@ def _():
         assert error.code == "checkpoint_spec_invalid"
     else:
         raise AssertionError("accepted")
+
+
+def _record(requested_mode="m1_geometry_memo", contract_value="default", requested_value="default"):
+    model = fx.build("C0", 100)
+    active = active_record(model.spec, model)
+    contract = build_training_contract(**KW, recompute="m1_geometry_memo" if requested_mode not in gm.RECOMPUTE_MODES
+                                       else requested_mode)["training_contract"]
+    requested = requested_record(preset="C0", run_seed=100, recompute="m1")
+    requested["recompute"] = requested_mode if requested_value == "default" else requested_value
+    if contract_value != "default":
+        contract["recompute"] = contract_value
+    return {"active": active["active"], "training_contract": contract, "requested": requested}
+
+
+def _drop(record, side):
+    record["requested" if side == "requested" else "training_contract"].pop("recompute")
+    return record
+
+
+for _label, _make in (
+        ("the same unknown mode on both sides", lambda: _record("m2", {"mode": "m2", "memo_version": None})),
+        ("contracted recompute as a string", lambda: _record("m1", "m1")),
+        ("memo_version missing", lambda: _record("m1_geometry_memo", {"mode": "m1_geometry_memo"})),
+        ("memo_version True", lambda: _record("m1_geometry_memo", {"mode": "m1_geometry_memo", "memo_version": True})),
+        ("memo_version 1.0", lambda: _record("m1_geometry_memo", {"mode": "m1_geometry_memo", "memo_version": 1.0})),
+        ("memo_version 2", lambda: _record("m1_geometry_memo", {"mode": "m1_geometry_memo", "memo_version": 2})),
+        ("m1 with memo_version 1", lambda: _record("m1", {"mode": "m1", "memo_version": 1})),
+        ("an extra key", lambda: _record("m1", {"mode": "m1", "memo_version": None, "extra": 0})),
+        ("contract mode differs from requested", lambda: _record("m1", {"mode": "m1_geometry_memo", "memo_version": 1})),
+        ("requested only", lambda: _drop(_record("m1"), "contract")),
+        ("contract only", lambda: _drop(_record("m1"), "requested")),
+        ("explicit null in requested", lambda: _record("m1", requested_value=None)),
+        ("requested mode not a str", lambda: _record("m1", requested_value=["m1"]))):
+    def _schema(make=_make):
+        try:
+            spec_from_record(make())
+        except S519Error as error:
+            assert error.code == "checkpoint_spec_invalid", error.code
+        else:
+            raise AssertionError("accepted")
+    case(f"C2 recorded recompute schema rejects (MB-C1): {_label}")(_schema)
+
+
+@case("C2 recorded recompute schema accepts the two builder outputs exactly")
+def _():
+    for mode in gm.RECOMPUTE_MODES:
+        spec_from_record(_record(mode))
+        assert gm.contract_recompute(mode) == build_training_contract(**KW, recompute=mode)["training_contract"]["recompute"]
 
 
 @case("C2 checkpoint record: an old record without recompute (seed 42, 75b794d) still loads")

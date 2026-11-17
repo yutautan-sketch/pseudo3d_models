@@ -4,7 +4,7 @@
 | --- | --- |
 | 作成日 | 2026-11-17 JST |
 | 最終更新日 | 2026-11-17 JST |
-| 版 | 3（報告書§317の実装条件を反映：§2.1の値の照合の時点（更新の前）とflag・参照の寿命、in-placeの変更の拒否、出力の仕様の照合、§3のVB-C1・VB-G1の負例・resume、VB-G3のM-1対memoのG-P、§2.6の継承の門、§4.2の外側の手順の置き場所、§6の累計）。版2（報告書§315のMB-R1〜R4とJ-B1〜B6の回答、§315.4を反映。§2.1の常時検査と関数の復元、§2.6の既存検証の分類、§3の検証契約（G-R・G-P・統合・実データの必須項目）、§4.2の外側の手順の分岐、§5の見積りと上限の区別、§5.3の復帰用source、§6の予算の範囲、§7のP1の対象を改めた）。版1：初版（§314） |
+| 版 | 4（報告書§321で採用された実装の具体化を同期：§2.2の引数を動画ごとのsession、§2.1のinstallをmemoの学習epochの間だけ、in-placeの検査の時点を再生と解放、§2.3の記録した`recompute`の厳密なschema（MB-C1）、§3.2の全再生の検査で期待する記録数と再生数）。版3（報告書§317の実装条件を反映：§2.1の値の照合の時点（更新の前）とflag・参照の寿命、in-placeの変更の拒否、出力の仕様の照合、§3のVB-C1・VB-G1の負例・resume、VB-G3のM-1対memoのG-P、§2.6の継承の門、§4.2の外側の手順の置き場所、§6の累計）。版2（報告書§315のMB-R1〜R4とJ-B1〜B6の回答、§315.4を反映。§2.1の常時検査と関数の復元、§2.6の既存検証の分類、§3の検証契約（G-R・G-P・統合・実データの必須項目）、§4.2の外側の手順の分岐、§5の見積りと上限の区別、§5.3の復帰用source、§6の予算の範囲、§7のP1の対象を改めた）。版1：初版（§314） |
 | 担当 | S5-19実装チャット |
 | 根拠 | 報告書§312（合成測定）、§313（受入、B採用、seed 42との経路差の容認、実作業最大20時間・GPU検証最大8時間、M-1への復帰条件）、§315（版1の監査）、[学習高速化の調査](stage5_s5_19_training_speed_survey.md)、Policy I-7・§7.3.2・§7.4.4・§7.5、[G比較の統合仕様](stage5_s5_19_4e_3_integration_spec_and_plan.md) A2、[測定script](stage5_s5_19_speed_probe.py)版3（試作） |
 | 状態 | **§317でP1（実装とCPU検査）の着手を承認（§317.3の条件つき。本版で反映）。** 実装・CPU検査の結果はP2で監査を受ける。GPU検証、memo方式の正式受入、段階III・IVの開始は未承認 |
@@ -64,7 +64,7 @@
 - 5により、別の呼出しへ誤って再生した場合（入力が違う）を拒否する。座標演算そのものは再実行しない。入力の参照とflagの比較の費用は、正式の設定で容量・速度を測って確かめる（§312の0.51〜0.52倍を新しい実装の実績として扱わない）。
 - **値の照合の時点（§317.3の1）：** 1〜4・6はその場で（再生の前に）確かめる。5の値はGPUで比べ、動画1本の`loss.s_v.backward()`の直後、次の動画とgroupの正規化・clip・`optimizer.step()`の前に、trainerが`finalize()`でflagを読み、不一致なら`geometry_memo_invalid`を送出する。したがって不一致のある動画の勾配で更新は起きない。
 - **flagと誤りの帰属の寿命：** 再計算の終わりに記録した入力・出力への参照は消すが、判定用のflagと誤りの帰属（window番号、演算、順番）は`finalize()`まで残す。backwardを呼ばない動画（教師のない動画、`z_v=0`）と、例外の経路でも、`finalize()`（またはfinallyでの解放）で参照を残さない。
-- **in-placeの変更の拒否（§317.3の2）：** 入力tensorへの参照はsnapshotではない。記録の時点でtensorの版（`_version`）を記録し、再生の時点と`finalize()`の時点で版が変わっていれば拒否する。対象の経路（座標演算の入力のxyz）は、forwardの中でin-placeに書き換えられないことを前提とし、版の検査でその前提を確かめる。
+- **in-placeの変更の拒否（§317.3の2）：** 入力tensorへの参照はsnapshotではない。記録の時点でtensorの版（`_version`）を記録し、再生の時点と、参照を解放する時点（再計算の終わり）で版が変わっていれば拒否する（§321.4で採用。`finalize()`の時点では参照を持たない）。対象の経路（座標演算の入力のxyz）は、forwardの中でin-placeに書き換えられないことを前提とし、版の検査でその前提を確かめる。
 - **出力の仕様の照合（§317.3の2）：** 再生する出力についても、型・tupleの長さ・shape・dtype・deviceを、演算の入力と引数から期待される仕様（FPS：`[B, npoint]`の整数、ball query：`[B, M, nsample]`の整数、three_nn：distとindexの`[B, N, 3]`）と照合する。
 - **早期打切りと異常の区別：** 再計算の途中で通る例外のうち、torchの早期打切りの例外（torch 2.7.1の`torch.utils.checkpoint._StopRecomputationError`。版の違いに備えて、型を起動時に確かめる）だけを「打切り」と記録して通す。それ以外の例外は「異常」と記録して、そのまま伝える。
 - **解放：** 再計算の終わり（正常・打切りとも）に、memoの記録と保持した入力への参照を消す。二度目の再生は「記録なし」で拒否する。
@@ -75,20 +75,21 @@
 
 - 対象は`SetAbstraction.sample_fn`（instanceの属性）、`openpoints.models.layers.group.ball_query`と`openpoints.models.layers.upsampling.three_nn`（moduleの属性）。
 - `install(model)`と`restore(model)`の対で行い、元の関数への参照を保持する。restoreの後は、3つの属性が元の関数そのもの（`is`で同一）であることを確かめる。
-- 正式学習：`m1_geometry_memo`のrunで、modelを作った直後に1回installする。`m1`のrunではinstallしない（M-1の経路は今の固定sourceと同じ関数呼出し）。
+- 正式学習：`m1_geometry_memo`のrunで、**学習のepoch（`train_epoch`）の間だけ**installし、epochの終わりに（例外でも）restoreする（§321.4で採用）。validation・評価・推論は、memoのrunでも元の関数を呼ぶ。`m1`のrunではinstallしない（M-1の経路は今の固定sourceと同じ関数呼出し）。
 - 検証で同じprocessの中でM-1とmemoを比べるときは、M-1のstepの前にrestoreし、各stepの記録に、3つの属性が元の関数かwrapperかを書く（どの関数を呼んだかを固定する）。processを分けられる比較は分ける。
 
 ### 2.2 `model.py`
 
-- `forward_video(windows, *, use_checkpoint, geometry_memo=False)`とする。`geometry_memo`はboolを明示し、`True`は`use_checkpoint=True`のときだけ許す。
-- `geometry_memo=True`のときだけ、2か所の`checkpoint(...)`に`context_fn`を渡す。`False`のときは、今と同じ引数で呼ぶ。
+- `forward_video(windows, *, use_checkpoint, geometry_memo=None)`とし、memoのときは**動画ごとの`GeometryMemoSession`**を渡す（§321.4で採用。sessionの持ち主のtrainerが`finalize()`と`release()`を呼ぶ）。sessionでない値と`use_checkpoint=False`との組合せは拒否する。
+- sessionのときだけ、2か所の`checkpoint(...)`に`context_fn`を渡す。`None`のときは、今と同じ引数で呼ぶ。
 - 試作の`forward_video_memo`（複製）は使わない。本番の`_forward_video_c0`と`_forward_video_context`の中で切り替える（§305.3(a)の複製の一致の問題がなくなる）。
 
 ### 2.3 学習の入口と記録
 
-- `trainer.train_epoch(..., use_checkpoint=True, geometry_memo=...)`：boolを明示する。
+- `trainer.train_epoch(..., use_checkpoint=True, geometry_memo=...)`：boolを明示する。memoのときは動画ごとにsessionを作り、backwardの直後（groupの正規化・clip・stepより前）に`finalize()`、例外の経路で`release()`を呼ぶ。
 - `train_stage5_s5_19.py`：新しい起動値`--recompute {m1, m1_geometry_memo}`を必須とする（既定値を置かない）。`train_stage5_s5_19.sh`も同じ値を渡す。
-- 記録：`requested`と学習の契約に`recompute: {"mode": ..., "memo_version": 1}`を入れ、契約のhashに含める。resumeでは、保存された値と一致しなければ止める。
+- 記録：`requested`に`recompute`（`m1`／`m1_geometry_memo`の文字列）、学習の契約に`recompute: {"mode": ..., "memo_version": ...}`（`m1`はnull、`m1_geometry_memo`は整数1）を入れ、契約のhashに含める。resumeでは、保存された値と一致しなければ止める。
+- **記録した`recompute`の厳密なschema（MB-C1、§321.4）：** 保存された記録を読む入口（`state.spec_from_record`）で、両側ともキーがない旧記録（seed 42、`75b794d`）だけを互換として通し、それ以外は、両側にあること、requestedが許された文字列、契約がbuilderの定めるmappingと型まで一致すること（`True`や`1.0`を1と同一視しない）を確かめる。未知のmode・版、片側だけの欠落、明示的なnullは拒否する。
 - 構造の記録（`active`、`checkpoint.mode`＝`full`／`A`、構造hash）、初期artifact、pinsの対象は変えない（`checkpoint.mode`は構造の記録に含まれるので、memoを新しい`checkpoint_mode`にすると構造hashが変わる。コードで確認：`config.py:270`）。
 - seed 42の記録には`recompute`がない。比較の道具は、run対応表（§4.3）でseed 42の方式を`m1`と明示して読む。
 
@@ -143,7 +144,7 @@
 | G-P | 本番の設定（決定性の要求なし、本番のbackward）で、同じ固定の順。揺らぎは`noise = max(noise_R, noise_Q)`（R・Qそれぞれ最初の3回の3組の最大）、閾値`max(1e-3, 10×noise)`、正常比較（R 1回目とQ 1回目）が閾値未満（D_P2）。未定義はA2.3のとおりinconclusive（0やInfinityに置き換えない） |
 | H1 | 参照（G-R）と本番（G-P）の差の最大≤1e-3（全体・群、R・Q） |
 | 必須負例 | (N-M1) 別のwindowのmemoを再生させる注入。常時の検査はすべて維持し、検査6または5での停止（`geometry_memo_invalid`）を期待する検出とする。(N-M2a) 再生するFPSのindexを1つずらす注入（注入する層・位置・有効なindexの範囲を固定し、注入の証拠を記録）。常時の検査を維持し、後段の入力の値の照合（検査5）での停止を期待する。(N-M2b) 同じ注入で、検査5だけを外した検証用の経路。G-Rのfailと、G-PのD_P1（負例の差≥閾値）を期待する。どれもA2.4の分類（`detected`／`missed`／`not_evaluated`／`error`）で記録し、`missed`を合格に読み替えない。具体の値はP2で固定する |
-| 全再生の照合 | 早期打切りなしで`verify`を使い、記録数＝再生数＝照合数、logits・lossのbitwiseの一致 |
+| 全再生の照合 | 早期打切りなしで`verify`を使い、記録数＝再生数＝照合数、logits・lossのbitwiseの一致。**期待する区間の数（window数）と、区間ごとの演算の記録数（条件ごとに固定）を事前に定め、それと一致することを確かめる。0＝0だけでは成立としない。** `not_recomputed`（backwardなし・出力が使われない区間）と、installされずmemoが働いていない状態（`entry_points_state`がwrapperでない、記録数0）を区別する（§321.4） |
 | 本番の設定 | `verify`なし・早期打切りあり（正式学習と同じ）のmemoで、勾配の完全性（期待parameterすべてが有限、Noneなし）と時間・peakを記録する（J-B4） |
 | 容量C | 最大規模の合成動画（R-3と同じ約247万点・15 window）、K＝2の更新group、本番の設定のmemoで、margin_effective≥総メモリの10%（Policy §7.3.2） |
 | 単位 | 条件ごとに別process。比較の単位はparameter・群・全体（A2.2・A2.3と同じ） |
@@ -252,7 +253,7 @@ VB-G1〜G3の必須項目に合格できない場合、GPUの8時間または実
 
 累計は報告の各節に書く。上限を超える見込みになったら、延長せずに報告する。
 
-**現在までの記録（推定）：** 実装側：計画の版1が約1.5時間、版2が約1.5時間、版3の同期が約0.3時間、計約3.3時間。管理側：§315が約0.5時間、§317が約0.25時間、計約0.75時間（§317.4）。合計約4.05時間／20時間。GPU：0時間／8時間。これは総額の確定値ではない。
+**現在までの記録（推定）：** 報告書の各節に累計を書く（§321.5の時点で合計約7.8時間／20時間、GPU 0時間／8時間）。これは総額の確定値ではない。
 
 ## 7. 手順と承認の区切り
 

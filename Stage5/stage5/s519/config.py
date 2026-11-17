@@ -306,7 +306,7 @@ def build_training_contract(
 ) -> dict[str, Any]:
     """`s519.training_contract` (Policy 7.2.5): the fixed part plus the run-specific identities, and the
     execution mode of the M-1 recompute (Policy I-7a; part of the contract hash, so resume cannot change it)."""
-    from .geometry_memo import MEMO_VERSION, check_recompute_mode
+    from .geometry_memo import check_recompute_mode, contract_recompute
 
     check_run_seed(run_seed)
     check_recompute_mode(recompute)
@@ -329,6 +329,6 @@ def build_training_contract(
                "base_index_fingerprint": base_index_fingerprint},
         arm_order=list(ARM_ORDER),
         state_hash_method=STATE_HASH_METHOD,
-        recompute={"mode": recompute, "memo_version": MEMO_VERSION if recompute == "m1_geometry_memo" else None},
+        recompute=contract_recompute(recompute),
     )
     return {"training_contract": contract, "training_contract_sha256": canonical_sha256(contract)}

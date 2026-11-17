@@ -348,6 +348,8 @@ def mock_environment(name: str, value: str) -> Any:
 
 # ---- pins ----------------------------------------------------------------------------------------------------------
 
+APPROVED_PINS_SHA256 = "7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690"  # report 242.5 (approval)
+
 
 def pins_cases(case) -> None:
     require = ("teacher_expected",)
@@ -384,9 +386,18 @@ def pins_cases(case) -> None:
             lambda: ic.load_pins(w.real_pins, require=require)) == code
             and code_of(lambda: ic.load_pins(w.real_pins, require=require, approved_sha256="")) == code
             and code_of(lambda: ic.load_pins(w.real_pins, require=require, approved_sha256=current.upper())) == code)
+    # Report 321.3: since commit 5611169 the committed pins are the ones approved in report 242. The expected digest is
+    # the approved value written here, never derived from the file at run time; the file's own claims do not approve it.
     committed, digest = ic.load_pins(ic.PINS_PATH)
-    case("pins:the_committed_file_is_unapproved", committed["status"] == "unapproved"
-         and code_of(lambda: ic.load_pins(ic.PINS_PATH, require=require, approved_sha256=digest)) == code)
+    loaded = code_of(lambda: ic.load_pins(ic.PINS_PATH, require=require, approved_sha256=APPROVED_PINS_SHA256))
+    case("pins:the_committed_file_is_the_approved_one", committed["status"] == "approved"
+         and committed["approval_report_section"] == "242" and digest == APPROVED_PINS_SHA256 and loaded is None
+         and code_of(lambda: ic.load_pins(ic.PINS_PATH, require=require)) == code
+         and code_of(lambda: ic.load_pins(ic.PINS_PATH, require=require, approved_sha256="")) == code
+         and code_of(lambda: ic.load_pins(ic.PINS_PATH, require=require, approved_sha256="0" * 64)) == code
+         and code_of(lambda: ic.load_pins(ic.PINS_PATH, require=require,
+                                          approved_sha256=APPROVED_PINS_SHA256.upper())) == code,
+         f"{committed.get('status')} {committed.get('approval_report_section')} {digest} {loaded}")
 
 
 # ---- changes during the check -------------------------------------------------------------------------------------

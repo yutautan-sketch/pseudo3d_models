@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-17 JST |
-| 版 | 320（§320：P1の1段目のCPU検査と回帰の結果） |
+| 版 | 322（§322：§321の同期、pinsの自己検査の修正、MB-C1、CPU検査の補足、2段目の着手） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **§319でP1の1段目（memoの本体とCPU検査）を実装・commit。§320：memoのCPU検査35件・V1（229件）すべてpass。4e4のinput_check自己検査に、pinsの承認（§242）以降の以前からの不整合1件（`pins:the_committed_file_is_unapproved`）。修正の案の判断を依頼し、2段目へ進む。** GPU検証、memo方式の正式受入、段階III・IV（360epoch）の開始は未承認。実作業の累計は約7.3時間／20時間、GPUは0時間／8時間（推定）。性能値は全27 runの完了まで共有しない（K10-2）。既存の留保とinternal_testの封印を維持 |
+| 状態 | **§321でmemoのCPU35件・V1・V3自己検査の成功を確認、pinsの自己検査の修正を承認、本体の具体化1〜3を採用、MB-C1を依頼。§322でpinsの自己検査とMB-C1を修正し、CPU検査を52件に補足、計画版4に同期。実機の再検査を待ち、2段目（R_Bの門とA-CMP、GPU検証の道具、外側の手順）に着手。** GPU検証、memo方式の正式受入、段階III・IV（360epoch）の開始は未承認。実作業の累計は約8.75時間／20時間、GPUは0時間／8時間（推定）。性能値は全27 runの完了まで共有しない（K10-2）。既存の留保とinternal_testの封印を維持 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -633,6 +633,8 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 318 | 2026-11-17 | §318に§317の同期を記載（memo計画版3：値の照合を更新の前に確定、flagと参照の寿命、in-placeの拒否、出力の仕様の照合、実データのM-1対memoのG-P、負例N-M1・N-M2a・N-M2b、resumeのS4-6、継承の門、外側の手順の置き場所。Policy I-7aの照合の時点）。P1に着手 |
 | 319 | 2026-11-17 | §319にP1の1段目を記載（`geometry_memo.py`新規、`model.py`・`trainer.py`・`config.py`・`state.py`・`errors.py`・入口・`.sh`の変更、CPU検査35件、V1・input_checkの回帰の更新）。計画からの具体化6点と実機の実行手順を提示 |
 | 320 | 2026-11-17 | §320にP1の1段目の実機の結果を記載（memoのCPU検査35件・V1 229件pass、4e4のV3自己検査127件pass、input_check自己検査263件中1件fail）。failはpinsの承認（commit `5611169`）以降の自己検査の期待値の不整合で、今回の変更によらないと分析し、修正の案の判断を依頼 |
+| 321 | 2026-11-17 | S318〜S320と本体差分・CPUログを監査。成功結果を確認、pinsの古い自己検査期待値の修正を承認。保存recomputeのschema検証と負例追加を依頼し、P1開発継続とGPU未承認を明記 |
+| 322 | 2026-11-17 | §322に§321の同期を記載（pinsの自己検査を承認値で確かめる形へ置換、MB-C1：記録した`recompute`の厳密なschema、CPU検査52件、計画版4、GPUでしか確かめられない項目の一覧、2段目の着手） |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -15075,3 +15077,92 @@ CPU検査と回帰の結果が出た後に、本段の差分（§319.1）と§31
 2. §320.1の分析と修正の案（自己検査の期待値を承認後の状態に合わせる）を判断してほしい。
 
 2段目（R_Bの門とA-CMP、GPU検証の道具、外側の手順と合成検査、§320.1の修正）に進む。**予算の累計（推定）：** 実装側約6.55時間、管理側約0.75時間、合計約7.3時間／20時間。GPU 0時間／8時間。K10-2、既存の留保、internal_testの封印を維持する。
+
+## 321. 管理回答：S320のCPU検査結果とP1本体差分の監査（2026-11-17 JST）
+
+### 321.1 結論と確認範囲
+
+**memoのCPU35件、V1の229件、V3自己検査127件の成功を確認する。S320.1のpins自己検査の修正案を採用する。P1の修正と2段目の開発は継続してよい。** ただし4e4全体は実際にexit 4であり、成功扱いにはしない。下記の保存記録の検証補強も依頼する。P1全体の受入、R_Bの確定、GPU検証、方式の正式受入、正式学習の開始は今回の確認に含めない。
+
+［文書・コード・記録］S318〜S320、計画の関連条件、commit `18e3be3`→`5f96620`の本体・検査差分、CPUログ、V1と4e4の結果ファイル、pins承認commit `5611169`を照合した。受領時HEADは`2c8f1bd`、作業treeはclean。S320のログ2本のSHA-256、S319.1に完全なhashを掲載した10ファイル、V1 summaryのhashは現物と一致した。Python変更12ファイルの構文解析とlauncherの`bash -n`は通過。本監査ではtorch・GPU・private入力を使う検査は再実行していない。
+
+### 321.2 CPU結果の確認と限界
+
+| 対象 | 確認結果 | 扱い |
+| --- | --- | --- |
+| memo VB-C1/C2 | ログに35 cases、0 failed、exit 0。実際のcheckpointを使うCPU検査、異常時に更新前で停止する検査、install/restore・解放・方式不一致の拒否をコードと照合 | このCPU検査範囲の成功を確認。実GPUの座標演算・全9条件の成立や速度改善の認定ではない |
+| V1 | results.jsonl 229行はすべてpass。summaryもexpected/received 229、collection_complete/all_required_pass true、missing/duplicatedなし | 開発中の回帰確認として受領。R_B確定後の正式VB-C3とは区別 |
+| V3自己検査 | 127件、failedなし、exit 0 | 成功を確認。実データV3やmemoの実データG-Pの再実行ではない |
+| input_check自己検査 | 263件中`pins:the_committed_file_is_unapproved`の1件がfail、exit 4 | 修正・再検査待ち。他の262件の成功で全体の失敗を上書きしない |
+
+### 321.3 S320.1への回答：pins自己検査の修正を承認
+
+指摘された自己検査は、現在も`committed["status"] == "unapproved"`を要求する。一方、承認commit `5611169`以降のpinsはapprovedであり、現在のファイルhashも承認済みの`7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690`と一致する。今回の本体改修でpinsや`load_pins`を変更していないことから、**この失敗はmemo実装の回帰ではなく、承認済み状態に追従していなかった自己検査の期待値の不整合**と判断する。
+
+S320.1の案どおり、承認された固定digestとapproved状態を確認し、正しいdigest＋必要sectionでの読込み成功、digest欠落・別値・大文字の拒否を検査する。期待digestを実行時の当該ファイルから自動生成して承認の代わりにしてはならない。既存の未承認・偽装・不足sectionの負例は維持する。実pinsを未承認へ戻すことや、`load_pins`の承認条件を緩めることは不要。
+
+修正後に4e4を新しいrunへ再実行し、今回の失敗ログ・hashは保持する。自己検査の件数変更と新しい終了状態を報告する。この修正に追加のユーザー判断は不要。
+
+### 321.4 本体差分の判定と修正依頼
+
+**S319.2の具体化1〜3は妥当として採用する。** modelへboolではなく動画単位のsessionを渡すことで、trainerがfinalize/releaseの責任を持つ。epoch内だけのinstallとfinallyでのrestoreは評価時の経路を狭く保つ。入力versionを再生時と参照解放時に検査し、その後flagをfinalizeで回収する順序も整合する。計画のAPI・install期間・version確認時点を実装に合わせて同期する。
+
+trainerではbackward直後のfinalizeがgroup正規化・clip・optimizer.stepより前にあり、例外時のreleaseと再分類、epoch終了時のrestoreも確認した。M-1側は元のcheckpoint引数を保つ。`z_v=0`での参照回収を含む。構造hashを変更せず学習契約へ方式を追加する方向性も適切。
+
+**MB-C1（P1内で修正、GPU承認前に再監査）：保存された`recompute`のschema検証を補強する。** `state.py:spec_from_record`はrequestedと契約から取り出したmodeの等値だけを確認している。そのため両側が同じ不正なmodeである場合、契約の`recompute`が文字列の場合、memo_versionが欠落・不正な場合を、この入口では拒否できない。また`.get()`によって「キーがない旧記録」と「明示的null」が区別されない。通常の新規起動はbuilderで制限され、resumeでは契約比較も働くが、保存記録からの評価・推論の来歴検証はそれだけでは十分でない。
+
+- 両側ともキーを持たない旧記録と、新方式の記録を存在判定で区別する。旧記録の互換読込みは維持する。
+- 新記録はrequestedが許容されたmode文字列、契約が定めたmappingであることを確認する。現在のbuilderが生成する`m1`のmemo_version=nullと、`m1_geometry_memo`のmemo_version=1を明文化し、型も厳密に検査する（Trueや1.0を整数1と同一視しない）。未知mode・版や片側だけの欠落を拒否する。
+- 保存hashが記録に整合する場合でも、不正schemaを拒否できる負例をCPU検査へ追加する。既存の方式不一致拒否と旧記録成功は残す。
+
+**検査の補足（P1の残作業）：** 新moduleの出力仕様検査は実装されているが、CPU負例は全分岐を網羅しているわけではない。入力dtype/device、出力tuple長/device等の未検査分岐を、GPUを使わないfake/meta入力等で可能な範囲で補う。GPU依存で残る項目は一覧にしてP2へ提出する。`not_recomputed`はbackwardなし・未使用区間として許容できるが、GPU検証ではそれと「installされずmemoが一度も働いていない」を区別する。全再生検査で期待する区間・演算の記録数と再生数を確認し、0＝0だけで成立としない。これはP1開発継続を止めるものではなく、検証器で具体化すべき条件である。
+
+### 321.5 次の作業・予算・ユーザー判断
+
+実装チャットはpins自己検査とMB-C1を修正し、関連CPU検査・4e4の結果を提出する。予定の2段目（R_Bの門・A-CMP、GPU検証の道具、外側の手順とVB-C4）は引き続き開発してよい。GPU実行は、修正・CPU結果・具体的なcase／反復／上限・影響分類のP2監査後に判断する。
+
+管理側の本監査・追記は予算管理用に**約0.5時間（作業内容による概算、実測ではない）**と記録する。管理側累計約1.25時間、S320の実装側申告約6.55時間と合わせ**約7.8時間／20時間**。追加枠のGPUは報告上0時間／8時間。二重計上しない。
+
+**追加のユーザー判断は現時点では不要。** Bの採用とseed間経路差、seed 100問題時のM-1での360epoch復帰、seed 100受入前のseed 200禁止を維持する。K10-2・internal_test封印と正式学習の別予算を継続する。
+
+## 322. §321の同期：pinsの自己検査の修正、MB-C1（記録した`recompute`のschema）、CPU検査の補足、2段目の着手（2026-11-17 JST）
+
+§321（CPU結果の確認、pinsの自己検査の修正の承認、本体差分の判定、MB-C1、検査の補足）を同期した。commit `2c8f1bd`（§320）は`clean: yes`、exit 0。
+
+### 322.1 変更
+
+| ファイル | SHA-256 | 内容 |
+| --- | --- | --- |
+| `Stage5/checks/dummy/check_dummy_s5_19_input_check.py` | `acca70b0056cbef8eb01afb1e809f66f9e9936f499fa41409b7b783b8fe8a3de` | §321.3：`pins:the_committed_file_is_unapproved`を`pins:the_committed_file_is_the_approved_one`に置き換えた。commitされたpinsが`approved`・section `242`で、ファイルのdigestが**検査に書いた承認値**（`7cfaf437…4690`、§242.5。実行時にファイルから作らない）と一致し、そのdigestを渡したときだけ`require`つきで読め、digestなし・空・別の値・大文字では読めないこと。他のpinsのcase（未承認・偽装・不足section）は変えない。件数は263件のまま |
+| `Stage5/stage5/s519/geometry_memo.py` | `c4b54d4d654dd5d417bcb8e1e5a1fda8a0d2d959601eb8f01c5085dd7f889ac4` | MB-C1：`contract_recompute(mode)`（契約の`recompute`の唯一の定義：`m1`はnull、`m1_geometry_memo`は整数1）と`check_recorded_recompute(requested, contract)`（両側ともキーがない旧記録だけを互換として通し、他は両側の存在、許された文字列、型まで一致するmappingを要求。未知のmode・版、片側だけ、明示的なnull、`True`・`1.0`を拒否）。`check_recompute_mode`は型も`str`に限った |
+| `Stage5/stage5/s519/config.py` | `08b423e62b3eca2739358ce4fad37fda6df3cc1264104f8e9cae0a3a240ccc17` | 契約の`recompute`を`contract_recompute`で作る（値は前と同じ） |
+| `Stage5/stage5/s519/state.py` | `52227a1565f11d083623f1f99d476bad1da255a5d7cc4699bb2d4f6bdda8f39c` | `spec_from_record`の照合を`check_recorded_recompute`に置き換えた（`.get()`による旧記録と明示的nullの混同をなくした） |
+| `Stage5/checks/dummy/check_dummy_s5_19_geometry_memo.py` | `2efea9289d7b58a75e3ebbaebc21c3ef543fb623c003a805078a0e7c00d46a04` | 35件→52件。MB-C1の負例13件（両側が同じ未知のmode、文字列の契約、版の欠落・`True`・`1.0`・2、`m1`に版1、余分なkey、契約とrequestedのmodeの違い、片側だけ（2件）、明示的なnull、文字列でないmode）とbuilderの出力2種の受理1件。出力仕様の分岐（tupleの長さ、device、型、shape、dtype）1件。入力のdtypeとdevice（meta tensor）の拒否2件 |
+| [memo計画](stage5_s5_19_s19_9_memo_plan.md) 版4 | `7f6af8fc62b5e90a9406ed6d71b98080fdf62cd7b445b8695e2b55d30b2a6766` | §321.4で採用された具体化（sessionの引数、epochの間だけのinstall、版の検査の時点、MB-C1のschema、全再生の検査で期待する記録数と再生数、`not_recomputed`とinstallされていない状態の区別）を同期した |
+
+### 322.2 GPUでしか確かめられない項目（P2で提出する一覧の初版）
+
+| 項目 | 確かめる段 |
+| --- | --- |
+| 実際の`pointnet2_batch_cuda`の座標演算の出力仕様（int32、shape）と、`torch.cuda.*Tensor`で作られる出力のdevice | VB-G1 |
+| CUDAのbackwardが別のthreadで再計算するときの`ACTIVE`の扱いと、早期打切りの例外（torch 2.7.1） | VB-G1 |
+| 入力の値の照合（GPU上の比較とflag）の費用と、保持する入力の追加メモリ | VB-G1（容量・時間） |
+| 期待する区間・演算の記録数と再生数（条件ごとに固定）、installされていない状態との区別 | VB-G1 |
+| 全9条件のG-R・G-P・H1と負例、容量C | VB-G1 |
+| 実データでの全再生・勾配の完全性・容量・M-1対memoのG-P・時間の比 | VB-G3 |
+
+### 322.3 実機での実行の手順（CPU）
+
+memoのCPU検査（52件）と、4e4の自己検査（input_checkの263件とV3の127件）を、新しいrunで実行する。§320の失敗の記録とhashは保持する。
+
+### 322.4 2段目の着手
+
+2段目の対象を、次の順で開発する（計画§7のP1の一覧の残り）。
+
+| 順 | 内容 |
+| --- | --- |
+| 2a | R_B用の門：Stage5の差分の照合（R_Bの固定revisionとの差がpinsだけ）、A-CMPのsourceの一覧の更新とR_BでのA-CMPの再実行の手順（CPU、S19-6と同じ方法） |
+| 2b | GPU検証の道具：VB-G1・G2（既存のG比較の検証器を、R＝M-1、Q＝memoの型として拡張）とVB-G3の検証script、外側の手順。具体のcase・反復・上限の一覧 |
+| 2c | seed 100・200の外側の手順（`memo`／`m1_legacy`の分岐）と、その合成検査（VB-C4） |
+
+**予算の累計（推定）：** 実装側約7.5時間（本節の修正と同期、約0.95時間を含む）、管理側約1.25時間、合計約8.75時間／20時間。GPU 0時間／8時間。K10-2、既存の留保、internal_testの封印を維持する。

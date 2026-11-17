@@ -399,6 +399,35 @@ def installed(model: torch.nn.Module, targets: _Targets | None = None) -> Iterat
 
 
 def check_recompute_mode(mode: Any) -> str:
-    if mode not in RECOMPUTE_MODES:
+    if type(mode) is not str or mode not in RECOMPUTE_MODES:
         raise S519Error("config_invalid", f"recompute must be one of {RECOMPUTE_MODES}, got {mode!r}")
+    return mode
+
+
+def contract_recompute(mode: str) -> dict[str, Any]:
+    """The training contract's `recompute` for a mode (the one definition; the builder and the saved-record check use
+    it): m1 -> memo_version None, m1_geometry_memo -> memo_version MEMO_VERSION (an int, never bool or float)."""
+    check_recompute_mode(mode)
+    return {"mode": mode, "memo_version": MEMO_VERSION if mode == "m1_geometry_memo" else None}
+
+
+def check_recorded_recompute(requested: Any, contract: Any) -> str | None:
+    """Saved requested record + training contract (report 321 MB-C1). Both without the key: a record written before the
+    mode existed (the M-1 runs of 75b794d) -> None. Otherwise both must have it, the requested value must be an allowed
+    mode string and the contract value exactly contract_recompute(mode), with exact types. Returns the mode."""
+    if not isinstance(requested, dict) or not isinstance(contract, dict):
+        raise S519Error("checkpoint_spec_invalid", "the requested record or the training contract is not a mapping")
+    has_requested, has_contract = "recompute" in requested, "recompute" in contract
+    if not has_requested and not has_contract:
+        return None
+    if has_requested != has_contract:
+        raise S519Error("checkpoint_spec_invalid", "recompute is recorded on one side only")
+    mode, saved = requested["recompute"], contract["recompute"]
+    if type(mode) is not str or mode not in RECOMPUTE_MODES:
+        raise S519Error("checkpoint_spec_invalid", f"unknown recorded recompute mode {mode!r}")
+    expected = contract_recompute(mode)
+    if type(saved) is not dict or set(saved) != set(expected) or type(saved["mode"]) is not str \
+            or saved["mode"] != mode or type(saved["memo_version"]) is not type(expected["memo_version"]) \
+            or saved["memo_version"] != expected["memo_version"]:
+        raise S519Error("checkpoint_spec_invalid", f"the contracted recompute {saved!r} is not the one of {mode!r}")
     return mode
