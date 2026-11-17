@@ -4,7 +4,7 @@
 | --- | --- |
 | 作成日 | 2026-11-17 JST |
 | 最終更新日 | 2026-11-17 JST |
-| 版 | 4（報告書§321で採用された実装の具体化を同期：§2.2の引数を動画ごとのsession、§2.1のinstallをmemoの学習epochの間だけ、in-placeの検査の時点を再生と解放、§2.3の記録した`recompute`の厳密なschema（MB-C1）、§3.2の全再生の検査で期待する記録数と再生数）。版3（報告書§317の実装条件を反映：§2.1の値の照合の時点（更新の前）とflag・参照の寿命、in-placeの変更の拒否、出力の仕様の照合、§3のVB-C1・VB-G1の負例・resume、VB-G3のM-1対memoのG-P、§2.6の継承の門、§4.2の外側の手順の置き場所、§6の累計）。版2（報告書§315のMB-R1〜R4とJ-B1〜B6の回答、§315.4を反映。§2.1の常時検査と関数の復元、§2.6の既存検証の分類、§3の検証契約（G-R・G-P・統合・実データの必須項目）、§4.2の外側の手順の分岐、§5の見積りと上限の区別、§5.3の復帰用source、§6の予算の範囲、§7のP1の対象を改めた）。版1：初版（§314） |
+| 版 | 5（§3.3に2段目の道具の設計（GPU検証の道具の構成と既存の部品の再利用、R_Bの確定の順序と門、A-CMP）を追加）。版4（報告書§321で採用された実装の具体化を同期：§2.2の引数を動画ごとのsession、§2.1のinstallをmemoの学習epochの間だけ、in-placeの検査の時点を再生と解放、§2.3の記録した`recompute`の厳密なschema（MB-C1）、§3.2の全再生の検査で期待する記録数と再生数）。版3（報告書§317の実装条件を反映：§2.1の値の照合の時点（更新の前）とflag・参照の寿命、in-placeの変更の拒否、出力の仕様の照合、§3のVB-C1・VB-G1の負例・resume、VB-G3のM-1対memoのG-P、§2.6の継承の門、§4.2の外側の手順の置き場所、§6の累計）。版2（報告書§315のMB-R1〜R4とJ-B1〜B6の回答、§315.4を反映。§2.1の常時検査と関数の復元、§2.6の既存検証の分類、§3の検証契約（G-R・G-P・統合・実データの必須項目）、§4.2の外側の手順の分岐、§5の見積りと上限の区別、§5.3の復帰用source、§6の予算の範囲、§7のP1の対象を改めた）。版1：初版（§314） |
 | 担当 | S5-19実装チャット |
 | 根拠 | 報告書§312（合成測定）、§313（受入、B採用、seed 42との経路差の容認、実作業最大20時間・GPU検証最大8時間、M-1への復帰条件）、§315（版1の監査）、[学習高速化の調査](stage5_s5_19_training_speed_survey.md)、Policy I-7・§7.3.2・§7.4.4・§7.5、[G比較の統合仕様](stage5_s5_19_4e_3_integration_spec_and_plan.md) A2、[測定script](stage5_s5_19_speed_probe.py)版3（試作） |
 | 状態 | **§317でP1（実装とCPU検査）の着手を承認（§317.3の条件つき。本版で反映）。** 実装・CPU検査の結果はP2で監査を受ける。GPU検証、memo方式の正式受入、段階III・IVの開始は未承認 |
@@ -174,6 +174,37 @@
 原因を特定した修正の後に、影響する項目だけを再実行する（自動の再試行ではない）。
 
 **上限（案）：** VB-G1・G2で2時間、VB-G3で3時間、VB-G4で3時間。合計8時間（KILLの猶予を含む）。各段は1回の実行で、上限・停止・回収・排他のログは§311の測定と同じ形にする。
+
+### 3.3 2段目の道具の設計（報告書§323）
+
+**順序：** GPU検証の道具（VB-G1〜G3）も`Stage5/checks/dummy/`に置くので、R_Bの固定（Stage5の内容の確定）は、2段目の道具がすべて揃ってからにする。順は、2b（GPU検証の道具）→ 2c（正式学習の外側の手順とVB-C4）→ 2a（R_Bの確定、R_Bの候補一覧、R_Bの門、A-CMPの再実行）とする。
+
+**2b：GPU検証の道具（`Stage5/checks/dummy/check_dummy_s5_19_memo_gpu.py`、新規）**
+
+既存のG比較の検証器（`s5_19_v2_g_path.py`、3,385行）の枠組みへ新しい型を加えるのではなく、比較の部品を再利用する独立の小さなscriptにする（監査の範囲を小さくするため）。
+
+| 部品 | 再利用するもの |
+| --- | --- |
+| G-Rの判定（A2.2） | `s5_19_verify_common.compare_exact` |
+| G-Pの揺らぎ・閾値・D_P1・D_P2（A2.3） | `vc.noise_of`、`vc.rel_pair`、`vc.dp_threshold`、`vc.d_p1_met`、`vc.d_p2_met` |
+| 検出試験の分類（A2.4） | `vc.classify_detection` |
+| D1と参照backward | `s5_19_v2_reference_backward.install("reference", ...)`（検証processの中だけ） |
+| 本番の経路 | `S519Segmentor.forward_video`（`geometry_memo`のsessionあり／なし）、`geometry_memo.installed`／`entry_points_state` |
+
+- **単位：** 条件（9 preset）ごとに別process。各processで、合成の動画（固定seed）について、G-R（D1＋参照backward、順`R,Q,R,Q,R,Q,R,R`）、G-P（本番の設定、同じ順）、H1、全再生の照合（`verify`、早期打切りなし、期待する区間数・演算の記録数と一致）、本番の設定（`verify`なし・早期打切りあり）の勾配の完全性・時間・peak、負例（N-M1、N-M2a、N-M2b）を記録する。R（M-1）の前には`restore`し、各passに`entry_points_state`を書く。
+- **期待する演算の記録数：** 条件ごとに、1区間あたりのFPS・ball query・three_nnの呼出し数を、M-1のforwardでの実際の呼出しを数えて（memoを使わずに）先に決め、memoの記録数・再生数・照合数がそれと一致することを確かめる。
+- **容量C：** 最大規模（約247万点・15 window）の合成動画で、K＝2の更新groupを本番の設定のmemoで1回行い、peak reservedとmargin_effectiveを記録する。
+- **VB-G2：** 合成のdatasetで`train_epoch`の最初のgroupを`m1`と`m1_geometry_memo`で行い、更新前の勾配をG-Pの契約で比べ、更新・clip・optimizerのstate・counter・契約・保存とresume（S4-6）の統合の確認を記録する。更新後のparameterの差は参考の記録。
+- **出力：** §311の測定と同じ形（排他の新規作成、1行ずつfsync、失敗・終了の行、正規化した設定、sourceのhash、pathなし）。外側の手順は`timeout`つきで、条件ごとのprocessを順に動かし、合計の上限を守る。
+- **VB-G3：** 同じ部品で、承認された読取りの範囲の3動画について、§3.2の(r1)〜(r5)を行う。実データの読込みは既存のV3の読込みの経路を使う（P4で具体化）。
+
+**2a：R_Bの確定と門（`docs/stage5/s5-19/`）**
+
+| 項目 | 内容 |
+| --- | --- |
+| R_Bの候補一覧 | `stage5_s5_19_rb_source_candidate.sha256`（新規）。V0の候補一覧の98件と同じpathに、2段目までに加えたStage5のファイル（`stage5/s519/geometry_memo.py`、`checks/dummy/check_dummy_s5_19_geometry_memo.py`、`checks/dummy/check_dummy_s5_19_memo_gpu.py`など）を加え、R_Bのcommitでの内容のhashを書く。pinsは承認値のまま |
+| R_Bの門 | `stage5_s5_19_rb_check.py`（新規、標準libraryだけ）：`rb_diff`（`git diff --name-only R_B HEAD -- Stage5`が空）、`rb_candidates`（候補一覧のすべてのpathが一覧のhashのまま）、`rb_acmp_accepted`（R_BでのA-CMPのrunのsummaryのhash、67件のpass、sourceがR_Bの候補一覧と一致）。seed 42の既存の門（`stage5_diff`、`acmp_accepted`など）は変えない |
+| A-CMPの再実行 | R_Bのcommitで、既存の`checks/dummy/check_dummy_s5_19_acmp.sh`（CPU）を1回実行する。結果をR_Bの門の定数に書き、管理側の受入を受ける |
 
 ## 4. 正式学習（段階III・IV）の実行計画
 
