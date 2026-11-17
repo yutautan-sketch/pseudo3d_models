@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-17 JST |
-| 版 | 307（§307：CPU検査66件pass、再監査と合成測定のGPU実行承認の依頼） |
+| 版 | 309（§309：§308の同期、測定scriptのSP2-R1〜R4の修正、CPU検査と実行の手順） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **§305で段階II（seed 42、9 run、追加171epoch）と高速化調査版5を受入、§305.6で合成測定の合計最大2時間をユーザーが承認。§306で測定scriptにSP-R1〜R5を反映（commit `197b850`）。§307：CPU検査66件すべてpass、exit 0。再監査と、小試行→本測定（合計最大7200秒）のGPU実行承認を依頼。** 段階III・IV（360epoch）と方式の変更は未承認。性能値は全27 runの完了まで共有しない（K10-2）。既存の留保とinternal_testの封印を維持 |
+| 状態 | **段階IIと高速化調査は受入済み、合成測定の合計最大2時間はユーザー承認済み、`none`の推定予算12 GiBは§308で採用。§309で測定scriptにSP2-R1〜R4を反映し（版3）、CPU検査を110件に拡張、外側の手順の合成検査28件を追加。** CPU検査の実機での実行の後、再監査とGPU実行の承認を依頼する。GPUの測定、段階III・IV（360epoch）と方式の変更は未承認。性能値は全27 runの完了まで共有しない（K10-2）。既存の留保とinternal_testの封印を維持 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -618,6 +618,8 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 305.1 | 2026-11-17 | §305.6にユーザーの予算回答を追記。合成測定の小試行＋本測定、合計最大2時間を承認。SP-R1〜R5修正・再監査とGPU実行承認は引き続き必要 |
 | 306 | 2026-11-17 | §306に§305の同期と測定scriptのSP-R1〜R5の修正を記載（検証の段と速度の段の分離、不一致での停止、逐次の記録、実行の境界と合計7200秒の上限、メモリの基準）。外側の手順とCPU検査（66件）を追加し、実行の手順を提示 |
 | 307 | 2026-11-17 | §307にCPU検査の結果を記載（commit `197b850`、66件すべてpass、exit 0）。検査の範囲と未確認の事項（GPU上の動作は小試行で確かめる）を示し、再監査、§307.2の手順による合成測定のGPU実行、`none`の予算12 GiBの判断を依頼 |
+| 308 | 2026-11-17 | §308にS306〜307再監査を追記。CPU66件・提出hashの一致を確認。SP2-R1〜R4の追加修正を依頼しGPU実行保留。noneの推定予算12 GiBを採用。合計7200秒の了承を維持、追加ユーザー判断なし |
+| 309 | 2026-11-17 | §309に§308の同期とSP2-R1〜R4の修正を記載（勾配の欠落を消さない収集と比較、固定設定と記録の完全照合・来歴の照合、時間の記録の検査と外側の手順の終了コードの修正、共有出力のpath・process名の除去と実行可能なコマンド）。CPU検査110件・外側の手順の合成検査28件と実行の手順を提示 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -14462,3 +14464,124 @@ PY="$PY" bash docs/stage5/s5-19/stage5_s5_19_speed_probe_run.sh main 2>&1 | tee 
 3. §306.3の`none`の予算12 GiB（推定で3 windowの動画だけが対象）を、そのまま採るか判断してほしい。
 
 段階III・IV（360epoch）と方式の変更は、本測定の結果の後に判断する（Q3）。K10-2、既存の留保、internal_testの封印を維持する。
+
+## 308. 管理回答：S306〜307再監査と合成測定の実行可否（2026-11-17 JST）
+
+### 308.1 結論と監査範囲
+
+**CPU検査66件の成功を確認した。修正は概ね妥当だが、下記SP2-R1〜R4を反映して再監査とし、§307.2のGPU実行は保留する。** 段階IIの受入と小試行＋本測定の合計最大7200秒の予算承認は維持する。
+
+［コード・記録］§306〜307、測定script版2・外側shell・CPU検査・調査版6を確認した。提出ログ2本のSHA-256は§307と一致し、検査ログはPASS 66件・失敗0・exit 0。§306.1の4ファイルのhashも現在値とすべて一致した。Python構文解析とbash構文検査は通過した。GPU・torch・private入力の読取り・検査の再実行は行っていない。
+
+### 308.2 前回指摘の対応確認
+
+- **SP-R1：主要修正を受入。** early stop=Falseの全再生検証と、Trueの速度比較・profileを分離した。正式設定の基準と全再生検査が混同されなくなった。
+- **SP-R2：memoの不一致停止・順序/件数/構造照合、logits・合成loss比較、parameter別の勾配差記録を確認。** ただし実際のvideo_stepでNone勾配を除外するため、CPUの比較関数テストだけでは検出漏れを防げない（SP2-R1）。
+- **SP-R3：排他的な新規出力と逐次flush/fsync、失敗/end行、正規化設定を確認。** JSONLの途中結果保持は改善した。共有shellログの出力もSP2-R4で整える。
+- **SP-R4：共有GPUの迂回option削除とquery失敗時拒否、引数検査、900秒の小試行と残予算による本測定を確認。** 小試行gateとsource照合、shellの異常系はSP2-R2〜R3の対応が必要。
+- **SP-R5：主要修正を受入。** 比較用勾配・logits・初期stateのCPU退避、case間の解放、baselineとpeakの区別、noneの推定と空き容量の区別、実測memo bytesの記録を確認した。GPU上の容量・再計算の成立は未測定である。
+
+### 308.3 SP2-R1：実測経路で勾配の欠落を隠さない
+
+`video_step`はrequires_gradの全parameterを一旦収集した後、`grads = {n: g for n, g in grads.items() if g is not None}`でNoneを取り除いている。そのため、基準とmemoで同じparameterが欠落しても、残ったkey集合だけが一致して`compare_grads`はokとなる。§307.1のNone拒否テストは、比較関数へ直接Noneを渡しており、この収集経路を通らない。
+
+**修正：** 期待する学習対象parameterの集合を維持したまま収集・比較し、Noneを消さない。正当な未使用parameterがある場合は、preset/経路に基づく明示的な期待集合で説明し、観測された欠落から許可集合を作らない。shape・dtypeの相違も減算前に拒否し、broadcastで見かけの一致にしない。共通の1 parameter欠落、片側欠落、全欠落、shape不一致について収集から判定までを通るCPU検査を追加する。速度のm1基準行も有限性・欠落を検査してから基準として登録する。
+
+### 308.4 SP2-R2：小試行gateを必要記録・設定・来歴に結び付ける
+
+`check_trial`はheaderに書かれたpreset/videoを期待集合とし、verifyの`status=pass`と最終end okだけを主に確認する。現行CPU正常例もC0の1動画とverify/endだけで成立するため、**速度のstep・profile・microがすべて欠けた記録や、承認したC0＋C1-1とは異なる設定でもtrial_okになり得る。** verify内の一致・再生件数・勾配判定の再確認、重複・余分な行の検査もない。またmainは小試行のscript/source hashを現在値と照合しない。cleanなcommitへ変更しただけでも、古い小試行で新しいコードを承認できてしまう。
+
+**修正：** 外側の固定trial契約から期待caseを組み立て、schema・seq・header/endの一意性、verifyの内部判定、要求されたmode/rep・micro・profile・control記録、許可されたskipを照合する。CPU正常fixtureを実際の完全なtrial記録に合わせ、step削除、重複、条件変更、verify内部不一致、古いsourceを拒否する検査を追加する。script・依存sourceと外側launcherのhashを保存し、main開始時に小試行の記録と一致させる。hashの取得失敗をnullのまま通さず停止する。報告書だけの追記でHEADが変わる場合は許せるが、実行コード・条件の同一性は保持する。
+
+これは探索的測定のgateであり、勾配差の有限な非ゼロ値を一律不合格にする依頼ではない。`grads.status=ok`は比較可能という意味で、数値同等性の採用判断は本測定後に行う。
+
+### 308.5 SP2-R3：外側手順の異常系と予算記録をCPU合成で確認する
+
+外側shellは構文検査のみで、今回の66件にはtimeout・残予算・既存記録拒否のshell実行が含まれない。GPU小試行が正常に終わっても、TERM無視時のKILLや失敗時の記録保持は検証できない。
+
+**修正・検査：** `trial_time.txt`のstart/end/used/limit/rcについて一意な非負整数、時刻とusedの一致、trial上限内、trial記録との対応を確認してから残予算を計算する。欠落・重複・負値・不正な値で上限が増えたり、未定義値を0扱いしたりしない。偽probeと短いtimeoutを用いるCPU合成で、正常、非ゼロ終了、TERMで終了、TERM無視→KILL、残予算不足、記録既存時の拒否と保持を確認する。所有群の回収と外部群へ信号を送らないことも確認する。GPU処理は必要ない。
+
+`run_probe`内の`set -e`は呼出側にも効くため、非ゼロreturnで呼出側のrc取得・末尾表示へ達しない場合がある。失敗時も必要記録と一貫した終了コードが確実に残る構造へ整理し、合成検査で確認する。上限7200秒は小試行と本測定の実行・回収の合計として維持する。
+
+### 308.6 SP2-R4：共有ログと実行コマンドの補正
+
+GPU拒否時、JSONLは件数だけだが、stderrには`others`のprocess_name全文を出している。§307.2はstderrもteeで共有ログへ保存するため、process名に含まれるprivate pathが共有され得る。共有stderrも件数・固定reasonへ限定する。path非包含の確認はJSONLだけでなく、標準出力・標準エラーにも適用する。
+
+§307.2の`LOG=.tmp/log_<日付>_...`はそのまま貼ると`<`と`>`がshellのリダイレクトになる。更新コマンドは引用した`$(date +%y%m%d)`等で実行可能な形にし、小試行と本測定を別のコードブロックに分ける。小試行結果を確認する前に、本測定まで一括実行しないことを明確にする。
+
+### 308.7 判断依頼への回答と次の提出
+
+1. §306〜307の主要修正とCPU66件の成功を確認したが、GPU実行前にSP2-R1〜R4を修正する。追加のCPU検査結果、更新hash、具体手順を提出して再監査を受ける。コード修正・CPU検査への着手は認める。
+2. **合成測定のGPU実行は現時点では保留。** 小試行もまだ開始しない。修正後、小試行1回とその結果確認を経た本測定1回の範囲で判断する。
+3. **noneの推定予算12 GiBは採用する。** 本測定では推定上3 windowの動画だけを対象とし、8/15 windowはskipを記録する。この値は実メモリ使用量の保証上限ではない。実際の空きの90%との併用、OOM時の記録・停止を維持する。12 GiBへ合わせるための自動の点数縮小・再試行はしない。
+
+**追加のユーザー判断は不要。** 合計最大7200秒の予算は§305.6で承認済みであり、再了承を求めない。段階III・IVと方式変更は測定結果後の判断とし、K10-2・既存留保・internal_test封印を維持する。本回答を管理書と調査書へ同期する。
+
+## 309. §308の同期、測定scriptのSP2-R1〜R4の修正、CPU検査と実行の手順（2026-11-17 JST）
+
+§308（SP2-R1〜R4、GPU実行の保留、`none`の推定予算12 GiBの採用）を、管理書・調査書（版7）へ同期した。commit `bba5398`（§307）は`clean: yes`、exit 0（`.tmp/log_261117_s307_commit.log`）。指摘の4点は、いずれもコードを読み直して事実と確認した。特に、SP2-R1（`video_step`がNoneの勾配を消していた）とSP2-R3（`run_probe`の中で`set -e`を戻していたため、非0の終了で呼出側がrcを取る前に止まり得た）は、実際の不具合である。
+
+### 309.1 修正したファイル
+
+| ファイル | SHA-256 | 状態 |
+| --- | --- | --- |
+| [測定script](stage5_s5_19_speed_probe.py)（版3、schema `s5_19_speed_probe_v3`） | `364ae8dfbcb73ec73c8ea5d29fff4acf7ad23455ba6487c0fadcd90e1fb836f9` | `py_compile` OK |
+| [外側の手順](stage5_s5_19_speed_probe_run.sh) | `da332b49f4753941cad071babf3f3c1e60b2071ecfea087cc1b779e0b92224d4` | `bash -n` OK |
+| [CPU検査](stage5_s5_19_speed_probe_test.py)（110件） | `ab9f80ed28eaf3d93d4f6340fe407aa28f3e0cb7e7556009b5a4f9f820d6ef9a` | `py_compile` OK。torchを使わない46件（記録の照合、時間の記録）は開発コンテナでも通過。全件は実機で実行する |
+| [外側の手順の合成検査](stage5_s5_19_speed_probe_run_test.sh)（新規、28件） | `6f6e3b0b9241cdf77d497f778ac4cd062f43816cc4238cd3b43205d4f2702318` | `bash -n` OK。実機で実行する |
+| [学習高速化の調査](stage5_s5_19_training_speed_survey.md) 版7 | `fecdf1bda1a2c249c34a6b0aea0b97a5a66f37d18ce548375eeb6f73701fcbf7` | §9.5、状態、§12を更新 |
+
+### 309.2 SP2-R1〜R4への対応
+
+| 依頼 | 対応 |
+| --- | --- |
+| SP2-R1 | `collect_grads`は、学習するparameterのすべてを集め、Noneを残す。期待する集合（`expected_grad_names`）はmodelのparameterから作り、除外は明示の表`EXPECTED_NO_GRAD`（空）だけで許す（観測から作らない）。`compare_grads`は、両側について欠落・期待外のkey・非有限を確かめ、shapeとdtypeの違いを差の計算の前に拒否する（broadcastで一致に見せない）。速度の段では、各stepの勾配を確かめてから比較し、m1のrep 1も確かめてから基準にする。CPU検査は、小さなmodelのbackwardから`collect_grads`を通して、共通の1 parameterの欠落、片側の欠落、全欠落、shape・dtypeの違いを拒否することを確かめる |
+| SP2-R2 | 小試行と本測定の設定をscriptの固定値（`TRIAL_CONFIG`：C0とC1-1、3 window×52,266点、repeats 1、micro、profile、`none`の予算12 GiB。`MAIN_CONFIG`：§306.3のとおり）にし、コマンドラインの設定の引数を削除した。`check_record`は、headerに書かれた設定ではなく固定の設定から期待を組み立て、seq、header・endの一意性、gate、runtime、microの全行、検証の行の中身（logits・`s_value`の一致、勾配ok、領域の数＝window数、記録数＝再生数＝照合数、打切り0、early stopなし）、速度の段のmode・repのすべてと中身、許されるskip（`none`だけ、そのmodeの最後）、control、profile、行の数を照合する。headerにscript・外側の手順・依存source 11件のhashを書き（取れなければ`hash_unavailable`で止める）、本測定は同じhashの小試行の記録だけを受け付ける。CPU検査は、完全な記録の正常例（小試行と本測定）と、stepの削除・重複、memoのskip、全stepの削除、micro・profile・control・検証の欠落、検証の中身の不一致、設定の変更、古いsource、hashのnull、失敗の行、余分の行、seqの欠け、v2の最小の記録などの拒否を確かめる |
+| SP2-R3 | 時間の記録に小試行の記録のhashを加え、`--main-limit`で、6つのkeyが各1回、負でない整数、used＝end−start、小試行の上限、usedが上限＋猶予＋2秒以内（秒単位の時計）、rc 0、記録のhashを確かめてから、本測定の上限（7200−used−60）を出す。外側の手順は、関数の中で`set -e`を切り替えず、rcを変数で返すようにした。合成検査（偽のprobe、偽のnvidia-smi、使い捨てのgit repository、上限を3秒・猶予2秒などへ置換した写し）で、正常の小試行と本測定、2回目の拒否と記録の保持、非0の終了の記録、TERMでの終了（rc 124）、TERMの無視からKILL（rc 137）、probeの子processの回収、group外のprocessに信号を送らないこと、失敗・KILL後の本測定の拒否、残りの不足、時間の記録の改ざん（重複・負値・記録の差し替え）、dirtyな作業ツリー、不正なstage、PYの未設定を確かめる |
+| SP2-R4 | GPUの拒否では、標準出力・標準エラーにも件数だけを出す（CPU検査でprocess名とpathが出ないことを確かめる）。外側の手順はrepositoryからの相対pathだけを出す（合成検査で確かめる）。コマンドは下のとおり、日付を`$(date +%y%m%d)`で入れ、小試行と本測定を別のブロックにした |
+
+### 309.3 CPU検査で確かめていないこと
+
+GPU上の`forward_video_memo`とcheckpointの`context_fn`の動作、memoでのbackwardの正しさ、OOM・autogradの中の例外、実機のGPUの処理中のTERMの効き方は、引き続き小試行で最初に確かめる。また、9条件のmodelに、正当に勾配を持たない学習parameterがあるかは確かめていない。もしあれば、小試行の検証の段が`grads_invalid`（欠落のparameter名を最大5件記録）で止まるので、その場合は理由を調べて`EXPECTED_NO_GRAD`への明示の追加を管理側に諮る（自動では許さない）。
+
+### 309.4 手順
+
+1. 文書のcommit（本チャットがコマンドを渡す）。
+2. CPU検査（承認は不要、GPUを使わない）。2つとも、すべてpass・exit 0を確かめる。
+
+```bash
+cd /mnt/data/3d_projects/models
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+LOG=".tmp/log_$(date +%y%m%d)_s309_probe_test.log"
+[ ! -e "$LOG" ] || echo "log exists; refusing to overwrite: $LOG"
+[ -e "$LOG" ] || { git rev-parse HEAD; sha256sum docs/stage5/s5-19/stage5_s5_19_speed_probe*; \
+  CUDA_VISIBLE_DEVICES= "$PY" docs/stage5/s5-19/stage5_s5_19_speed_probe_test.py; echo "exit=$?"; \
+  PY="$PY" bash docs/stage5/s5-19/stage5_s5_19_speed_probe_run_test.sh; echo "exit=$?"; } 2>&1 | tee "$LOG"
+```
+
+3. 2の結果を本チャットが報告し、管理側に再監査とGPUの実行の承認を依頼する。
+4. **承認の後、小試行だけ**を実行し、ログを共有する。本チャットが記録を確かめるまで、本測定は実行しない。
+
+```bash
+cd /mnt/data/3d_projects/models
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+LOG=".tmp/log_$(date +%y%m%d)_s309_probe_trial.log"
+[ ! -e "$LOG" ] || echo "log exists; refusing to overwrite: $LOG"
+[ -e "$LOG" ] || { PY="$PY" bash docs/stage5/s5-19/stage5_s5_19_speed_probe_run.sh trial; echo "exit=$?"; } 2>&1 | tee "$LOG"
+```
+
+5. 小試行の確認の後に、本測定を実行する。
+
+```bash
+cd /mnt/data/3d_projects/models
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+LOG=".tmp/log_$(date +%y%m%d)_s309_probe_main.log"
+[ ! -e "$LOG" ] || echo "log exists; refusing to overwrite: $LOG"
+[ -e "$LOG" ] || { PY="$PY" bash docs/stage5/s5-19/stage5_s5_19_speed_probe_run.sh main; echo "exit=$?"; } 2>&1 | tee "$LOG"
+```
+
+正式runとは同時に実行しない。出力は`.tmp/s5_19_speed/s9/`（Gitの対象外）に置く。
+
+### 309.5 管理側への依頼
+
+CPU検査の結果が出た後に、次の節で再監査とGPU実行の承認を依頼する。本節の時点で、修正の内容に先に意見があれば示してほしい。GPUの測定、段階III・IV、方式の変更は未承認のままである。K10-2、既存の留保、internal_testの封印を維持する。

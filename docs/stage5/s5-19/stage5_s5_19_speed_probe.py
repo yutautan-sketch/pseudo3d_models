@@ -1,11 +1,13 @@
 """S5-19 training-speed probe (survey T7, section 9). Synthetic input only; never reads private data.
 
-Version 2 (report 305, SP-R1..R5). Run it only through stage5_s5_19_speed_probe_run.sh (trial, then main),
-never while another GPU job runs. It refuses to start when nvidia-smi fails or lists any compute process; there
-is no override.
+Version 3 (report 305 SP-R1..R5, report 308 SP2-R1..R4). Run it only through stage5_s5_19_speed_probe_run.sh
+(trial once, then main once), never while another GPU job runs. It refuses to start when nvidia-smi fails or
+lists any compute process; there is no override. The trial and main settings are fixed in this file
+(TRIAL_CONFIG, MAIN_CONFIG); the command line only names the stage, the output and, for main, the trial record.
 
-Status: only `python3 -m py_compile` was run in the development container; the CPU test
-(stage5_s5_19_speed_probe_test.py) runs on the real machine. GPU execution needs the management approval.
+Status: only `python3 -m py_compile` was run in the development container; the CPU tests
+(stage5_s5_19_speed_probe_test.py, stage5_s5_19_speed_probe_run_test.sh) run on the real machine. GPU
+execution needs the management approval.
 
 Model: built from the fixed presets with build_initial_model(preset, 42); the initial artifact is NOT loaded.
 Every value here comes from synthetic point clouds; s_value is a synthetic-input loss, not a formal-run value.
@@ -13,26 +15,30 @@ Synthetic point order is spatially random, unlike real windows (frame order): us
 compare modes with each other, never as real-data times.
 
 Phases, per preset and synthetic video (all videos are non-empty; every window has >= 768 points):
-  verify  (SP-R1/R2) checkpoint early stop OFF:
+  verify  checkpoint early stop OFF:
             m1_full      model.forward_video(use_checkpoint=True)                    -> reference
             memo_verify  checkpoint whose recompute replays the geometry indices recorded in the first forward
                          AND re-runs the geometry ops, comparing type, tuple length, shape, dtype, device, value.
           Pass needs: no memo error, every window replayed exactly once to the end (consumed == recorded),
-          logits bitwise equal to m1_full, s_value equal, gradient key sets equal and every gradient finite.
+          logits bitwise equal to m1_full, s_value equal, and on both sides a finite gradient of the expected
+          shape and dtype for EVERY trainable parameter (a missing gradient is never dropped, SP2-R1).
           Any failure stops the whole probe (status verify_failed) before any speed measurement.
-  speed   (SP-R1) checkpoint early stop ON (torch default = the formal runs' setting):
-            m1    the formal path (reference)
+  speed   checkpoint early stop ON (torch default = the formal runs' setting):
+            m1    the formal path (reference; its rep 1 gradients are checked before they become the reference)
             memo  the replay prototype (no re-run of the geometry ops); a truncated recompute is not a failure,
                   the replayed range (consumed / recorded) is recorded
-            none  model.forward_video(use_checkpoint=False), only when the estimate fits (SP-R5)
+            none  model.forward_video(use_checkpoint=False), only when the estimate fits
           rep 0 is a warm-up. m1 rep 2 vs rep 1 is the sequential-vs-sequential control at one step (needs
-          --repeats >= 2; otherwise recorded as not_measured). Gradient comparisons are against m1 rep 1.
+          repeats >= 2; otherwise recorded as not_measured). Gradient comparisons are against m1 rep 1.
+          grads status ok means "comparable", not "numerically equivalent".
   micro   CUDA time of FPS, ball query and three_nn at the window sizes given.
   profile torch.profiler table (top 40 by device time) of one m1 step, early stop ON, one chosen video.
 
-Output (SP-R3): the JSONL file is created exclusively (it must not exist) BEFORE any GPU work, and every row is
-written and fsynced as soon as it exists; a failure, an OOM or a TERM writes a failure row and an end row. No
-absolute path and no command line is recorded: only the parsed configuration and the output's base name.
+Output: the JSONL file is created exclusively (it must not exist) BEFORE any GPU work, and every row is written
+and fsynced as soon as it exists; a failure, an OOM or a TERM writes a failure row and an end row. No absolute
+path, no command line and no process name is recorded or printed: only the fixed configuration, the output's
+base name and counts. The header holds the SHA-256 of this script, of the launcher and of 11 sources; the main
+stage starts only when the trial record passes check_record() with the same hashes (SP2-R2).
 
 The memo prototype lives ONLY in this file (it replaces instance/module attributes at run time). It does not
 modify Stage5 or OpenPoints files. Wrappers are installed before the first step, so every mode pays the same
@@ -56,16 +62,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-SCHEMA = "s5_19_speed_probe_v2"
-REPO = Path(__file__).resolve().parents[3]  # docs/stage5/s5-19/<this file> -> repository root
+SCHEMA = "s5_19_speed_probe_v3"
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]  # docs/stage5/s5-19 -> repository root
 STAGE5 = REPO / "Stage5"
+LAUNCHER = HERE / "stage5_s5_19_speed_probe_run.sh"
 PRESETS = ("C0", "C1-1", "C1-2", "C1-3", "C1-4", "C2-1", "C2-2", "C2-3", "C2-4")
 SPEED_MODES = ("m1", "memo", "none")
-STAGES = ("trial", "main")
 MIN_WINDOW_POINTS = 768  # adapter.MIN_POINTS_FP_NEIGHBORS: smaller windows stop before any custom op
 MAX_REPEATS = 10
 BYTES_PER_POINT_NO_CKPT = 12_346  # R-3: 28.4 GiB / ~2.47M points. An estimate from a record, NOT a bound.
 NONE_FREE_FRACTION = 0.9  # mode none also needs estimate <= this fraction of the free device memory
+MICRO_OPS = ("fps_n_to_n/4", "ball_query_r0.1_k32", "three_nn_n_from_n/4")
+# Trainable parameters that may legitimately get no gradient, by preset. Empty: every trainable parameter must
+# get one. An entry may only come from an explicit, reviewed reason (preset / path), never from what a run saw.
+EXPECTED_NO_GRAD: dict[str, frozenset[str]] = {}
 SOURCES = (  # hashed into the header (relative to the repository root)
     "Stage5/stage5/s519/model.py", "Stage5/stage5/s519/adapter.py", "Stage5/stage5/s519/context.py",
     "Stage5/stage5/s519/loss.py", "Stage5/stage5/s519/config.py", "Stage5/stage5/s519/presets.py",
@@ -75,6 +86,20 @@ SOURCES = (  # hashed into the header (relative to the repository root)
     "Stage5/external/PointNeXt/openpoints/models/layers/subsample.py",
     "Stage5/external/PointNeXt/openpoints/models/layers/upsampling.py",
 )
+TRIAL_CONFIG: dict[str, Any] = {
+    "stage": "trial", "presets": ["C0", "C1-1"], "modes": ["m1", "memo", "none"], "repeats": 1,
+    "window_sizes": [52266], "videos": [[52266, 52266, 52266]], "no_ckpt_budget_gib": 12.0,
+    "profile": True, "profile_video": 0, "micro": True, "out_name": "trial.jsonl",
+}
+MAIN_CONFIG: dict[str, Any] = {
+    "stage": "main", "presets": ["C0", "C1-1", "C2-1", "C1-4"], "modes": ["m1", "memo", "none"], "repeats": 3,
+    "window_sizes": [52266, 120000, 165000, 189970],
+    "videos": [[165000] * 3, [165000] * 8,
+               [189970, 180000, 170000, 165000, 165000, 165000, 165000, 165000, 165000, 165000, 160000, 160000,
+                150000, 150000, 120000]],
+    "no_ckpt_budget_gib": 12.0, "profile": True, "profile_video": 0, "micro": True, "out_name": "main.jsonl",
+}
+CONFIGS = {"trial": TRIAL_CONFIG, "main": MAIN_CONFIG}
 EXIT = {"ok": 0, "error": 1, "usage": 2, "refused": 3, "verify_failed": 4, "step_failed": 5, "terminated": 6}
 
 
@@ -107,47 +132,41 @@ def scrub(message: str, limit: int = 400) -> str:
 
 
 # ----------------------------------------------------------------------------------------------- config
-def parse_sizes(text: str, what: str) -> list[int]:
-    try:
-        sizes = [int(part) for part in text.split(",")]
-    except ValueError as error:
-        raise ValueError(f"{what}: not a comma-separated list of integers") from error
-    if not sizes:
-        raise ValueError(f"{what}: empty")
-    for n in sizes:
-        if n < MIN_WINDOW_POINTS:
-            raise ValueError(f"{what}: window size {n} < {MIN_WINDOW_POINTS}")
-    return sizes
-
-
-def build_config(args: argparse.Namespace) -> dict[str, Any]:
+def validate_config(config: dict[str, Any]) -> None:
     """Every check that needs no GPU (SP-R4). Raises ValueError with the reason."""
-    if args.stage not in STAGES:
-        raise ValueError(f"--stage must be one of {STAGES}")
-    presets = args.presets.split(",")
-    if not presets or len(set(presets)) != len(presets) or any(p not in PRESETS for p in presets):
-        raise ValueError(f"--presets: unknown or repeated preset in {presets!r}; allowed {PRESETS}")
-    modes = args.modes.split(",")
-    if len(set(modes)) != len(modes) or any(m not in SPEED_MODES for m in modes):
-        raise ValueError(f"--modes: unknown or repeated mode in {modes!r}; allowed {SPEED_MODES}")
-    if modes[0] != "m1":
-        raise ValueError("--modes must start with m1 (the reference of the speed phase)")
-    if not isinstance(args.repeats, int) or not 1 <= args.repeats <= MAX_REPEATS:
-        raise ValueError(f"--repeats must be an integer in 1..{MAX_REPEATS}")
-    window_sizes = parse_sizes(args.window_sizes, "--window-sizes")
-    videos = [parse_sizes(v, "--video") for v in args.video] if args.video else [window_sizes]
-    budget = args.no_ckpt_budget_gib
-    if not isinstance(budget, float) or not math.isfinite(budget) or budget <= 0:
-        raise ValueError("--no-ckpt-budget-gib must be a finite number > 0")
-    if args.profile and not 0 <= args.profile_video < len(videos):
-        raise ValueError(f"--profile-video must index one of the {len(videos)} videos")
-    out = Path(args.out)
-    return {
-        "stage": args.stage, "presets": presets, "modes": modes, "repeats": args.repeats,
-        "window_sizes": window_sizes, "videos": videos, "no_ckpt_budget_gib": budget,
-        "profile": bool(args.profile), "profile_video": args.profile_video if args.profile else None,
-        "micro": not args.skip_micro, "out_name": out.name,
-    }
+    if config.get("stage") not in CONFIGS:
+        raise ValueError(f"stage must be one of {tuple(CONFIGS)}")
+    presets = config.get("presets")
+    if not isinstance(presets, list) or not presets or len(set(presets)) != len(presets) \
+            or any(p not in PRESETS for p in presets):
+        raise ValueError(f"presets: unknown, repeated or empty in {presets!r}; allowed {PRESETS}")
+    modes = config.get("modes")
+    if not isinstance(modes, list) or len(set(modes)) != len(modes) or any(m not in SPEED_MODES for m in modes):
+        raise ValueError(f"modes: unknown or repeated in {modes!r}; allowed {SPEED_MODES}")
+    if not modes or modes[0] != "m1":
+        raise ValueError("modes must start with m1 (the reference of the speed phase)")
+    repeats = config.get("repeats")
+    if type(repeats) is not int or not 1 <= repeats <= MAX_REPEATS:
+        raise ValueError(f"repeats must be an integer in 1..{MAX_REPEATS}")
+    videos = config.get("videos")
+    for what, groups in (("window_sizes", [config.get("window_sizes")]), ("videos", videos)):
+        if not isinstance(groups, list) or not groups:
+            raise ValueError(f"{what}: empty")
+        for sizes in groups:
+            if not isinstance(sizes, list) or not sizes:
+                raise ValueError(f"{what}: an empty list")
+            for n in sizes:
+                if type(n) is not int or n < MIN_WINDOW_POINTS:
+                    raise ValueError(f"{what}: window size {n!r} is not an integer >= {MIN_WINDOW_POINTS}")
+    budget = config.get("no_ckpt_budget_gib")
+    if type(budget) is not float or not math.isfinite(budget) or budget <= 0:
+        raise ValueError("no_ckpt_budget_gib must be a finite float > 0")
+    if type(config.get("profile")) is not bool or type(config.get("micro")) is not bool:
+        raise ValueError("profile and micro must be booleans")
+    if config["profile"] and not (type(config.get("profile_video")) is int and 0 <= config["profile_video"] < len(videos)):
+        raise ValueError(f"profile_video must index one of the {len(videos)} videos")
+    if config.get("out_name") != f"{config['stage']}.jsonl":
+        raise ValueError("out_name must be <stage>.jsonl")
 
 
 def none_guard(sum_n: int, budget_gib: float, free_bytes: int) -> dict[str, Any]:
@@ -190,6 +209,19 @@ def sha256_file(path: Path) -> str | None:
         return hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError:
         return None
+
+
+def provenance(script: Path | None = None, launcher: Path | None = None, repo: Path | None = None) -> dict[str, Any]:
+    """SHA-256 of this script, the launcher and the sources. Raises ProbeStop when any hash is unavailable."""
+    repo = repo or REPO
+    record = {"script_sha256": sha256_file(script or Path(__file__).resolve()),
+              "launcher_sha256": sha256_file(launcher or LAUNCHER),
+              "sources_sha256": {rel: sha256_file(repo / rel) for rel in SOURCES}}
+    missing = [k for k in ("script_sha256", "launcher_sha256") if record[k] is None]
+    missing += [rel for rel, h in record["sources_sha256"].items() if h is None]
+    if missing:
+        raise ProbeStop("refused", "hash_unavailable", {"missing": len(missing)})
+    return record
 
 
 def finite_or_none(value: float | None) -> float | None:
@@ -435,28 +467,51 @@ def forward_video_memo(model: Any, windows: list[dict[str, Any]], verify: bool) 
 
 
 # ------------------------------------------------------------------------------------------ comparisons
-def compare_grads(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
-    """Gradients (name -> CPU tensor) of one step against a reference. status invalid when the key sets differ,
-    a gradient is missing or non-finite, or a relative difference is not finite; per-parameter values are kept
-    (the global L2 alone never certifies every parameter)."""
-    reasons: list[str] = []
-    if not b:
-        reasons.append("reference_empty")
-    if set(a) != set(b):
-        reasons.append("key_sets_differ")
-    common = sorted(set(a) & set(b))
-    for name in common:
-        for side, grads in (("a", a), ("b", b)):
-            if grads[name] is None:
-                reasons.append(f"none:{side}")
-            elif not bool(grads[name].isfinite().all()):
-                reasons.append(f"non_finite:{side}")
+def expected_grad_names(model: Any, preset: str) -> list[str]:
+    """Every trainable parameter, minus an explicit reviewed exclusion (EXPECTED_NO_GRAD, empty by default)."""
+    excluded = EXPECTED_NO_GRAD.get(preset, frozenset())
+    return sorted(n for n, p in model.named_parameters() if p.requires_grad and n not in excluded)
+
+
+def collect_grads(model: Any) -> dict[str, Any]:
+    """name -> CPU copy of the gradient, or None, for EVERY trainable parameter (SP2-R1: None is never dropped)."""
+    return {n: (p.grad.detach().to("cpu", copy=True) if p.grad is not None else None)
+            for n, p in model.named_parameters() if p.requires_grad}
+
+
+def grad_problems(grads: dict[str, Any], expected: list[str]) -> list[str]:
+    """Problems of one gradient set against the expected names: key set, missing (None), non-finite."""
+    problems = []
+    if not expected:
+        problems.append("expected_empty")
+    if set(grads) - set(expected):
+        problems.append("unexpected_keys")
+    if any(grads.get(n) is None for n in expected):
+        problems.append("missing")
+    if any(grads.get(n) is not None and not bool(grads[n].isfinite().all()) for n in expected):
+        problems.append("non_finite")
+    return problems
+
+
+def compare_grads(a: dict[str, Any], b: dict[str, Any], expected: list[str]) -> dict[str, Any]:
+    """Gradients of one step against a reference, both checked against the expected names. status invalid when a
+    side has a missing, unexpected or non-finite gradient, a shape or dtype differs (checked before any
+    subtraction, so broadcasting never hides it), or a relative difference is not finite. ok means comparable."""
+    reasons = [f"{side}:{p}" for side, g in (("a", a), ("b", b)) for p in grad_problems(g, expected)]
+    missing = sorted({n for n in expected if a.get(n) is None or b.get(n) is None})
+    if not reasons:
+        for name in expected:
+            if tuple(a[name].shape) != tuple(b[name].shape):
+                reasons.append("shape_differs")
+            if a[name].dtype != b[name].dtype:
+                reasons.append("dtype_differs")
     if reasons:
-        return {"status": "invalid", "reasons": sorted(set(reasons)), "params": len(common)}
+        return {"status": "invalid", "reasons": sorted(set(reasons)), "expected": len(expected),
+                "missing_count": len(missing), "missing_first": missing[:5]}
     num = den = 0.0
     per: list[tuple[float, str]] = []
     differing = 0
-    for name in common:
+    for name in expected:
         d2 = float((a[name].double() - b[name].double()).pow(2).sum())
         r2 = float(b[name].double().pow(2).sum())
         num, den = num + d2, den + r2
@@ -469,9 +524,10 @@ def compare_grads(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
     if not math.isfinite(rel) or any(not math.isfinite(v) for v, _ in per):
         reasons.append("relative_not_finite")
     if reasons:
-        return {"status": "invalid", "reasons": sorted(set(reasons)), "params": len(common)}
+        return {"status": "invalid", "reasons": sorted(set(reasons)), "expected": len(expected),
+                "missing_count": 0, "missing_first": []}
     per.sort(reverse=True)
-    return {"status": "ok", "params": len(common), "params_differing": differing, "global_rel_l2": rel,
+    return {"status": "ok", "expected": len(expected), "params_differing": differing, "global_rel_l2": rel,
             "per_param_rel_l2_max": per[0][0] if per else 0.0,
             "per_param_top": [{"name": n, "rel_l2": v} for v, n in per[:5]]}
 
@@ -544,9 +600,7 @@ def video_step(torch: Any, model: Any, windows: list[dict[str, Any]], mode: str,
            "peak_allocated": torch.cuda.max_memory_allocated(device),
            "peak_reserved": torch.cuda.max_memory_reserved(device),
            "s_value": loss.s_value, "z_v": loss.z_v}
-    grads = {n: (p.grad.detach().to("cpu", copy=True) if p.grad is not None else None)
-             for n, p in model.named_parameters() if p.requires_grad}
-    grads = {n: g for n, g in grads.items() if g is not None}
+    grads = collect_grads(model)  # every trainable parameter; None is kept (SP2-R1)
     logits_cpu = [t.detach().to("cpu", copy=True) for t in logits]
     del logits, loss
     model.zero_grad(set_to_none=True)
@@ -583,18 +637,17 @@ def micro(torch: Any, sizes: list[int], device: Any, repeats: int) -> list[dict[
     return rows
 
 
-def verify_case(torch: Any, model: Any, windows: list[dict[str, Any]], device: Any) -> dict[str, Any]:
+def verify_case(torch: Any, model: Any, windows: list[dict[str, Any]], device: Any,
+                expected: list[str]) -> dict[str, Any]:
     """SP-R1/R2: full-replay check with early stop OFF, against m1 with early stop OFF. Raises on failure."""
     ref_row, ref_grads, ref_logits, _ = video_step(torch, model, windows, "m1", device, early_stop=False)
     initial_load(model)
     row, grads, logits, memos = video_step(torch, model, windows, "memo_verify", device, early_stop=False)
     replay = check_replays(memos, require_complete=True)
     logit_cmp = compare_logits(logits, ref_logits)
-    grad_cmp = compare_grads(grads, ref_grads)
-    result = {"reference": {k: ref_row[k] for k in ("forward_s", "backward_s", "total_s", "peak_allocated",
-                                                       "peak_reserved", "checkpoint_early_stop")},
-              "memo_verify": {k: row[k] for k in ("forward_s", "backward_s", "total_s", "peak_allocated",
-                                                     "peak_reserved", "checkpoint_early_stop")},
+    grad_cmp = compare_grads(grads, ref_grads, expected)
+    keys = ("forward_s", "backward_s", "total_s", "peak_allocated", "peak_reserved", "checkpoint_early_stop")
+    result = {"reference": {k: ref_row[k] for k in keys}, "memo_verify": {k: row[k] for k in keys},
               **replay, "logits": logit_cmp, "s_value_equal": row["s_value"] == ref_row["s_value"],
               "grads_vs_reference": grad_cmp}
     problems = []
@@ -604,6 +657,8 @@ def verify_case(torch: Any, model: Any, windows: list[dict[str, Any]], device: A
         problems.append("s_value_differs")
     if grad_cmp["status"] != "ok":
         problems.append("grads_invalid")
+    if replay["memo_regions"] != len(windows):
+        problems.append("regions_not_windows")
     if problems:
         raise MemoError(",".join(problems), result)
     return result
@@ -643,14 +698,15 @@ def run_probe(config: dict[str, Any], rec: Recorder) -> None:
             model = build_initial_model(preset, 42).to(device)
             model.train()
             install_memo(model)
+            expected = expected_grad_names(model, preset)
             _INITIAL[id(model)] = {k: v.detach().to("cpu", copy=True) for k, v in model.state_dict().items()}
             for v_index, sizes in enumerate(config["videos"]):
                 case = {"preset": preset, "video": v_index, "windows": len(sizes), "sum_n": sum(sizes)}
                 windows = synthetic_video(torch, sizes, 1000 + v_index, device)
                 where = {"phase": "verify", **case}
                 initial_load(model)
-                rec.write({"kind": "verify", **case, "status": "pass",
-                           **verify_case(torch, model, windows, device)})
+                rec.write({"kind": "verify", **case, "status": "pass", "expected_grads": len(expected),
+                           **verify_case(torch, model, windows, device, expected)})
                 reference: dict[str, Any] = {}
                 for mode in config["modes"]:
                     for rep in range(config["repeats"] + 1):  # rep 0 = warm-up, recorded and flagged
@@ -666,6 +722,9 @@ def run_probe(config: dict[str, Any], rec: Recorder) -> None:
                         initial_load(model)
                         row, grads, logits, memos = video_step(torch, model, windows, mode, device,
                                                                early_stop=True)
+                        problems = grad_problems(grads, expected)
+                        if problems:  # also guards m1 rep 1 before it becomes the reference
+                            raise ProbeStop("step_failed", "grads_invalid", {"grad_problems": problems})
                         if mode == "memo":
                             row.update(check_replays(memos, require_complete=False))
                         if mode == "none":
@@ -673,7 +732,7 @@ def run_probe(config: dict[str, Any], rec: Recorder) -> None:
                         if mode == "m1" and rep == 1:
                             reference = {"grads": grads, "logits": logits, "s_value": row["s_value"]}
                         elif reference:
-                            grad_cmp = compare_grads(grads, reference["grads"])
+                            grad_cmp = compare_grads(grads, reference["grads"], expected)
                             row["grads_vs_m1_rep1"] = grad_cmp
                             row["logits_vs_m1_rep1"] = compare_logits(logits, reference["logits"])
                             row["s_value_equal_m1_rep1"] = row["s_value"] == reference["s_value"]
@@ -688,7 +747,7 @@ def run_probe(config: dict[str, Any], rec: Recorder) -> None:
                         del grads, logits, memos
                 if config["repeats"] < 2:
                     rec.write({"kind": "control", **case, "status": "not_measured",
-                               "why": "the m1 rep 2 vs rep 1 control needs --repeats >= 2"})
+                               "why": "the m1 rep 2 vs rep 1 control needs repeats >= 2"})
                 if config["profile"] and v_index == config["profile_video"]:
                     where = {"phase": "profile", **case}
                     from torch.profiler import ProfilerActivity, profile
@@ -716,64 +775,236 @@ def run_probe(config: dict[str, Any], rec: Recorder) -> None:
                         {**where, "error_type": type(error).__name__, "message": scrub(str(error))}) from error
 
 
-# ------------------------------------------------------------------------------------------- trial check
-def check_trial(path: Path) -> list[str]:
-    """The main stage may start only after a trial whose record ends with status ok and has a passing verify
-    row for every (preset, video) and no failure row. Returns the problems (empty = ok). No torch needed."""
-    try:
-        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    except (OSError, ValueError) as error:
-        return [f"unreadable: {type(error).__name__}"]
-    problems = []
-    if not rows or rows[0].get("kind") != "header" or rows[0].get("schema") != SCHEMA:
-        return ["no_header_or_schema"]
+# ------------------------------------------------------------------------------------------- record check
+ROW_KINDS = {"header", "gpu_gate", "runtime", "micro", "verify", "step", "control", "profile", "end"}
+
+
+def _positive_finite(value: Any) -> bool:
+    return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+
+def check_record(rows: list[dict[str, Any]], config: dict[str, Any], prov: dict[str, Any] | None) -> list[str]:
+    """SP2-R2: a record of a completed stage against its FIXED configuration (not against what its header says):
+    seq, one header (schema, config, provenance) and one end (ok), the gate and runtime rows, every micro row,
+    one passing verify row per case with its internal checks, every speed step (allowed skip: mode none only,
+    ending that mode), the control and profile rows, and nothing else. Returns problem tokens (empty = ok)."""
+    problems: list[str] = []
+    if not rows:
+        return ["empty"]
+    if [r.get("seq") for r in rows] != list(range(len(rows))):
+        problems.append("seq")
+    kinds = [r.get("kind") for r in rows]
+    if any(k not in ROW_KINDS for k in kinds):
+        problems.append("unknown_or_failure_row")
     header = rows[0]
-    if header.get("config", {}).get("stage") != "trial":
-        problems.append("not_a_trial")
-    if rows[-1].get("kind") != "end" or rows[-1].get("status") != "ok":
+    if kinds[0] != "header" or kinds.count("header") != 1 or header.get("schema") != SCHEMA:
+        return problems + ["header"]
+    if header.get("config") != config:
+        problems.append("config_differs")
+    for key in ("script_sha256", "launcher_sha256", "sources_sha256"):
+        value = header.get(key)
+        if value is None or (key == "sources_sha256" and (not isinstance(value, dict) or None in value.values())):
+            problems.append("provenance_missing")
+            break
+    else:
+        if prov is not None and any(header.get(k) != prov[k] for k in ("script_sha256", "launcher_sha256",
+                                                                         "sources_sha256")):
+            problems.append("provenance_differs")
+    end = rows[-1]
+    if kinds[-1] != "end" or kinds.count("end") != 1 or end.get("status") != "ok" or end.get("exit_code") != 0:
         problems.append("end_not_ok")
-    if any(r.get("kind") == "failure" for r in rows):
-        problems.append("failure_row")
-    config = header.get("config", {})
-    wanted = {(p, v) for p in config.get("presets", []) for v in range(len(config.get("videos", [])))}
-    passed = {(r.get("preset"), r.get("video")) for r in rows if r.get("kind") == "verify" and r.get("status") == "pass"}
-    if not wanted or wanted - passed:
-        problems.append("verify_missing")
-    return problems
+    gates = [r for r in rows if r.get("kind") == "gpu_gate"]
+    if len(gates) != 1 or gates[0].get("ok") is not True:
+        problems.append("gpu_gate")
+    if kinds.count("runtime") != 1:
+        problems.append("runtime")
+    micro_rows = [r for r in rows if r.get("kind") == "micro"]
+    want_micro = {(op, n) for n in config["window_sizes"] for op in MICRO_OPS} if config["micro"] else set()
+    got_micro = [(r.get("op"), r.get("n")) for r in micro_rows]
+    if len(got_micro) != len(set(got_micro)) or set(got_micro) != want_micro \
+            or any(not _positive_finite(r.get("seconds_median")) for r in micro_rows):
+        problems.append("micro")
+    seen_steps: set[tuple[Any, ...]] = set()
+    expected_rows = 3 + len(want_micro) + 1  # header, gate, runtime, micro, end
+    for preset in config["presets"]:
+        for v_index, sizes in enumerate(config["videos"]):
+            case = (preset, v_index)
+            verify = [r for r in rows if r.get("kind") == "verify" and (r.get("preset"), r.get("video")) == case]
+            expected_rows += 1
+            if len(verify) != 1 or not _verify_ok(verify[0], len(sizes)):
+                problems.append("verify")
+            for mode in config["modes"]:
+                steps = sorted((r for r in rows if r.get("kind") == "step"
+                                and (r.get("preset"), r.get("video"), r.get("mode")) == (*case, mode)),
+                               key=lambda r: r.get("rep", -1))
+                reps = [r.get("rep") for r in steps]
+                for r in steps:
+                    seen_steps.add((*case, mode, r.get("rep")))
+                expected_rows += len(steps)
+                full = list(range(config["repeats"] + 1))
+                skipped = [r for r in steps if r.get("skipped")]
+                if skipped:
+                    ok = mode == "none" and len(skipped) == 1 and steps[-1] is skipped[0] \
+                        and reps == list(range(len(steps))) and skipped[0].get("skip_reasons")
+                else:
+                    ok = reps == full
+                if not ok:
+                    problems.append("steps")
+                for r in steps:
+                    if not r.get("skipped") and not _step_ok(r, mode):
+                        problems.append("step_content")
+            controls = [r for r in rows if r.get("kind") == "control" and (r.get("preset"), r.get("video")) == case]
+            if config["repeats"] < 2:
+                expected_rows += 1
+                if len(controls) != 1 or controls[0].get("status") != "not_measured":
+                    problems.append("control")
+            elif controls or not any(r.get("kind") == "step" and (r.get("preset"), r.get("video"), r.get("mode"),
+                                                                  r.get("rep")) == (*case, "m1", 2)
+                                     and r.get("control") == "sequential_vs_sequential_one_step" for r in rows):
+                problems.append("control")
+            profiles = [r for r in rows if r.get("kind") == "profile" and (r.get("preset"), r.get("video")) == case]
+            want_profile = 1 if config["profile"] and v_index == config["profile_video"] else 0
+            expected_rows += want_profile
+            if len(profiles) != want_profile or any(not r.get("table") or r.get("checkpoint_early_stop") is not True
+                                                    for r in profiles):
+                problems.append("profile")
+    if len(rows) != expected_rows:
+        problems.append("row_count")
+    return sorted(set(problems))
+
+
+def _verify_ok(row: dict[str, Any], windows: int) -> bool:
+    items = row.get("memo_items")
+    return (row.get("status") == "pass" and row.get("logits", {}).get("equal") is True
+            and row.get("s_value_equal") is True and row.get("grads_vs_reference", {}).get("status") == "ok"
+            and row.get("memo_regions") == windows and type(items) is int and items > 0
+            and row.get("memo_items_replayed") == items and row.get("memo_items_verified") == items
+            and row.get("memo_regions_truncated") == 0
+            and row.get("reference", {}).get("checkpoint_early_stop") is False
+            and row.get("memo_verify", {}).get("checkpoint_early_stop") is False)
+
+
+def _step_ok(row: dict[str, Any], mode: str) -> bool:
+    rep = row.get("rep")
+    ok = (row.get("checkpoint_early_stop") is True and _positive_finite(row.get("total_s"))
+          and row.get("warmup") == (rep == 0))
+    compared = not (mode == "m1" and rep in (0, 1))
+    if compared:
+        ok = ok and row.get("grads_vs_m1_rep1", {}).get("status") == "ok"
+    if mode == "memo":
+        items = row.get("memo_items")
+        ok = ok and row.get("logits_vs_m1_rep1", {}).get("equal") is True and type(items) is int and items > 0 \
+            and type(row.get("memo_items_replayed")) is int and 0 <= row["memo_items_replayed"] <= items
+    return ok
+
+
+def read_rows(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def check_trial(path: Path, prov: dict[str, Any] | None) -> list[str]:
+    """The main stage may start only after a complete, passing trial made by the same code (prov)."""
+    try:
+        rows = read_rows(path)
+    except (OSError, ValueError) as error:
+        return [f"unreadable:{type(error).__name__}"]
+    return check_record(rows, TRIAL_CONFIG, prov)
+
+
+# ------------------------------------------------------------------------------------------- time check
+TIME_KEYS = ("start", "end", "used", "limit", "rc", "record_sha256")
+
+
+def main_limit(time_path: Path, trial_path: Path, *, budget: int, grace: int, trial_limit: int, main_min: int,
+               slack: int = 2) -> tuple[int | None, list[str]]:
+    """SP2-R3: the trial's time record must be complete and consistent before the remaining budget is used.
+    Keys unique and complete, values non-negative integers, used = end - start, limit = the fixed trial limit,
+    used <= limit + grace + slack (whole-second clock), rc 0, record_sha256 = the trial record's hash.
+    Returns (main TERM limit = budget - used - grace, problems)."""
+    for value in (budget, grace, trial_limit, main_min, slack):
+        if type(value) is not int or value < 0:
+            return None, ["bad_parameter"]
+    try:
+        lines = time_path.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        return None, [f"time_unreadable:{type(error).__name__}"]
+    values: dict[str, str] = {}
+    problems: list[str] = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) != 2 or parts[0] not in TIME_KEYS:
+            problems.append("time_bad_line")
+            continue
+        if parts[0] in values:
+            problems.append("time_duplicate_key")
+        values[parts[0]] = parts[1]
+    if set(values) != set(TIME_KEYS):
+        problems.append("time_missing_key")
+    if problems:
+        return None, sorted(set(problems))
+    numbers: dict[str, int] = {}
+    for key in ("start", "end", "used", "limit", "rc"):
+        if not re.fullmatch(r"[0-9]+", values[key]):
+            return None, ["time_not_non_negative_integer"]
+        numbers[key] = int(values[key])
+    if numbers["end"] < numbers["start"] or numbers["used"] != numbers["end"] - numbers["start"]:
+        problems.append("time_used_inconsistent")
+    if numbers["limit"] != trial_limit:
+        problems.append("time_limit_differs")
+    if numbers["used"] > trial_limit + grace + slack:
+        problems.append("time_over_limit")
+    if numbers["rc"] != 0:
+        problems.append("trial_rc_not_zero")
+    if not re.fullmatch(r"[0-9a-f]{64}", values["record_sha256"]) or values["record_sha256"] != sha256_file(trial_path):
+        problems.append("trial_record_hash_differs")
+    limit = budget - numbers["used"] - grace
+    if limit < main_min:
+        problems.append("remaining_under_minimum")
+    return (None, problems) if problems else (limit, [])
 
 
 # ------------------------------------------------------------------------------------------------- main
 def make_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--stage", choices=tuple(CONFIGS), default=None, help="trial or main (fixed settings)")
+    ap.add_argument("--out", default=None, help="new <stage>.jsonl (must not exist)")
+    ap.add_argument("--trial", default=None, help="main: the trial record; --main-limit: the trial record")
     ap.add_argument("--check-trial", default=None, help="only check a trial record (no GPU, no output)")
-    ap.add_argument("--stage", default=None, help="trial or main (recorded)")
-    ap.add_argument("--out", default=None, help="new JSONL file for the results (must not exist)")
-    ap.add_argument("--presets", default="C0,C2-1", help="comma-separated presets")
-    ap.add_argument("--window-sizes", default="52266,120000,165000,189970",
-                    help="points per window for micro and the default video")
-    ap.add_argument("--video", action="append", default=None,
-                    help="one synthetic video as comma-separated window sizes (repeatable)")
-    ap.add_argument("--modes", default="m1,memo,none", help="speed-phase modes, starting with m1")
-    ap.add_argument("--repeats", type=int, default=3)
-    ap.add_argument("--no-ckpt-budget-gib", type=float, default=20.0,
-                    help="mode none runs only when sum(N) * 12,346 B (an estimate) fits this and 90%% of free memory")
-    ap.add_argument("--profile", action="store_true", help="torch.profiler table for one m1 step")
-    ap.add_argument("--profile-video", type=int, default=0, help="index of the video to profile")
-    ap.add_argument("--skip-micro", action="store_true")
+    ap.add_argument("--main-limit", default=None, help="only print the main TERM limit from the trial time file")
+    for name in ("--budget", "--grace", "--trial-limit", "--main-min"):
+        ap.add_argument(name, type=int, default=None)
     return ap
 
 
 def main(argv: list[str] | None = None) -> int:
     args = make_parser().parse_args(argv)
     if args.check_trial is not None:
-        problems = check_trial(Path(args.check_trial))
+        try:
+            prov = provenance()
+        except ProbeStop:
+            print("trial_not_ok: hash_unavailable")
+            return EXIT["refused"]
+        problems = check_trial(Path(args.check_trial), prov)
         print("trial_ok" if not problems else "trial_not_ok: " + ",".join(problems))
         return 0 if not problems else EXIT["refused"]
+    if args.main_limit is not None:
+        if args.trial is None or None in (args.budget, args.grace, args.trial_limit, args.main_min):
+            print("refused: --trial, --budget, --grace, --trial-limit and --main-min are required")
+            return EXIT["usage"]
+        limit, problems = main_limit(Path(args.main_limit), Path(args.trial), budget=args.budget,
+                                     grace=args.grace, trial_limit=args.trial_limit, main_min=args.main_min)
+        print(limit if limit is not None else "refused: " + ",".join(problems))
+        return 0 if limit is not None else EXIT["refused"]
     if args.out is None or args.stage is None:
         print("--stage and --out are required", file=sys.stderr)
         return EXIT["usage"]
+    config = CONFIGS[args.stage]
     try:
-        config = build_config(args)
+        validate_config(config)
+        if Path(args.out).name != config["out_name"]:
+            raise ValueError(f"--out must be named {config['out_name']}")
+        if (args.stage == "main") != (args.trial is not None):
+            raise ValueError("--trial is required for main and only for main")
     except ValueError as error:
         print(f"usage: {error}", file=sys.stderr)
         return EXIT["usage"]
@@ -793,16 +1024,24 @@ def main(argv: list[str] | None = None) -> int:
     try:
         for s in previous:
             signal.signal(s, on_signal)
-        script = Path(__file__).resolve()
-        rec.write({"kind": "header", "schema": SCHEMA, "run_id": f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_{os.getpid()}",
-                   "started_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                   "script_sha256": sha256_file(script),
-                   "sources_sha256": {rel: sha256_file(REPO / rel) for rel in SOURCES}, "config": config})
+        header = {"kind": "header", "schema": SCHEMA,
+                  "run_id": f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_{os.getpid()}",
+                  "started_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "config": config}
+        try:
+            prov = provenance()
+        except ProbeStop:
+            rec.write(header)
+            raise
+        rec.write({**header, **prov})
+        if args.stage == "main":
+            problems = check_trial(Path(args.trial), prov)
+            if problems:
+                raise ProbeStop("refused", "trial_not_ok", {"problems": problems})
         others = other_gpu_processes()
         rec.write({"kind": "gpu_gate", "ok": not others, "other_entries": len(others),
                    "nvidia_smi_failed": any(o.startswith("nvidia-smi failed") for o in others)})
         if others:
-            print("GPU is not free or nvidia-smi failed; refusing to run:\n  " + "\n  ".join(others), file=sys.stderr)
+            print(f"GPU is not free or nvidia-smi failed ({len(others)} entries); refusing to run", file=sys.stderr)
             raise ProbeStop("refused", "gpu_not_free")
         run_probe(config, rec)
         status = "ok"

@@ -3,9 +3,9 @@
 | 項目 | 内容 |
 | --- | --- |
 | 作成日 | 2026-11-10 JST（段階IIの実行中に作成） |
-| 版 | 6（報告書§305のSP-R1〜R5を本体の実装チャットがscript案に反映し、外側の実行手順`stage5_s5_19_speed_probe_run.sh`とCPU検査`stage5_s5_19_speed_probe_test.py`を加えた（報告書§306）。§9.5を追加し、§9.3の実行コマンドを§9.5に置き換え、§9.4・§12・状態を更新）。版5（段階IIの完了後、本体の実装チャットが`docs/stage5/s5-19/`へ移した（報告書§304）。script案は[`stage5_s5_19_speed_probe.py`](stage5_s5_19_speed_probe.py)に移し、置き場所に合わせてStage5のpathの1行（`parents[2]`→`parents[3]`）とdocstringの2行だけを変えた。§9.3・§12・§14.3と冒頭の状態を更新。内容の判断は変えていない）。版4（本体チャットの確認による指摘4件を反映：script案のopenpointsのimport、memoの再生の終わりの検査とcheckpointのearly stop、§9.3のpython、§9.1の合成の点の並びの注意。§9・§12・§13・§14.2）。版3（Q5の実機の結果`True False highest`を§6.1・§11・§13・§14.2へ追記）。版2：§11にQ1〜Q6のユーザー回答を反映し、本体チャットへの伝達事項を§14に追加。script案の二重wrapの不具合を修正（§12））。版1：初版 |
+| 版 | 7（報告書§308のSP2-R1〜R4を本体の実装チャットが反映した（報告書§309）。§9.5に版3のscriptの変更点と、ユーザーが実行するコマンドを書き、状態と§12を更新）。版6（報告書§305のSP-R1〜R5を本体の実装チャットがscript案に反映し、外側の実行手順`stage5_s5_19_speed_probe_run.sh`とCPU検査`stage5_s5_19_speed_probe_test.py`を加えた（報告書§306）。§9.5を追加し、§9.3の実行コマンドを§9.5に置き換え、§9.4・§12・状態を更新）。版5（段階IIの完了後、本体の実装チャットが`docs/stage5/s5-19/`へ移した（報告書§304）。script案は[`stage5_s5_19_speed_probe.py`](stage5_s5_19_speed_probe.py)に移し、置き場所に合わせてStage5のpathの1行（`parents[2]`→`parents[3]`）とdocstringの2行だけを変えた。§9.3・§12・§14.3と冒頭の状態を更新。内容の判断は変えていない）。版4（本体チャットの確認による指摘4件を反映：script案のopenpointsのimport、memoの再生の終わりの検査とcheckpointのearly stop、§9.3のpython、§9.1の合成の点の並びの注意。§9・§12・§13・§14.2）。版3（Q5の実機の結果`True False highest`を§6.1・§11・§13・§14.2へ追記）。版2：§11にQ1〜Q6のユーザー回答を反映し、本体チャットへの伝達事項を§14に追加。script案の二重wrapの不具合を修正（§12））。版1：初版 |
 | 担当 | S5-19学習高速化調査チャット。判断はユーザーと総括管理チャットが行う。本体の実装チャットが段階IIの後に確認・清書し、`docs/stage5/s5-19/`へ移す（Q1） |
-| 状態 | **静的調査の報告。§305で管理側が静的調査の記録として受入（候補の採用ではない）。測定script案はSP-R1〜R5の修正を反映した版2（§9.5、報告書§306）で、CPU検査の結果・再監査・GPU実行の承認を待つ。** 測定の時間予算（小試行＋本測定で合計最大2時間）はユーザー承認済み（§305.6）。GPU・torchの実行、学習・推論・profileは行っていない |
+| 状態 | **静的調査の報告。§305で静的調査の記録として受入（候補の採用ではない）。測定scriptは§308のSP2-R1〜R4を反映した版3（§9.5、報告書§309）で、CPU検査の実行・再監査・GPU実行の承認を待つ。** 測定の時間予算（小試行＋本測定で合計最大2時間）はユーザー承認済み（§305.6）、`none`の推定予算12 GiBは§308で採用。GPU・torchの実行、学習・推論・profileは行っていない |
 | 基点のcommit | `694031e`。固定source `75b794d`との差は`Stage5/checks/real_h5/s5_19_real_pins.json`の1件だけ（`git diff --stat`で確認）。読んだ`Stage5/`のコードは固定sourceと同じ内容 |
 
 **読み方：**
@@ -394,13 +394,13 @@ C1のMean ContextとC2のMHAは、自己windowを含め、同じ動画のtoken�
 
 **本測定（`main`）：** C0、C1-1、C2-1、C1-4。3・8・15 windowの動画3つ（§9.1）。速度の段はrep 0〜3、micro 4点数、profileは3 windowの動画。`none`の予算は12 GiBとし、推定では3 windowの動画だけが対象になる（8 window以上はOOMの危険を避けるため記録だけで飛ばす）。所要時間の見込み（推測）は概ね1時間以内。
 
-```bash
-cd /mnt/data/3d_projects/models
-PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
-CUDA_VISIBLE_DEVICES= "$PY" docs/stage5/s5-19/stage5_s5_19_speed_probe_test.py   # CPU検査（いつでも可）
-PY="$PY" bash docs/stage5/s5-19/stage5_s5_19_speed_probe_run.sh trial            # 承認の後。結果を共有する
-PY="$PY" bash docs/stage5/s5-19/stage5_s5_19_speed_probe_run.sh main             # 小試行の確認の後
-```
+**版3のscript（報告書§308のSP2-R1〜R4の反映、報告書§309）：**
+- **SP2-R1：** 勾配は、学習するparameterすべてについて集める（Noneを消さない）。期待するparameterの集合はmodelのparameterから作り、除外は明示の表（`EXPECTED_NO_GRAD`、空）だけで許す。shapeとdtypeの違いは、差を取る前に拒否する。速度の段のm1のrep 1も、欠落と非有限を確かめてから基準にする。
+- **SP2-R2：** 小試行と本測定の設定はscriptの中の固定値（`TRIAL_CONFIG`、`MAIN_CONFIG`）で、コマンドラインからは変えられない。小試行の記録は、固定の設定から組み立てた期待（seq、header・endの一意性、gate、runtime、micro、検証の行とその中身、速度の段のmodeとrepのすべて、許されるskip（`none`だけ）、control、profile、行の数）で照合する。scriptと外側の手順と依存source 11件のhashを記録し、本測定は同じhashの小試行の記録だけを受け付ける。hashが取れなければ止める。
+- **SP2-R3：** 外側の手順の時間の記録は、6つのkeyがそれぞれ1回、負でない整数、used＝end−start、小試行の上限、rc 0、小試行の記録のhashを確かめてから、残りの上限を計算する（scriptの`--main-limit`）。外側の手順の終了コードの取り方を直した（関数の中で`set -e`を戻さない）。偽のprobeと短い上限で、外側の手順の正常・失敗・TERM・KILL・残りの不足・記録の改ざん・既存の記録・dirtyを確かめる合成検査を加えた（`stage5_s5_19_speed_probe_run_test.sh`）。
+- **SP2-R4：** GPUの拒否のときも、標準出力・標準エラーには件数だけを出す。外側の手順はrepositoryからの相対pathだけを出す。コマンドは`$(date +%y%m%d)`で日付を入れ、小試行と本測定を別に実行する（報告書§309.4）。
+
+CPU検査（いつでも可、GPUを使わない）と、承認後の小試行・本測定のコマンドは、報告書§309.4を正本とする。
 
 出力は`.tmp/s5_19_speed/s9/`（Gitの対象外）に置く。外側の手順は、作業ツリーがcleanでなければ拒否する。
 
@@ -441,7 +441,8 @@ PY="$PY" bash docs/stage5/s5-19/stage5_s5_19_speed_probe_run.sh main            
 | `docs/stage5/s5-19/stage5_s5_19_training_speed_survey.md` | 本書（版4までは`.tmp/s5_19_speed/`の下書き） | 報告書§304で提出 |
 | `docs/stage5/s5-19/stage5_s5_19_speed_probe.py` | T7の測定script（T2-aの試作を含む）。版6でSP-R1〜R5を反映した版2（hashは報告書§306）。版5の時点のSHA-256は`2d3b3e7e4291f4eab148e3d4003408982efea8bd82edff09b66e97389d1a7907`（`.tmp`の版4は`8125b260b45281fd2bc61b80ca45682f9f5fffcee9977f47bdb0b19185207e9c`、版2・3は`6139c04e…3206`。版4との差はStage5のpathの深さ1行とdocstringの2行） | `py_compile` OK、未実行。版5は§305で監査済み（SP-R1〜R5）、版2は再監査待ち |
 | `docs/stage5/s5-19/stage5_s5_19_speed_probe_run.sh` | 外側の実行手順（版6で追加、§9.5） | `bash -n` OK、未実行 |
-| `docs/stage5/s5-19/stage5_s5_19_speed_probe_test.py` | CPUの検査（版6で追加、§9.5） | `py_compile` OK。実機での実行待ち |
+| `docs/stage5/s5-19/stage5_s5_19_speed_probe_test.py` | CPUの検査（版6で追加、版7で110件に拡張、§9.5） | `py_compile` OK。実機での実行待ち |
+| `docs/stage5/s5-19/stage5_s5_19_speed_probe_run_test.sh` | 外側の手順の合成検査（版7で追加、28件） | `bash -n` OK。実機での実行待ち |
 
 **版2でのscript案の修正（静的な見直しで見つけた不具合）：**
 - `install_memo`をpresetごとに呼ぶと、moduleのglobal（`group.ball_query`、`upsampling.three_nn`）が二重に包まれていた。二重に包まれると、記録が1回の呼び出しで2件になり、再生は1件ずつ進む。そのため、再生の終わりの件数の検査で例外になっていた。wrapperに印を付け、二重に包まないようにした。
