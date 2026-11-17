@@ -17,6 +17,7 @@ import torch  # noqa: E402
 from stage5.evaluation import provenance as prov  # noqa: E402
 from stage5.evaluation import roles  # noqa: E402
 from stage5.s519.config import active_record, build_training_contract, requested_record  # noqa: E402
+from stage5.s519.geometry_memo import RECOMPUTE_MODES  # noqa: E402
 from stage5.s519.errors import S519Error  # noqa: E402
 from stage5.s519.evaluation import predict_split, split_metrics  # noqa: E402
 from stage5.s519.init import initial_state_hashes  # noqa: E402
@@ -76,6 +77,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--seed", required=True, type=int)
     parser.add_argument("--mode", required=True, choices=("new", "resume"))
     parser.add_argument("--stop_after_epoch", required=True, type=int)
+    parser.add_argument("--recompute", required=True, choices=RECOMPUTE_MODES,
+                        help="execution mode of the M-1 recompute (Policy I-7a); part of the training contract")
     parser.add_argument("--output_root", required=True)
     parser.add_argument("--train_list", required=True)
     parser.add_argument("--val_list", required=True)
@@ -255,8 +258,8 @@ def main(argv: list[str] | None = None) -> int:
         split_manifest_sha256=inputs["split_manifest_sha256"],
         train_identity_sha256=inputs["train_identity_sha256"],
         validation_identity_sha256=inputs["validation_identity_sha256"],
-        base_index_fingerprint=inputs["base_index_fingerprint"])
-    requested = requested_record(preset=args.preset, run_seed=run_seed, overrides={})
+        base_index_fingerprint=inputs["base_index_fingerprint"], recompute=args.recompute)
+    requested = requested_record(preset=args.preset, run_seed=run_seed, recompute=args.recompute, overrides={})
     run_id = logical_run_id(args.preset, run_seed)
     run = RunDirectory(Path(args.output_root) / run_id)
     identity = {"logical_run_id": run_id, "preset": args.preset, "run_seed": run_seed,
@@ -393,7 +396,8 @@ def main(argv: list[str] | None = None) -> int:
             if device.type == "cuda":
                 torch.cuda.reset_peak_memory_stats(device)
             train = train_epoch(model=model, optimizer=optimizer, dataset=train_dataset, index=train_index,
-                                sampler=sampler, epoch=epoch, device=device, use_checkpoint=True)  # M-1 fixed
+                                sampler=sampler, epoch=epoch, device=device, use_checkpoint=True,  # M-1 fixed
+                                geometry_memo=args.recompute == "m1_geometry_memo")  # Policy I-7a
             t1 = time.perf_counter()
             val_prediction = predict_split(model, val_dataset, val_index, device)
             val_metrics = split_metrics(val_prediction)

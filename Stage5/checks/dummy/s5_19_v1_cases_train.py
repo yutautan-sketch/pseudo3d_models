@@ -1019,7 +1019,7 @@ def sr_3(shared, condition):
         first["optimizer"]["betas"].append(0.5)
         second = fixed_training_contract()
         kwargs = dict(run_seed=42, split_manifest="m", split_manifest_sha256="a" * 64, train_identity_sha256="b" * 64,
-                      validation_identity_sha256="c" * 64, base_index_fingerprint="d" * 64)
+                      validation_identity_sha256="c" * 64, base_index_fingerprint="d" * 64, recompute="m1")
         one, two = build_training_contract(**kwargs), build_training_contract(**kwargs)
         one["training_contract"]["window"]["size_frames"] = 32
         return verdict({"fixed_part_unchanged": second["loss"]["class_weight"][0] != 9.0
@@ -1066,7 +1066,9 @@ def prov_1(shared, condition):
             "run_json_identity": info["active_sha256"] == record["active_sha256"]
             and info["training_contract_sha256"] == record["training_contract_sha256"],
             "requested_record": record["requested"] == {"schema": "s519-state-v1", "preset": "C0", "run_seed": SEED,
-                                                        "overrides": {}} == info["base"]["requested"],
+                                                        "recompute": "m1", "overrides": {}}
+            == info["base"]["requested"]
+            and record["training_contract"]["recompute"] == {"mode": "m1", "memo_version": None},
             "active_hash_recomputes": canonical_sha256(record["active"]) == record["active_sha256"],
             "contract_hash_recomputes": canonical_sha256(record["training_contract"])
             == record["training_contract_sha256"],

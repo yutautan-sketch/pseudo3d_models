@@ -89,6 +89,8 @@ ERROR_CODES: frozenset[str] = frozenset(
         "input_check_set_mismatch",
         "input_content_changed",
         "input_check_history_broken",
+        # geometry memo of the M-1 recompute (Policy I-7a, memo plan v3)
+        "geometry_memo_invalid",
     }
 )
 

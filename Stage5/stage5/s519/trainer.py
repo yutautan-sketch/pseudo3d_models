@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import math
 import random
 import time
@@ -10,6 +11,7 @@ import numpy as np
 import torch
 from torch import nn
 
+from . import geometry_memo as memo
 from .config import CLASS_WEIGHT
 from .errors import S519Error
 from .loss import video_loss
@@ -113,11 +115,20 @@ def train_epoch(
     epoch: int,
     device: torch.device,
     use_checkpoint: bool = True,
+    geometry_memo: bool = False,
     on_group_end: Callable[[GroupRecord], None] | None = None,
 ) -> TrainEpochResult:
-    """One epoch over every train_core video in the sampler's order for `epoch`."""
+    """One epoch over every train_core video in the sampler's order for `epoch`.
+
+    geometry_memo (Policy I-7a, `m1_geometry_memo`): the geometry entry points are replaced for this epoch only
+    and restored afterwards; each video gets its own GeometryMemoSession, finalized right after its backward (or
+    when it has none) and therefore before the group's Z_G division, clip and optimizer step."""
     if not isinstance(use_checkpoint, bool):
         raise TypeError("use_checkpoint must be a bool")
+    if not isinstance(geometry_memo, bool):
+        raise TypeError("geometry_memo must be a bool")
+    if geometry_memo and not use_checkpoint:
+        raise S519Error("config_invalid", "geometry_memo needs use_checkpoint=True")
     start = time.perf_counter()
     model.train()
     class_weight = torch.tensor(CLASS_WEIGHT, dtype=torch.float32, device=device)
@@ -126,56 +137,70 @@ def train_epoch(
         raise S519Error("video_index_inconsistent", "the sampler order does not cover the video index")
     groups = visit_groups(order)
     result = TrainEpochResult(epoch=epoch, order_sha256=order_sha256(order))
-    optimizer.zero_grad(set_to_none=True)
-    for group_index, group in enumerate(groups):
-        record = GroupRecord(group_index, list(group), 0, 0.0, 0.0, 0, 0, False,
-                             remainder=len(group) < VISITS_PER_GROUP,
-                             grad_norm_before_clip=None)
-        for h5_index in group:
-            record.visits += 1
-            video = load_video(dataset, index.videos[h5_index])
-            if video.num_windows == 0:
-                record.empty_videos += 1
-                continue
-            batches = [move_window_batch(window.batch, device) for window in video.windows]
-            logits = model.forward_video(batches, use_checkpoint=use_checkpoint)
-            loss = video_loss(logits, batches, class_weight=class_weight)
-            if loss.z_v > 0:
-                record.supervised_videos += 1
-                loss.s_v.backward()  # releases this video's graph (I-6)
-            record.sum_z += loss.z_v
-            record.sum_s += loss.s_value
-            result.windows += loss.windows
-            del logits, loss, batches
-        if record.sum_z > 0:
-            parameters = _gradient_parameters(model)
-            for parameter in parameters:
-                parameter.grad.div_(record.sum_z)  # Z_G division, once per group
-            total_norm = float(torch.nn.utils.clip_grad_norm_(list(model.parameters()), GRAD_CLIP_NORM))
-            if not math.isfinite(total_norm):
-                raise S519Error("non_finite_gradient", "the clipped gradient norm is not finite",
-                                epoch=epoch, group=group_index)
-            record.grad_norm_before_clip = total_norm
-            optimizer.step()
-            record.updated = True
-            result.updates += 1
-        else:
-            # Z_G = 0: no division, clip or step; the update count does not advance (Policy 3.4 item 1).
-            if _gradient_parameters(model):
-                raise S519Error("group_state_invalid", "a zero-denominator group left gradients behind",
-                                epoch=epoch, group=group_index)
-            result.zero_denominator_skips += 1
+    installation = memo.installed(model) if geometry_memo else contextlib.nullcontext()
+    with installation:
         optimizer.zero_grad(set_to_none=True)
-        result.groups += 1
-        result.visits += record.visits
-        result.empty_videos += record.empty_videos
-        result.supervised_videos += record.supervised_videos
-        result.remainder_groups += int(record.remainder)
-        result.sum_s += record.sum_s
-        result.sum_z += record.sum_z
-        result.group_records.append(record)
-        if on_group_end is not None:
-            on_group_end(record)
+        for group_index, group in enumerate(groups):
+            record = GroupRecord(group_index, list(group), 0, 0.0, 0.0, 0, 0, False,
+                                 remainder=len(group) < VISITS_PER_GROUP,
+                                 grad_norm_before_clip=None)
+            for h5_index in group:
+                record.visits += 1
+                video = load_video(dataset, index.videos[h5_index])
+                if video.num_windows == 0:
+                    record.empty_videos += 1
+                    continue
+                batches = [move_window_batch(window.batch, device) for window in video.windows]
+                session = memo.GeometryMemoSession() if geometry_memo else None
+                try:
+                    if session is None:
+                        logits = model.forward_video(batches, use_checkpoint=use_checkpoint)
+                    else:
+                        logits = model.forward_video(batches, use_checkpoint=use_checkpoint, geometry_memo=session)
+                    loss = video_loss(logits, batches, class_weight=class_weight)
+                    if loss.z_v > 0:
+                        record.supervised_videos += 1
+                        loss.s_v.backward()  # releases this video's graph (I-6)
+                    if session is not None:
+                        session.finalize()  # value checks read here: before any division, clip or step
+                except BaseException as error:
+                    if session is not None:
+                        session.release()
+                        session.reraise(error)
+                    raise
+                record.sum_z += loss.z_v
+                record.sum_s += loss.s_value
+                result.windows += loss.windows
+                del logits, loss, batches
+            if record.sum_z > 0:
+                parameters = _gradient_parameters(model)
+                for parameter in parameters:
+                    parameter.grad.div_(record.sum_z)  # Z_G division, once per group
+                total_norm = float(torch.nn.utils.clip_grad_norm_(list(model.parameters()), GRAD_CLIP_NORM))
+                if not math.isfinite(total_norm):
+                    raise S519Error("non_finite_gradient", "the clipped gradient norm is not finite",
+                                    epoch=epoch, group=group_index)
+                record.grad_norm_before_clip = total_norm
+                optimizer.step()
+                record.updated = True
+                result.updates += 1
+            else:
+                # Z_G = 0: no division, clip or step; the update count does not advance (Policy 3.4 item 1).
+                if _gradient_parameters(model):
+                    raise S519Error("group_state_invalid", "a zero-denominator group left gradients behind",
+                                    epoch=epoch, group=group_index)
+                result.zero_denominator_skips += 1
+            optimizer.zero_grad(set_to_none=True)
+            result.groups += 1
+            result.visits += record.visits
+            result.empty_videos += record.empty_videos
+            result.supervised_videos += record.supervised_videos
+            result.remainder_groups += int(record.remainder)
+            result.sum_s += record.sum_s
+            result.sum_z += record.sum_z
+            result.group_records.append(record)
+            if on_group_end is not None:
+                on_group_end(record)
     if result.sum_z <= 0:
         raise S519Error("epoch_zero_supervision", "the epoch has no supervised point (total Z = 0)", epoch=epoch)
     if result.visits != len(index):

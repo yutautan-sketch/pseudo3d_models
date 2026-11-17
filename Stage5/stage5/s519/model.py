@@ -116,46 +116,64 @@ class S519Segmentor(PointNeXtSSegmentor):
         # The existing wrapper forward, unchanged (I-1). Returns [1, N, 2].
         return PointNeXtSSegmentor.forward(self, {"points": points, "features": features})["logits"]
 
-    def forward_video(self, windows: Sequence[Mapping[str, Any]], *, use_checkpoint: bool) -> list[torch.Tensor]:
+    def forward_video(self, windows: Sequence[Mapping[str, Any]], *, use_checkpoint: bool,
+                      geometry_memo: Any = None) -> list[torch.Tensor]:
         """Logits of every window of ONE video, in the given (window_id) order.
 
         `windows` are single-window batches with `points` [1, N, 3] and `features` [1, N, 2] already on the
         model's device. M = 0 returns an empty list (no context, no forward). use_checkpoint is the M-1 switch
         and is passed explicitly by the caller (True for training; False for inference and reference runs):
-        C0 checkpoints the whole window path, C1/C2 region A only."""
+        C0 checkpoints the whole window path, C1/C2 region A only.
+
+        geometry_memo (Policy I-7a, `m1_geometry_memo`): None (M-1 as before) or a GeometryMemoSession of this
+        video, only with use_checkpoint=True. It is passed to the same checkpoint regions as `context_fn`; the
+        caller finalizes it after the backward (trainer)."""
         if not isinstance(use_checkpoint, bool):
             raise TypeError("use_checkpoint must be given explicitly as a bool")
+        if geometry_memo is not None:
+            from .geometry_memo import GeometryMemoSession
+
+            if not isinstance(geometry_memo, GeometryMemoSession) or not use_checkpoint:
+                raise S519Error("config_invalid", "geometry_memo needs a GeometryMemoSession and use_checkpoint=True")
         if self.method == "none":
-            logits = self._forward_video_c0(windows, use_checkpoint)
+            logits = self._forward_video_c0(windows, use_checkpoint, geometry_memo)
         else:
-            logits = self._forward_video_context(windows, use_checkpoint)
+            logits = self._forward_video_context(windows, use_checkpoint, geometry_memo)
         for window, out in zip(windows, logits):
             n_points = window["points"].shape[1]
             if tuple(out.shape) != (1, n_points, self.num_classes):
                 raise S519Error("window_shape_invalid", f"logits shape {tuple(out.shape)} for N={n_points}")
         return logits
 
-    def _forward_video_c0(self, windows: Sequence[Mapping[str, Any]], use_checkpoint: bool) -> list[torch.Tensor]:
+    def _forward_video_c0(self, windows: Sequence[Mapping[str, Any]], use_checkpoint: bool,
+                          geometry_memo: Any = None) -> list[torch.Tensor]:
         logits: list[torch.Tensor] = []
-        for window in windows:
+        for window_index, window in enumerate(windows):
             points, features = window["points"], window["features"]
             # Small-window, shape, dtype and finiteness checks run before any sampling / custom op (I-4).
             check_window_input(points, features, feature_dim=self.feature_dim)
-            if use_checkpoint:
+            if use_checkpoint and geometry_memo is not None:
+                logits.append(checkpoint(self._c0_window, points, features, use_reentrant=False,
+                                         context_fn=geometry_memo.context_fn(window_index, "full")))
+            elif use_checkpoint:
                 logits.append(checkpoint(self._c0_window, points, features, use_reentrant=False))
             else:
                 logits.append(self._c0_window(points, features))
         return logits
 
-    def _forward_video_context(self, windows: Sequence[Mapping[str, Any]], use_checkpoint: bool) -> list[torch.Tensor]:
+    def _forward_video_context(self, windows: Sequence[Mapping[str, Any]], use_checkpoint: bool,
+                               geometry_memo: Any = None) -> list[torch.Tensor]:
         position = self.position
         context_modules = self.s519_context
         tokens: list[torch.Tensor] = []
         states: list[tuple[torch.Tensor, torch.Tensor, tuple[torch.Tensor, ...]]] = []
         # Phase 1: every window to its source / target; the graph of each window is kept (no detach).
-        for window in windows:
+        for window_index, window in enumerate(windows):
             pos, x = self.adapter.prepare(window)  # window checks run here, before any custom op
-            if use_checkpoint:
+            if use_checkpoint and geometry_memo is not None:
+                outputs = checkpoint(self.adapter.region_a, position, pos, x, use_reentrant=False,
+                                     context_fn=geometry_memo.context_fn(window_index, "A"))
+            elif use_checkpoint:
                 outputs = checkpoint(self.adapter.region_a, position, pos, x, use_reentrant=False)
             else:
                 outputs = self.adapter.region_a(position, pos, x)

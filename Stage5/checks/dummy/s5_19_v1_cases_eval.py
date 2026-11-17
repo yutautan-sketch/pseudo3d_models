@@ -39,8 +39,9 @@ def synthetic_checkpoint(preset: str, *, nonzero_fusion: bool = True):
     active = active_record(model.spec, model)
     contract = build_training_contract(run_seed=42, split_manifest="synthetic_s5_19_v1",
                                        split_manifest_sha256=_sha("m"), train_identity_sha256=_sha("t"),
-                                       validation_identity_sha256=_sha("v"), base_index_fingerprint=_sha("f"))
-    record = {"schema": SCHEMA_VERSION, "requested": requested_record(preset=preset, run_seed=42),
+                                       validation_identity_sha256=_sha("v"), base_index_fingerprint=_sha("f"),
+                                       recompute="m1")
+    record = {"schema": SCHEMA_VERSION, "requested": requested_record(preset=preset, run_seed=42, recompute="m1"),
               "active": active["active"], "active_sha256": active["active_sha256"],
               "parameter_counts": active["parameter_counts"], "training_contract": contract["training_contract"],
               "training_contract_sha256": contract["training_contract_sha256"]}

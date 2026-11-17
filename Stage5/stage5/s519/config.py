@@ -284,10 +284,14 @@ def active_record(spec: ContextSpec, model: nn.Module) -> dict[str, Any]:
     }
 
 
-def requested_record(*, preset: str, run_seed: int, overrides: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """`s519.requested`: exactly what the launch asked for (overrides kept so a refusal can be reported)."""
+def requested_record(*, preset: str, run_seed: int, recompute: str,
+                     overrides: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """`s519.requested`: exactly what the launch asked for (overrides kept so a refusal can be reported).
+    recompute is the execution mode of the M-1 recompute (Policy I-7a): m1 or m1_geometry_memo."""
+    from .geometry_memo import check_recompute_mode
+
     return {"schema": SCHEMA_VERSION, "preset": preset, "run_seed": run_seed,
-            "overrides": dict(overrides or {})}
+            "recompute": check_recompute_mode(recompute), "overrides": dict(overrides or {})}
 
 
 def build_training_contract(
@@ -298,9 +302,14 @@ def build_training_contract(
     train_identity_sha256: str,
     validation_identity_sha256: str,
     base_index_fingerprint: str,
+    recompute: str,
 ) -> dict[str, Any]:
-    """`s519.training_contract` (Policy 7.2.5): the fixed part plus the run-specific identities."""
+    """`s519.training_contract` (Policy 7.2.5): the fixed part plus the run-specific identities, and the
+    execution mode of the M-1 recompute (Policy I-7a; part of the contract hash, so resume cannot change it)."""
+    from .geometry_memo import MEMO_VERSION, check_recompute_mode
+
     check_run_seed(run_seed)
+    check_recompute_mode(recompute)
     for name, value in (("split_manifest_sha256", split_manifest_sha256),
                         ("train_identity_sha256", train_identity_sha256),
                         ("validation_identity_sha256", validation_identity_sha256),
@@ -320,5 +329,6 @@ def build_training_contract(
                "base_index_fingerprint": base_index_fingerprint},
         arm_order=list(ARM_ORDER),
         state_hash_method=STATE_HASH_METHOD,
+        recompute={"mode": recompute, "memo_version": MEMO_VERSION if recompute == "m1_geometry_memo" else None},
     )
     return {"training_contract": contract, "training_contract_sha256": canonical_sha256(contract)}

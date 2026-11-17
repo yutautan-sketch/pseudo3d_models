@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-17 JST |
-| 版 | 318（§318：§317の同期、memo計画版3、P1の着手） |
+| 版 | 319（§319：P1の1段目、memoの本体の実装とCPU検査） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **§313でB（座標演算memo）を採用。§317でmemo計画版2を再監査し、§317.3の実装条件つきでP1（実装とCPU検査）の着手を承認。§318で計画版3とPolicy I-7aを同期し、P1に着手する。** GPU検証、memo方式の正式受入、段階III・IV（360epoch）の開始は未承認。実作業の累計は約4.05時間／20時間、GPUは0時間／8時間（推定）。性能値は全27 runの完了まで共有しない（K10-2）。既存の留保とinternal_testの封印を維持 |
+| 状態 | **§317でP1（実装とCPU検査）の着手を承認。§319でP1の1段目（memoの本体、学習の入口と記録、CPU検査35件、V1・input_checkの回帰の更新）を実装。実機でのCPU検査と回帰の結果を待つ。** 2段目（R_Bの門とA-CMP、GPU検証の道具、外側の手順）は後で提出。GPU検証、memo方式の正式受入、段階III・IV（360epoch）の開始は未承認。実作業の累計は約7.05時間／20時間、GPUは0時間／8時間（推定）。性能値は全27 runの完了まで共有しない（K10-2）。既存の留保とinternal_testの封印を維持 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -631,6 +631,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 316 | 2026-11-17 | §316に§315の同期と、memo計画版2（MB-R1：実作業の範囲、MB-R2：外側の手順の2分岐と復帰用source、MB-R3：G-R・G-P・統合・実データの検証契約、MB-R4：常時の検査・関数の復元・既存検証の分類）、J-B1〜B6・§315.4の反映、Policy I-7aの追加を記載。P1着手の承認を依頼 |
 | 317 | 2026-11-17 | S316・memo計画版2を再監査。MB-R1〜R4の主要修正を確認し、補足条件付きでP1実装・CPU検査へ着手承認。入力照合・異常回収・実データ勾配比較等の確認事項と管理側工数推定を記録 |
 | 318 | 2026-11-17 | §318に§317の同期を記載（memo計画版3：値の照合を更新の前に確定、flagと参照の寿命、in-placeの拒否、出力の仕様の照合、実データのM-1対memoのG-P、負例N-M1・N-M2a・N-M2b、resumeのS4-6、継承の門、外側の手順の置き場所。Policy I-7aの照合の時点）。P1に着手 |
+| 319 | 2026-11-17 | §319にP1の1段目を記載（`geometry_memo.py`新規、`model.py`・`trainer.py`・`config.py`・`state.py`・`errors.py`・入口・`.sh`の変更、CPU検査35件、V1・input_checkの回帰の更新）。計画からの具体化6点と実機の実行手順を提示 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -14994,3 +14995,49 @@ S316の依頼に応じ、予算管理用の概算として、**S315の監査・�
 **P1の着手：** 本節の文書をcommitした後、計画§7のP1の対象（本体、検査、門、GPU検証の道具、正式学習の外側の手順）の実装とCPU検査に着手する。結果はP2で提出する。
 
 **予算の累計（推定）：** 実装側約3.3時間（計画版1〜3）、管理側約0.75時間（§317.4）、合計約4.05時間／20時間。GPU 0時間／8時間。K10-2、既存の留保、internal_testの封印を維持する。
+
+## 319. P1の1段目：memoの本体の実装とCPU検査（VB-C1・VB-C2）（2026-11-17 JST）
+
+§317の承認に従い、文書をcommit（`18e3be3`、clean、exit 0）してから、P1のうち本体とCPU検査を実装した。残りのP1の対象（R_Bの門とA-CMP、GPU検証の道具、正式学習の外側の手順と合成検査）は、2段目以降で提出する。ローカルでは`py_compile`と`bash -n`だけを行った。CPU検査と既存の回帰は、実機で実行する（§319.4）。
+
+### 319.1 変更したファイル
+
+| ファイル | SHA-256 | 内容 |
+| --- | --- | --- |
+| `Stage5/stage5/s519/geometry_memo.py`（新規） | `5560d685f63c1f73a41592f5907a2ac9442151c4150136743b2d2b307fa40b20` | 区間ごとの記録と再生、常時の検査、`GeometryMemoSession`（`context_fn`、`finalize`、`release`、`reraise`）、`Installation`（install／restoreと`is`の確認）、`entry_points_state`、方式名の検査 |
+| `Stage5/stage5/s519/model.py` | `4364ffaccc308d7b17c1e3fa18f216a4319bbc5e443e765d0fda76d570a98e35` | `forward_video(..., geometry_memo=None)`。sessionのときだけ2か所の`checkpoint`に`context_fn`を渡す。`None`のときは今と同じ呼出し |
+| `Stage5/stage5/s519/trainer.py` | `82ac464e870e23049f8bc3daeff60af674e5e34d9621f2bebe598fb99a884176` | `train_epoch(..., geometry_memo=False)`。memoのときだけepochの間installし、動画ごとにsessionを作り、backwardの直後（groupの正規化・clip・stepより前）に`finalize()`、例外の経路で`release()` |
+| `Stage5/stage5/s519/config.py` | `2144d9a323136ec0099c3c98edf3c0b677ae7844cd72489cb596c4b805b3b118` | `build_training_contract(..., recompute)`と`requested_record(..., recompute)`（必須）。契約に`recompute: {mode, memo_version}` |
+| `Stage5/stage5/s519/state.py` | `f91b66285b2bafd309e86faf29b1dbf70b7ba8ae5dcb42292e30c6513428a039` | checkpointの記録で、requestedと契約の`recompute`が一致しなければ`checkpoint_spec_invalid`（両方ないseed 42の記録は通る） |
+| `Stage5/stage5/s519/errors.py` | `3579b9dd0e0cb6ccef09bc398b357428e21245709e8470ac9af6a53609ebcd63` | 停止の符号`geometry_memo_invalid`を追加 |
+| `Stage5/train_stage5_s5_19.py` | `c16f854267033bf227f8f745f5cf797f7cd1cf7174fb94209776601ed303355b` | 必須の`--recompute {m1, m1_geometry_memo}`を契約・requested・`train_epoch`へ渡す |
+| `Stage5/train_stage5_s5_19.sh` | `9513d4643cac42df038cc0a4f18e962cffae291481dff007594c34a492fabf8a` | 必須の`RECOMPUTE`（既定値なし、値の検査）を`--recompute`で渡す |
+| `Stage5/checks/dummy/check_dummy_s5_19_geometry_memo.py`（新規） | `925cae92798e2a884c603eb25c17746287c3b3ad4d976b01724f35b47b722b78` | VB-C1・VB-C2のCPU検査（35件） |
+| `Stage5/checks/dummy/check_dummy_s5_19_input_check.py` | `b548bcd04740358a22305715e6d7fd258c9e9eb6ed2be8cbcf6b85bade1a01cc` | `.sh`の検査に`RECOMPUTE`を追加（欠落の拒否、値の拒否、`--recompute`の受渡し） |
+| `Stage5/checks/dummy/s5_19_v1_fixtures.py`、`s5_19_v1_cases_train.py`、`s5_19_v1_cases_eval.py` | `8a79e3b3…6428`、`311cea56…ca42`、`cc09431e…bded` | V1の合成の入口・契約・requestedの記録に`recompute="m1"`を加えた（V1の検証IDとcaseの数は変えない） |
+
+### 319.2 計画からの具体化（監査で確かめてほしい点）
+
+1. **`forward_video`の引数：** 計画§2.2はboolとしたが、動画ごとの`GeometryMemoSession`を渡す形にした。sessionの持ち主（trainer）が`finalize()`と`release()`を確実に呼べるようにするためである。sessionでない値と`use_checkpoint=False`との組合せは`config_invalid`で拒否する。
+2. **installの期間：** 計画§2.1は「modelを作った直後に1回」としたが、**memoの学習epochの間だけinstallし、epochの後にrestoreする**形にした。memoのrunでも、validation・評価・推論は元の関数を呼ぶ（計画より狭い適用）。
+3. **in-placeの検査の時点：** 計画§2.1は「再生とfinalizeの時点」としたが、記録と入力の参照は再計算の終わりに解放するので、**再生の時点と、解放（再計算の終わり）の時点**で版を確かめる。finalizeの時点では参照を持たない。
+4. **再計算されない区間：** backwardで出力が使われない区間は再計算されない。これは異常とせず、`not_recomputed`として数える（`z_v=0`の動画では全区間）。二度目の再生は拒否する。
+5. **E4への影響：** `input_check`の記録のhashのうち、起動の手順に関するもの（`train_stage5_sh_sha256`、教師の規則）は`train_stage5.sh`（汎用の起動手順）を指し、`train_stage5_s5_19.sh`ではない（コードで確認：`input_check.py:41`）。今回の`.sh`の変更は、E4の記録の照合に影響しない。
+6. **V1・A-CMPのsourceの一覧：** V1のsourceの一覧は`stage5/s519/*.py`をglobで集める（`check_dummy_s5_19_v1.py`の`package_files`）ので、新しいmoduleは自動で入る。A-CMPのsourceの照合は、計画どおりR_Bで作り直す（VB-C3、2段目）。
+
+### 319.3 CPU検査（VB-C1・VB-C2）の内容
+
+- **VB-C1（偽の座標演算、実際の非reentrantのcheckpoint、CPU）：** M-1との勾配のbitwiseの一致と、記録数＝再生数（早期打切りなし）。早期打切りあり（torchの既定）の通過。照合のmode（再実行して一致、違う結果の拒否）。拒否：順序、超過、scalarの引数、入力のshape、不足（正常な終わり）、入力の値（`finalize()`で初めて送出されること）、区間の識別、in-placeの変更、出力のdtype、二度目の再生、再計算中の別の例外（`recompute_exception`）。解放（記録・参照・flagが残らない、記録したtensorがweakrefで解放される、backwardなし・forwardの例外の経路）。install／restore（`is`の同一、二重のinstallの拒否、例外でもrestore、無効時の素通し）。方式名の検査とtorchの早期打切りの型の存在。
+- **VB-C2（V1のstub model、CPU）：** M-1の`checkpoint`の呼出しの引数が`use_reentrant`だけで、installされないこと（C0・C1-1）。memoでは`context_fn`が加わること。`forward_video`と`train_epoch`の不正な組合せの拒否。memoの`train_epoch`の後に実際のOpenPointsの入口が元の関数に戻ること。**値の不一致を注入すると、`optimizer.step()`が一度も呼ばれずに`geometry_memo_invalid`で止まり、parameterが変わらないこと。** 契約の`recompute`（必須、記録、hashの違い、不正な値の拒否）、resumeでの方式の違いの拒否（両方向）、checkpointの記録の一致の検査、`recompute`のない旧記録の読込み、CLIの`--recompute`の必須と値の検査。
+
+### 319.4 実機での実行の手順（CPU、GPUを使わない）
+
+文書とコードをcommitした後に、次の3つを実行する。memoのCPU検査（35件）、既存のV1（30 ID・229件、変更の回帰）、4e4の自己検査（input_checkとV3の自己検査、`.sh`の変更の回帰）。V1と4e4は`.tmp/s5_19_verify/`に新しい記録を作る。これは開発中の回帰の確認で、正式のVB-C3（R_Bの確定後のV1とA-CMP）とは別である。
+
+### 319.5 予算の累計（推定）
+
+実装側：計画版1〜3が約3.3時間、本段（本体・CPU検査・同期）が約3時間、計約6.3時間。管理側：約0.75時間（§317.4）。合計約7.05時間／20時間。GPU 0時間／8時間。
+
+### 319.6 管理側への依頼
+
+CPU検査と回帰の結果が出た後に、本段の差分（§319.1）と§319.2の具体化を、P2の静的監査の一部として確認してほしい。2段目（R_Bの門とA-CMP、GPU検証の道具、外側の手順と合成検査）は、本段の結果の後に提出する。K10-2、既存の留保、internal_testの封印を維持する。

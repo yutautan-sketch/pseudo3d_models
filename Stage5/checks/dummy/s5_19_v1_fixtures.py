@@ -442,6 +442,7 @@ class SyntheticRun:
     def argv(self, preset: str, seed: int, mode: str, stop: int, output_root: Path,
              verbosity: str = "quiet") -> list[str]:
         return ["--preset", preset, "--seed", str(seed), "--mode", mode, "--stop_after_epoch", str(stop),
+                "--recompute", "m1",
                 "--output_root", str(output_root), "--train_list", str(self.lists["train"]),
                 "--val_list", str(self.lists["val"]), "--sanity_list", str(self.lists["sanity"]),
                 "--split_manifest", "synthetic_s5_19_v1", "--init_artifact", str(self.artifact),

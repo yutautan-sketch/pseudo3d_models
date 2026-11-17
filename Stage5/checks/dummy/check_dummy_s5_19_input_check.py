@@ -1565,14 +1565,18 @@ def _launcher_body(case, guard: rg.Guard) -> None:
         case(f"v3_sh:child_exit_{code}_reaches_the_caller", status == code, str(status))
 
     train = "train_stage5_s5_19.sh"
-    train_full = {"PRESET": "C0", "SEED": "42", "RUN_ROOT": "/synthetic/runs", "MODE": "new", "STOP_AFTER_EPOCH": "1",
+    train_full = {"PRESET": "C0", "SEED": "42", "RUN_ROOT": "/synthetic/runs", "RECOMPUTE": "m1", "MODE": "new",
+                  "STOP_AFTER_EPOCH": "1",
                   "INPUT_CHECK_RECORD": "/synthetic/record.json", "APPROVED_PINS_SHA256": digest, "CONFIRM": "1"}
     # This launcher tests that its fixed lists exist (a stat, nothing is opened) before anything else: on a machine without them
     # every case below would stop there, so that is established first and reported as such.
     status, calls, text = launch(train, {**train_full, "MODE": "dry_run"})
     case("train_sh:dry_run_starts_nothing", status == 0 and not calls and "dry_run" in text, f"{status} {text[:200]}")
-    for key in ("INPUT_CHECK_RECORD", "APPROVED_PINS_SHA256", "CONFIRM", "STOP_AFTER_EPOCH"):
+    for key in ("INPUT_CHECK_RECORD", "APPROVED_PINS_SHA256", "CONFIRM", "STOP_AFTER_EPOCH", "RECOMPUTE"):
         blocked("train_sh", train, train_full, key, want=1)
+    # Policy I-7a: RECOMPUTE is required and only m1 / m1_geometry_memo are accepted.
+    status, calls, _text = launch(train, {**train_full, "RECOMPUTE": "m2"})
+    case("train_sh:recompute_value_refused", status == 1 and not calls, f"{status} {len(calls)}")
     status, calls, _text = launch(train, {**train_full, "S5_19_EXTRA": "1", "PYTHONPATH": "/synthetic/elsewhere",
                                           "TEACHER_EXPECTED_JSON": "/secret"})
     argv = calls[0]["argv"] if calls else []
@@ -1583,7 +1587,8 @@ def _launcher_body(case, guard: rg.Guard) -> None:
 
     case("train_sh:arguments_kept", status == 0 and value_of("--input_check_record") == "/synthetic/record.json"
          and value_of("--approved_pins_sha256") == digest and value_of("--preset") == "C0" and value_of("--seed") == "42"
-         and value_of("--mode") == "new" and value_of("--stop_after_epoch") == "1", str(argv))
+         and value_of("--mode") == "new" and value_of("--stop_after_epoch") == "1"
+         and value_of("--recompute") == "m1", str(argv))
     case("train_sh:environment_does_not_pass", "S5_19_EXTRA" not in env and "APPROVED_PINS_SHA256" not in env
          and "PYTHONPATH" not in env and "TEACHER_EXPECTED_JSON" not in env, str(sorted(env)))
     # Report 202.2 (R5-1): the library variables of V2 / V3 reach the child, set explicitly, with the torch lib first.
