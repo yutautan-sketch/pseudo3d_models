@@ -1,51 +1,200 @@
-"""S5-19 training-speed probe (DRAFT, survey T7). Synthetic input only; never reads private data.
+"""S5-19 training-speed probe (survey T7, section 9). Synthetic input only; never reads private data.
 
-NOT for use while any other GPU job runs (the formal phase II/III/IV runs). It refuses to start when
-nvidia-smi lists another compute process, unless --allow-shared is given (do not give it during formal runs).
+Version 2 (report 305, SP-R1..R5). Run it only through stage5_s5_19_speed_probe_run.sh (trial, then main),
+never while another GPU job runs. It refuses to start when nvidia-smi fails or lists any compute process; there
+is no override.
 
-Status: draft written by the speed-survey chat. Only `python3 -m py_compile` was run on it. It has NOT been
-executed, reviewed or approved. Running it needs a separate approval (survey T7).
-Moved from .tmp/s5_19_speed/s5_19_speed_probe.py into docs (report 304); the only code change is the
-repository-root depth of STAGE5 (parents[2] -> parents[3]).
+Status: only `python3 -m py_compile` was run in the development container; the CPU test
+(stage5_s5_19_speed_probe_test.py) runs on the real machine. GPU execution needs the management approval.
 
-What it measures (all on synthetic point clouds, model built from the fixed presets with random init; the
-initial artifact is NOT loaded, so values are not the formal runs' values):
-  micro   : CUDA time of the geometry-only custom ops (FPS, ball query, three_nn) at the window sizes given.
-  step    : one video step (forward_video + video loss + backward) per mode, time and peak memory:
-              m1      the formal path (model.forward_video, use_checkpoint=True)
-              none    model.forward_video(use_checkpoint=False)          (memory-guarded)
-              memo    prototype: checkpoint whose RECOMPUTE replays the geometry indices recorded in the
-                      first forward (FPS / ball query / three_nn); learned-feature ops are recomputed.
-              memo_verify  as memo, but the recompute also re-runs the geometry ops and checks torch.equal
-  profile : torch.profiler table (top ops by CUDA time) for one m1 step.
-  control : same mode twice from the same state -> relative L2 gradient difference (sequential-vs-sequential
-            control at one step), and m1-vs-memo / m1-vs-none differences.
+Model: built from the fixed presets with build_initial_model(preset, 42); the initial artifact is NOT loaded.
+Every value here comes from synthetic point clouds; s_value is a synthetic-input loss, not a formal-run value.
+Synthetic point order is spatially random, unlike real windows (frame order): use the synthetic times ONLY to
+compare modes with each other, never as real-data times.
 
-Synthetic point order is spatially random, unlike real windows (frame order), so ball-query scan lengths and
-similar costs may differ: use the synthetic times ONLY to compare modes with each other, not as real-data times.
+Phases, per preset and synthetic video (all videos are non-empty; every window has >= 768 points):
+  verify  (SP-R1/R2) checkpoint early stop OFF:
+            m1_full      model.forward_video(use_checkpoint=True)                    -> reference
+            memo_verify  checkpoint whose recompute replays the geometry indices recorded in the first forward
+                         AND re-runs the geometry ops, comparing type, tuple length, shape, dtype, device, value.
+          Pass needs: no memo error, every window replayed exactly once to the end (consumed == recorded),
+          logits bitwise equal to m1_full, s_value equal, gradient key sets equal and every gradient finite.
+          Any failure stops the whole probe (status verify_failed) before any speed measurement.
+  speed   (SP-R1) checkpoint early stop ON (torch default = the formal runs' setting):
+            m1    the formal path (reference)
+            memo  the replay prototype (no re-run of the geometry ops); a truncated recompute is not a failure,
+                  the replayed range (consumed / recorded) is recorded
+            none  model.forward_video(use_checkpoint=False), only when the estimate fits (SP-R5)
+          rep 0 is a warm-up. m1 rep 2 vs rep 1 is the sequential-vs-sequential control at one step (needs
+          --repeats >= 2; otherwise recorded as not_measured). Gradient comparisons are against m1 rep 1.
+  micro   CUDA time of FPS, ball query and three_nn at the window sizes given.
+  profile torch.profiler table (top 40 by device time) of one m1 step, early stop ON, one chosen video.
 
-Checkpoint early stop is turned OFF by default (set_checkpoint_early_stop(False)) so every recompute runs to the
-end and memo_verify checks every geometry op; --checkpoint-early-stop keeps torch's default (truncated recomputes
-are then counted in memo_replays_truncated and the ops after the stop are not verified).
+Output (SP-R3): the JSONL file is created exclusively (it must not exist) BEFORE any GPU work, and every row is
+written and fsynced as soon as it exists; a failure, an OOM or a TERM writes a failure row and an end row. No
+absolute path and no command line is recorded: only the parsed configuration and the output's base name.
 
-The memo prototype lives ONLY in this file (monkey-patching instance/module attributes at run time). It does
-not modify Stage5 or OpenPoints files.
+The memo prototype lives ONLY in this file (it replaces instance/module attributes at run time). It does not
+modify Stage5 or OpenPoints files. Wrappers are installed before the first step, so every mode pays the same
+call overhead.
 """
 from __future__ import annotations
 
 import argparse
 import contextlib
+import gc
+import hashlib
 import json
 import math
+import os
+import re
+import signal
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-STAGE5 = Path(__file__).resolve().parents[3] / "Stage5"  # docs/stage5/s5-19/<this file> -> repository root
+SCHEMA = "s5_19_speed_probe_v2"
+REPO = Path(__file__).resolve().parents[3]  # docs/stage5/s5-19/<this file> -> repository root
+STAGE5 = REPO / "Stage5"
+PRESETS = ("C0", "C1-1", "C1-2", "C1-3", "C1-4", "C2-1", "C2-2", "C2-3", "C2-4")
+SPEED_MODES = ("m1", "memo", "none")
+STAGES = ("trial", "main")
+MIN_WINDOW_POINTS = 768  # adapter.MIN_POINTS_FP_NEIGHBORS: smaller windows stop before any custom op
+MAX_REPEATS = 10
+BYTES_PER_POINT_NO_CKPT = 12_346  # R-3: 28.4 GiB / ~2.47M points. An estimate from a record, NOT a bound.
+NONE_FREE_FRACTION = 0.9  # mode none also needs estimate <= this fraction of the free device memory
+SOURCES = (  # hashed into the header (relative to the repository root)
+    "Stage5/stage5/s519/model.py", "Stage5/stage5/s519/adapter.py", "Stage5/stage5/s519/context.py",
+    "Stage5/stage5/s519/loss.py", "Stage5/stage5/s519/config.py", "Stage5/stage5/s519/presets.py",
+    "Stage5/stage5/models/pointnext_s_segmentor.py",
+    "Stage5/external/PointNeXt/openpoints/models/backbone/pointnext.py",
+    "Stage5/external/PointNeXt/openpoints/models/layers/group.py",
+    "Stage5/external/PointNeXt/openpoints/models/layers/subsample.py",
+    "Stage5/external/PointNeXt/openpoints/models/layers/upsampling.py",
+)
+EXIT = {"ok": 0, "error": 1, "usage": 2, "refused": 3, "verify_failed": 4, "step_failed": 5, "terminated": 6}
 
-BYTES_PER_POINT_NO_CKPT = 12_346  # R-3: 28.4 GiB / ~2.47M points (record value; an estimate, not a bound)
+
+# ----------------------------------------------------------------------------------------------- errors
+class ProbeStop(Exception):
+    """A stop with a status of the end row (verify_failed / step_failed / terminated / refused)."""
+
+    def __init__(self, status: str, reason: str, detail: dict[str, Any] | None = None) -> None:
+        super().__init__(f"{status}: {reason}")
+        self.status, self.reason, self.detail = status, reason, detail or {}
+
+
+class MemoError(ProbeStop):
+    def __init__(self, reason: str, detail: dict[str, Any] | None = None) -> None:
+        super().__init__("verify_failed", reason, detail)
+
+
+class Terminated(ProbeStop):
+    def __init__(self, signum: int) -> None:
+        super().__init__("terminated", f"signal_{signum}")
+
+
+_PATH = re.compile(r"(?:[A-Za-z]:)?(?:/[^\s/'\":,()\[\]]+){2,}/?")
+
+
+def scrub(message: str, limit: int = 400) -> str:
+    """No path in the shared record: any path-like token becomes <path>; the text is cut to `limit`."""
+    text = _PATH.sub("<path>", str(message))
+    return text if len(text) <= limit else text[:limit] + "...(cut)"
+
+
+# ----------------------------------------------------------------------------------------------- config
+def parse_sizes(text: str, what: str) -> list[int]:
+    try:
+        sizes = [int(part) for part in text.split(",")]
+    except ValueError as error:
+        raise ValueError(f"{what}: not a comma-separated list of integers") from error
+    if not sizes:
+        raise ValueError(f"{what}: empty")
+    for n in sizes:
+        if n < MIN_WINDOW_POINTS:
+            raise ValueError(f"{what}: window size {n} < {MIN_WINDOW_POINTS}")
+    return sizes
+
+
+def build_config(args: argparse.Namespace) -> dict[str, Any]:
+    """Every check that needs no GPU (SP-R4). Raises ValueError with the reason."""
+    if args.stage not in STAGES:
+        raise ValueError(f"--stage must be one of {STAGES}")
+    presets = args.presets.split(",")
+    if not presets or len(set(presets)) != len(presets) or any(p not in PRESETS for p in presets):
+        raise ValueError(f"--presets: unknown or repeated preset in {presets!r}; allowed {PRESETS}")
+    modes = args.modes.split(",")
+    if len(set(modes)) != len(modes) or any(m not in SPEED_MODES for m in modes):
+        raise ValueError(f"--modes: unknown or repeated mode in {modes!r}; allowed {SPEED_MODES}")
+    if modes[0] != "m1":
+        raise ValueError("--modes must start with m1 (the reference of the speed phase)")
+    if not isinstance(args.repeats, int) or not 1 <= args.repeats <= MAX_REPEATS:
+        raise ValueError(f"--repeats must be an integer in 1..{MAX_REPEATS}")
+    window_sizes = parse_sizes(args.window_sizes, "--window-sizes")
+    videos = [parse_sizes(v, "--video") for v in args.video] if args.video else [window_sizes]
+    budget = args.no_ckpt_budget_gib
+    if not isinstance(budget, float) or not math.isfinite(budget) or budget <= 0:
+        raise ValueError("--no-ckpt-budget-gib must be a finite number > 0")
+    if args.profile and not 0 <= args.profile_video < len(videos):
+        raise ValueError(f"--profile-video must index one of the {len(videos)} videos")
+    out = Path(args.out)
+    return {
+        "stage": args.stage, "presets": presets, "modes": modes, "repeats": args.repeats,
+        "window_sizes": window_sizes, "videos": videos, "no_ckpt_budget_gib": budget,
+        "profile": bool(args.profile), "profile_video": args.profile_video if args.profile else None,
+        "micro": not args.skip_micro, "out_name": out.name,
+    }
+
+
+def none_guard(sum_n: int, budget_gib: float, free_bytes: int) -> dict[str, Any]:
+    """SP-R5: the estimate, the budget and the free memory are kept apart; mode none runs only if both fit."""
+    estimate = sum_n * BYTES_PER_POINT_NO_CKPT
+    budget = int(budget_gib * 2**30)
+    allowed_free = int(free_bytes * NONE_FREE_FRACTION)
+    reasons = []
+    if estimate > budget:
+        reasons.append("estimate_over_budget")
+    if estimate > allowed_free:
+        reasons.append("estimate_over_free_memory")
+    return {"none_estimate_bytes": estimate, "none_estimate_is_bound": False, "none_budget_bytes": budget,
+            "free_bytes_before": free_bytes, "free_fraction_allowed": NONE_FREE_FRACTION,
+            "margin_bytes": min(budget, allowed_free) - estimate, "run": not reasons, "skip_reasons": reasons}
+
+
+# ----------------------------------------------------------------------------------------------- record
+class Recorder:
+    """SP-R3: exclusive creation, one fsynced line per row, never overwritten or deleted."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.handle = path.open("x", encoding="utf-8")  # FileExistsError / OSError before any GPU work
+        self.rows = 0
+
+    def write(self, row: dict[str, Any]) -> None:
+        row = {"seq": self.rows, **row}
+        self.handle.write(json.dumps(row, ensure_ascii=False, allow_nan=False, default=str) + "\n")
+        self.handle.flush()
+        os.fsync(self.handle.fileno())
+        self.rows += 1
+
+    def close(self) -> None:
+        self.handle.close()
+
+
+def sha256_file(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def finite_or_none(value: float | None) -> float | None:
+    """JSON has no NaN/Inf: such a value is written as null and the row says why (never as a normal number)."""
+    return value if value is not None and math.isfinite(value) else None
 
 
 # ----------------------------------------------------------------------------------------------- safety
@@ -54,7 +203,7 @@ def other_gpu_processes() -> list[str]:
         out = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,process_name,used_memory",
                               "--format=csv,noheader"], capture_output=True, text=True, timeout=30, check=True)
     except Exception as error:  # noqa: BLE001 - any failure means we cannot prove the GPU is free
-        return [f"nvidia-smi failed: {error!r}"]
+        return [f"nvidia-smi failed: {type(error).__name__}"]
     return [line.strip() for line in out.stdout.splitlines() if line.strip()]
 
 
@@ -82,16 +231,46 @@ def synthetic_video(torch: Any, sizes: list[int], seed: int, device: Any) -> lis
 
 
 # ------------------------------------------------------------------------------------- geometry memo
+def _parts(value: Any) -> tuple[bool, tuple[Any, ...]]:
+    return (True, tuple(value)) if isinstance(value, tuple) else (False, (value,))
+
+
+def same_output(fresh: Any, recorded: Any) -> str | None:
+    """None when equal; otherwise the first difference (type, tuple length, shape, dtype, device, value)."""
+    fresh_tuple, fresh_parts = _parts(fresh)
+    rec_tuple, rec_parts = _parts(recorded)
+    if fresh_tuple != rec_tuple:
+        return "type"
+    if len(fresh_parts) != len(rec_parts):
+        return "tuple_length"
+    for a, b in zip(fresh_parts, rec_parts):
+        if tuple(a.shape) != tuple(b.shape):
+            return "shape"
+        if a.dtype != b.dtype:
+            return "dtype"
+        if a.device != b.device:
+            return "device"
+        if not a.equal(b):
+            return "value"
+    return None
+
+
 class GeometryMemo:
-    """Per-window record/replay of geometry-only op outputs (they depend on input xyz only)."""
+    """Per-checkpoint-region record/replay of geometry-only op outputs (they depend on input xyz only)."""
 
     def __init__(self, verify: bool) -> None:
         self.items: list[tuple[str, Any]] = []
         self.mode = "off"
         self.cursor = 0
         self.verify = verify
-        self.mismatches = 0
+        self.verified = 0
+        self.errors: list[dict[str, Any]] = []  # kept even when the autograd engine re-wraps the exception
         self.replays: list[dict[str, Any]] = []  # one entry per recompute: consumed / total / completed
+
+    def fail(self, reason: str, **detail: Any) -> MemoError:
+        entry = {"reason": reason, **detail}
+        self.errors.append(entry)
+        return MemoError(reason, entry)
 
     @contextlib.contextmanager
     def recording(self):
@@ -103,8 +282,9 @@ class GeometryMemo:
 
     @contextlib.contextmanager
     def replaying(self):
-        """Count check ONLY on normal exit. An exception passing through (e.g. the non-reentrant checkpoint's
-        early-stop signal, or any real error) is re-raised unchanged; the consumed count is recorded either way."""
+        """Count check ONLY on normal exit. An exception passing through (the non-reentrant checkpoint's
+        early-stop signal, a MemoError, any real error) is re-raised unchanged; the consumed count is recorded
+        either way."""
         self.mode, self.cursor = "replay", 0
         try:
             yield
@@ -115,7 +295,10 @@ class GeometryMemo:
         self.replays.append({"consumed": self.cursor, "total": len(self.items), "completed": True})
         self.mode = "off"
         if self.cursor != len(self.items):
-            raise RuntimeError(f"memo replay consumed {self.cursor}/{len(self.items)} items")
+            raise self.fail("replay_count", consumed=self.cursor, total=len(self.items))
+
+    def bytes(self) -> int:
+        return sum(t.numel() * t.element_size() for _, out in self.items for t in _parts(out)[1])
 
 
 ACTIVE: list[GeometryMemo] = []  # stack; the innermost memo is used
@@ -133,15 +316,18 @@ def _memoized(name: str, fn: Callable[..., Any]) -> Callable[..., Any]:
             out = fn(*args)
             memo.items.append((name, out))
             return out
-        recorded_name, recorded = memo.items[memo.cursor]
+        index = memo.cursor
+        if index >= len(memo.items):
+            raise memo.fail("replay_overflow", op=name, index=index, total=len(memo.items))
+        recorded_name, recorded = memo.items[index]
         memo.cursor += 1
         if recorded_name != name:
-            raise RuntimeError(f"memo order mismatch: {recorded_name} != {name}")
+            raise memo.fail("replay_order", op=name, recorded=recorded_name, index=index)
         if memo.verify:
-            fresh = fn(*args)
-            pairs = zip(fresh, recorded) if isinstance(fresh, tuple) else [(fresh, recorded)]
-            if not all(a.shape == b.shape and bool((a == b).all()) for a, b in pairs):
-                memo.mismatches += 1
+            difference = same_output(fn(*args), recorded)
+            if difference is not None:
+                raise memo.fail("replay_mismatch", op=name, index=index, difference=difference)
+            memo.verified += 1
         return recorded
     wrapper._s519_memo = True  # type: ignore[attr-defined]
     return wrapper
@@ -181,11 +367,39 @@ def memo_contexts(memo: GeometryMemo):
     return lambda: (fwd(), rec())
 
 
+def check_replays(memos: list[GeometryMemo], *, require_complete: bool) -> dict[str, Any]:
+    """After one backward: every region was recorded and recomputed exactly once. With require_complete
+    (early stop OFF) every recompute ran to the end and consumed every record. Raises MemoError otherwise."""
+    if not memos:
+        raise MemoError("no_memo_regions")
+    for index, memo in enumerate(memos):
+        if memo.errors:
+            raise MemoError(memo.errors[0]["reason"], {"region": index, **memo.errors[0]})
+        if not memo.items:
+            raise MemoError("region_without_records", {"region": index})
+        if len(memo.replays) != 1:
+            raise MemoError("region_replay_count", {"region": index, "replays": len(memo.replays)})
+        replay = memo.replays[0]
+        if replay["consumed"] > replay["total"]:
+            raise MemoError("replay_overflow", {"region": index, **replay})
+        if require_complete and not (replay["completed"] and replay["consumed"] == replay["total"]):
+            raise MemoError("replay_incomplete", {"region": index, **replay})
+    total = sum(len(m.items) for m in memos)
+    consumed = sum(m.replays[0]["consumed"] for m in memos)
+    return {"memo_regions": len(memos), "memo_items": total, "memo_items_replayed": consumed,
+            "memo_items_verified": sum(m.verified for m in memos),
+            "memo_regions_truncated": sum(not m.replays[0]["completed"] for m in memos),
+            "memo_bytes": sum(m.bytes() for m in memos),
+            "memo_bytes_max_region": max(m.bytes() for m in memos)}
+
+
 def forward_video_memo(model: Any, windows: list[dict[str, Any]], verify: bool) -> tuple[list[Any], list[GeometryMemo]]:
-    """Replica of S519Segmentor.forward_video with M-1 checkpoint regions, plus the memo context_fn."""
+    """Replica of S519Segmentor.forward_video with the M-1 checkpoint regions (C0: whole window path; C1/C2:
+    region A), plus the memo context_fn. Same M = 0 return and the same logits shape check as the original."""
     from torch.utils.checkpoint import checkpoint
 
     from stage5.s519.adapter import check_window_input, exists_mask
+    from stage5.s519.errors import S519Error
 
     memos: list[GeometryMemo] = []
     if model.method == "none":
@@ -196,90 +410,147 @@ def forward_video_memo(model: Any, windows: list[dict[str, Any]], verify: bool) 
             memos.append(memo)
             logits.append(checkpoint(model._c0_window, w["points"], w["features"], use_reentrant=False,
                                      context_fn=memo_contexts(memo)))
-        return logits, memos
-    import torch
-    tokens, states = [], []
-    for w in windows:
-        pos, x = model.adapter.prepare(w)
-        memo = GeometryMemo(verify)
-        memos.append(memo)
-        outputs = checkpoint(model.adapter.region_a, model.position, pos, x, use_reentrant=False,
-                             context_fn=memo_contexts(memo))
-        source, target, rest = model.adapter.split_region_a(model.position, outputs)
-        tokens.append(model.s519_context.tokenizer(source, exists_mask(source)))
-        states.append((pos, target, rest))
-    context = model.s519_context.mix(torch.stack(tokens, dim=0))
-    logits = [model.adapter.resume(model.position, model.s519_context.fusion(t, context[i]), p, r)
-              for i, (p, t, r) in enumerate(states)]
+    else:
+        import torch
+        tokens, states = [], []
+        for w in windows:
+            pos, x = model.adapter.prepare(w)
+            memo = GeometryMemo(verify)
+            memos.append(memo)
+            outputs = checkpoint(model.adapter.region_a, model.position, pos, x, use_reentrant=False,
+                                 context_fn=memo_contexts(memo))
+            source, target, rest = model.adapter.split_region_a(model.position, outputs)
+            tokens.append(model.s519_context.tokenizer(source, exists_mask(source)))
+            states.append((pos, target, rest))
+        if not states:
+            return [], memos
+        context = model.s519_context.mix(torch.stack(tokens, dim=0))
+        logits = [model.adapter.resume(model.position, model.s519_context.fusion(t, context[i]), p, r)
+                  for i, (p, t, r) in enumerate(states)]
+    for window, out in zip(windows, logits):
+        n_points = window["points"].shape[1]
+        if tuple(out.shape) != (1, n_points, model.num_classes):
+            raise S519Error("window_shape_invalid", f"logits shape {tuple(out.shape)} for N={n_points}")
     return logits, memos
 
 
-# ------------------------------------------------------------------------------------------ measurement
-def grads_of(model: Any) -> dict[str, Any]:
-    return {n: p.grad.detach().clone() for n, p in model.named_parameters() if p.grad is not None}
-
-
-def rel_l2(a: dict[str, Any], b: dict[str, Any]) -> float | None:
+# ------------------------------------------------------------------------------------------ comparisons
+def compare_grads(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    """Gradients (name -> CPU tensor) of one step against a reference. status invalid when the key sets differ,
+    a gradient is missing or non-finite, or a relative difference is not finite; per-parameter values are kept
+    (the global L2 alone never certifies every parameter)."""
+    reasons: list[str] = []
+    if not b:
+        reasons.append("reference_empty")
     if set(a) != set(b):
-        return None
-    num = sum(float(((a[k] - b[k]).double() ** 2).sum()) for k in a)
-    den = sum(float((a[k].double() ** 2).sum()) for k in a)
-    return math.sqrt(num) / math.sqrt(den) if den > 0 else (0.0 if num == 0 else math.inf)
+        reasons.append("key_sets_differ")
+    common = sorted(set(a) & set(b))
+    for name in common:
+        for side, grads in (("a", a), ("b", b)):
+            if grads[name] is None:
+                reasons.append(f"none:{side}")
+            elif not bool(grads[name].isfinite().all()):
+                reasons.append(f"non_finite:{side}")
+    if reasons:
+        return {"status": "invalid", "reasons": sorted(set(reasons)), "params": len(common)}
+    num = den = 0.0
+    per: list[tuple[float, str]] = []
+    differing = 0
+    for name in common:
+        d2 = float((a[name].double() - b[name].double()).pow(2).sum())
+        r2 = float(b[name].double().pow(2).sum())
+        num, den = num + d2, den + r2
+        differing += d2 > 0
+        if r2 > 0:
+            per.append((math.sqrt(d2 / r2), name))
+        elif d2 > 0:
+            reasons.append("zero_reference_with_difference")
+    rel = math.sqrt(num / den) if den > 0 else (0.0 if num == 0 else math.inf)
+    if not math.isfinite(rel) or any(not math.isfinite(v) for v, _ in per):
+        reasons.append("relative_not_finite")
+    if reasons:
+        return {"status": "invalid", "reasons": sorted(set(reasons)), "params": len(common)}
+    per.sort(reverse=True)
+    return {"status": "ok", "params": len(common), "params_differing": differing, "global_rel_l2": rel,
+            "per_param_rel_l2_max": per[0][0] if per else 0.0,
+            "per_param_top": [{"name": n, "rel_l2": v} for v, n in per[:5]]}
+
+
+def compare_logits(a: list[Any], b: list[Any]) -> dict[str, Any]:
+    if len(a) != len(b):
+        return {"equal": False, "reason": "window_count"}
+    for index, (x, y) in enumerate(zip(a, b)):
+        if tuple(x.shape) != tuple(y.shape):
+            return {"equal": False, "reason": "shape", "window": index}
+        if not x.equal(y):
+            return {"equal": False, "reason": "value", "window": index,
+                    "max_abs": finite_or_none(float((x.double() - y.double()).abs().max()))}
+    return {"equal": True}
+
+
+# ------------------------------------------------------------------------------------------ measurement
+def settle(torch: Any, device: Any) -> dict[str, int]:
+    """SP-R5: free what the previous case left, then start the peak counters from a recorded baseline."""
+    gc.collect()
+    torch.cuda.synchronize(device)
+    torch.cuda.empty_cache()
+    torch.cuda.reset_peak_memory_stats(device)
+    free, _ = torch.cuda.mem_get_info(device)
+    return {"baseline_allocated": torch.cuda.memory_allocated(device),
+            "baseline_reserved": torch.cuda.memory_reserved(device), "free_bytes_before": free}
 
 
 def video_step(torch: Any, model: Any, windows: list[dict[str, Any]], mode: str, device: Any,
-               early_stop: bool = False) -> dict[str, Any]:
-    """early_stop=False (default): torch.utils.checkpoint.set_checkpoint_early_stop(False) around the whole
-    step, so every recompute runs to the end and memo_verify covers every geometry op. With early_stop=True the
-    recompute may stop after the last needed saved tensor; ops after that point are NOT verified (recorded as
-    memo_replays_truncated). The flag is read when checkpoint() runs the forward, so the forward must be inside."""
+               early_stop: bool) -> tuple[dict[str, Any], dict[str, Any], list[Any], list[GeometryMemo]]:
+    """One video step. The early-stop flag is read when checkpoint() runs the forward, so the forward is inside.
+    Returns (row, CPU gradients, CPU logits, memos); the copies are made after the timers and peak counters."""
     from torch.utils.checkpoint import set_checkpoint_early_stop
 
-    with set_checkpoint_early_stop(early_stop):
-        row = _video_step(torch, model, windows, mode, device)
-    row["checkpoint_early_stop"] = early_stop
-    return row
-
-
-def _video_step(torch: Any, model: Any, windows: list[dict[str, Any]], mode: str, device: Any) -> dict[str, Any]:
     from stage5.s519.config import CLASS_WEIGHT
     from stage5.s519.loss import video_loss
 
     model.zero_grad(set_to_none=True)
     class_weight = torch.tensor(CLASS_WEIGHT, dtype=torch.float32, device=device)
-    torch.cuda.synchronize(device)
-    torch.cuda.reset_peak_memory_stats(device)
-    t0 = time.perf_counter()
+    base = settle(torch, device)
     memos: list[GeometryMemo] = []
-    if mode == "m1":
-        logits = model.forward_video(windows, use_checkpoint=True)
-    elif mode == "none":
-        logits = model.forward_video(windows, use_checkpoint=False)
-    elif mode in ("memo", "memo_verify"):
-        logits, memos = forward_video_memo(model, windows, verify=(mode == "memo_verify"))
-    else:
-        raise ValueError(mode)
-    loss = video_loss(logits, windows, class_weight=class_weight)
-    torch.cuda.synchronize(device)
-    t1 = time.perf_counter()
-    if loss.z_v > 0:
-        loss.s_v.backward()
-    torch.cuda.synchronize(device)
-    t2 = time.perf_counter()
-    return {
-        "mode": mode, "forward_s": t1 - t0, "backward_s": t2 - t1, "total_s": t2 - t0,
-        "peak_allocated": torch.cuda.max_memory_allocated(device),
-        "peak_reserved": torch.cuda.max_memory_reserved(device),
-        "s_value": loss.s_value, "z_v": loss.z_v,
-        "memo_items": sum(len(m.items) for m in memos),
-        "memo_bytes": sum(sum(t.numel() * t.element_size() for t in (o if isinstance(o, tuple) else (o,)))
-                          for m in memos for _, o in m.items),
-        "memo_mismatches": sum(m.mismatches for m in memos) if memos else None,
-        "memo_replays": sum(len(m.replays) for m in memos) if memos else None,
-        "memo_replays_truncated": sum(not r["completed"] for m in memos for r in m.replays) if memos else None,
-        "memo_replay_consumed": sum(r["consumed"] for m in memos for r in m.replays) if memos else None,
-        "memo_windows_not_replayed": sum(not m.replays for m in memos) if memos else None,
-    }
+    with set_checkpoint_early_stop(early_stop):
+        t0 = time.perf_counter()
+        if mode == "m1":
+            logits = model.forward_video(windows, use_checkpoint=True)
+        elif mode == "none":
+            logits = model.forward_video(windows, use_checkpoint=False)
+        elif mode in ("memo", "memo_verify"):
+            logits, memos = forward_video_memo(model, windows, verify=(mode == "memo_verify"))
+        else:
+            raise ValueError(mode)
+        loss = video_loss(logits, windows, class_weight=class_weight)
+        torch.cuda.synchronize(device)
+        t1 = time.perf_counter()
+        if not loss.z_v > 0:
+            raise ProbeStop("step_failed", "no_supervised_points", {"mode": mode})
+        try:
+            loss.s_v.backward()
+        except MemoError:
+            raise
+        except BaseException:
+            failed = [(i, m.errors[0]) for i, m in enumerate(memos) if m.errors]
+            if failed:  # a MemoError the autograd engine re-wrapped: still a verification failure
+                raise MemoError(failed[0][1]["reason"], {"region": failed[0][0], **failed[0][1]})
+            raise
+        torch.cuda.synchronize(device)
+        t2 = time.perf_counter()
+    row = {"mode": mode, "checkpoint_early_stop": early_stop, "forward_s": t1 - t0, "backward_s": t2 - t1,
+           "total_s": t2 - t0, **base,
+           "peak_allocated": torch.cuda.max_memory_allocated(device),
+           "peak_reserved": torch.cuda.max_memory_reserved(device),
+           "s_value": loss.s_value, "z_v": loss.z_v}
+    grads = {n: (p.grad.detach().to("cpu", copy=True) if p.grad is not None else None)
+             for n, p in model.named_parameters() if p.requires_grad}
+    grads = {n: g for n, g in grads.items() if g is not None}
+    logits_cpu = [t.detach().to("cpu", copy=True) for t in logits]
+    del logits, loss
+    model.zero_grad(set_to_none=True)
+    return row, grads, logits_cpu, memos
 
 
 def micro(torch: Any, sizes: list[int], device: Any, repeats: int) -> list[dict[str, Any]]:
@@ -306,38 +577,46 @@ def micro(torch: Any, sizes: list[int], device: Any, repeats: int) -> list[dict[
                 end.record()
                 torch.cuda.synchronize(device)
                 times.append(start.elapsed_time(end) / 1000.0)
-            rows.append({"kind": "micro", "op": name, "n": n, "seconds": sorted(times)[len(times) // 2]})
+            rows.append({"kind": "micro", "op": name, "n": n, "repeats": repeats,
+                         "seconds_median": sorted(times)[len(times) // 2]})
+        del pts
     return rows
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", required=True, help="new JSONL file for the results (must not exist)")
-    ap.add_argument("--presets", default="C0,C2-1", help="comma-separated presets")
-    ap.add_argument("--window-sizes", default="52266,120000,165000,189970",
-                    help="points per window for micro and the default video")
-    ap.add_argument("--video", action="append", default=None,
-                    help="one synthetic video as comma-separated window sizes (repeatable)")
-    ap.add_argument("--modes", default="m1,memo_verify,memo,none")
-    ap.add_argument("--repeats", type=int, default=3)
-    ap.add_argument("--no-ckpt-budget-gib", type=float, default=20.0,
-                    help="skip mode none when sum(N) * 12.3 KB exceeds this (estimate from R-3)")
-    ap.add_argument("--profile", action="store_true", help="torch.profiler table for one m1 step per video")
-    ap.add_argument("--skip-micro", action="store_true")
-    ap.add_argument("--allow-shared", action="store_true", help="do NOT use while formal runs are active")
-    ap.add_argument("--checkpoint-early-stop", action="store_true",
-                    help="keep torch's checkpoint early stop ON (default: OFF, so memo_verify covers every op)")
-    args = ap.parse_args()
+def verify_case(torch: Any, model: Any, windows: list[dict[str, Any]], device: Any) -> dict[str, Any]:
+    """SP-R1/R2: full-replay check with early stop OFF, against m1 with early stop OFF. Raises on failure."""
+    ref_row, ref_grads, ref_logits, _ = video_step(torch, model, windows, "m1", device, early_stop=False)
+    initial_load(model)
+    row, grads, logits, memos = video_step(torch, model, windows, "memo_verify", device, early_stop=False)
+    replay = check_replays(memos, require_complete=True)
+    logit_cmp = compare_logits(logits, ref_logits)
+    grad_cmp = compare_grads(grads, ref_grads)
+    result = {"reference": {k: ref_row[k] for k in ("forward_s", "backward_s", "total_s", "peak_allocated",
+                                                       "peak_reserved", "checkpoint_early_stop")},
+              "memo_verify": {k: row[k] for k in ("forward_s", "backward_s", "total_s", "peak_allocated",
+                                                     "peak_reserved", "checkpoint_early_stop")},
+              **replay, "logits": logit_cmp, "s_value_equal": row["s_value"] == ref_row["s_value"],
+              "grads_vs_reference": grad_cmp}
+    problems = []
+    if not logit_cmp["equal"]:
+        problems.append("logits_differ")
+    if not result["s_value_equal"]:
+        problems.append("s_value_differs")
+    if grad_cmp["status"] != "ok":
+        problems.append("grads_invalid")
+    if problems:
+        raise MemoError(",".join(problems), result)
+    return result
 
-    out = Path(args.out)
-    if out.exists():
-        print(f"refusing to overwrite {out}", file=sys.stderr)
-        return 2
-    others = other_gpu_processes()
-    if others and not args.allow_shared:
-        print("other GPU compute processes are present; refusing to run:\n  " + "\n  ".join(others), file=sys.stderr)
-        return 3
 
+_INITIAL: dict[int, dict[str, Any]] = {}
+
+
+def initial_load(model: Any) -> None:
+    model.load_state_dict(_INITIAL[id(model)])
+
+
+def run_probe(config: dict[str, Any], rec: Recorder) -> None:
     sys.path.insert(0, str(STAGE5))
     import torch
 
@@ -345,71 +624,205 @@ def main() -> int:
     from stage5.s519.model import build_initial_model
 
     _ensure_openpoints_importable()  # micro() imports openpoints before any model is built
-
     device = torch.device("cuda")
-    flags = {"torch": torch.__version__, "cudnn": torch.backends.cudnn.version(),
-             "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,
-             "matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
-             "float32_matmul_precision": torch.get_float32_matmul_precision(),
-             "cudnn_benchmark": torch.backends.cudnn.benchmark,
-             "cudnn_deterministic": torch.backends.cudnn.deterministic,
-             "checkpoint_early_stop": args.checkpoint_early_stop,
-             "gpu": torch.cuda.get_device_name(device)}
-    sizes = [int(s) for s in args.window_sizes.split(",")]
-    videos = [[int(s) for s in v.split(",")] for v in args.video] if args.video else [sizes]
-    modes = args.modes.split(",")
-    if modes[0] != "m1":
-        print("--modes must start with m1 (the reference for the gradient comparisons)", file=sys.stderr)
-        return 2
-    rows: list[dict[str, Any]] = [{"kind": "runtime", **flags, "argv": sys.argv[1:]}]
-    if not args.skip_micro:
-        rows += micro(torch, sizes, device, args.repeats)
+    rec.write({"kind": "runtime", "torch": torch.__version__, "cudnn": torch.backends.cudnn.version(),
+               "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,
+               "matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
+               "float32_matmul_precision": torch.get_float32_matmul_precision(),
+               "cudnn_benchmark": torch.backends.cudnn.benchmark,
+               "cudnn_deterministic": torch.backends.cudnn.deterministic,
+               "gpu": torch.cuda.get_device_name(device),
+               "gpu_total_bytes": torch.cuda.get_device_properties(device).total_memory})
+    where: dict[str, Any] = {"phase": "micro"}
+    try:
+        if config["micro"]:
+            for row in micro(torch, config["window_sizes"], device, config["repeats"]):
+                rec.write(row)
+        for preset in config["presets"]:
+            where = {"phase": "build", "preset": preset}
+            model = build_initial_model(preset, 42).to(device)
+            model.train()
+            install_memo(model)
+            _INITIAL[id(model)] = {k: v.detach().to("cpu", copy=True) for k, v in model.state_dict().items()}
+            for v_index, sizes in enumerate(config["videos"]):
+                case = {"preset": preset, "video": v_index, "windows": len(sizes), "sum_n": sum(sizes)}
+                windows = synthetic_video(torch, sizes, 1000 + v_index, device)
+                where = {"phase": "verify", **case}
+                initial_load(model)
+                rec.write({"kind": "verify", **case, "status": "pass",
+                           **verify_case(torch, model, windows, device)})
+                reference: dict[str, Any] = {}
+                for mode in config["modes"]:
+                    for rep in range(config["repeats"] + 1):  # rep 0 = warm-up, recorded and flagged
+                        where = {"phase": "speed", **case, "mode": mode, "rep": rep}
+                        if mode == "none":
+                            settle(torch, device)
+                            guard = none_guard(sum(sizes), config["no_ckpt_budget_gib"],
+                                               torch.cuda.mem_get_info(device)[0])
+                            if not guard["run"]:
+                                rec.write({"kind": "step", **case, "mode": mode, "rep": rep,
+                                           "skipped": True, **guard})
+                                break
+                        initial_load(model)
+                        row, grads, logits, memos = video_step(torch, model, windows, mode, device,
+                                                               early_stop=True)
+                        if mode == "memo":
+                            row.update(check_replays(memos, require_complete=False))
+                        if mode == "none":
+                            row.update(guard)
+                        if mode == "m1" and rep == 1:
+                            reference = {"grads": grads, "logits": logits, "s_value": row["s_value"]}
+                        elif reference:
+                            grad_cmp = compare_grads(grads, reference["grads"])
+                            row["grads_vs_m1_rep1"] = grad_cmp
+                            row["logits_vs_m1_rep1"] = compare_logits(logits, reference["logits"])
+                            row["s_value_equal_m1_rep1"] = row["s_value"] == reference["s_value"]
+                            if mode == "m1" and rep == 2:
+                                row["control"] = "sequential_vs_sequential_one_step"
+                            if grad_cmp["status"] != "ok":
+                                raise ProbeStop("step_failed", "grads_invalid", {"grads_vs_m1_rep1": grad_cmp})
+                            if mode == "memo" and not row["logits_vs_m1_rep1"]["equal"]:
+                                raise ProbeStop("step_failed", "memo_logits_differ",
+                                                {"logits_vs_m1_rep1": row["logits_vs_m1_rep1"]})
+                        rec.write({"kind": "step", **case, "rep": rep, "warmup": rep == 0, **row})
+                        del grads, logits, memos
+                if config["repeats"] < 2:
+                    rec.write({"kind": "control", **case, "status": "not_measured",
+                               "why": "the m1 rep 2 vs rep 1 control needs --repeats >= 2"})
+                if config["profile"] and v_index == config["profile_video"]:
+                    where = {"phase": "profile", **case}
+                    from torch.profiler import ProfilerActivity, profile
+                    initial_load(model)
+                    with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as prof:
+                        video_step(torch, model, windows, "m1", device, early_stop=True)
+                    try:
+                        table = prof.key_averages().table(sort_by="device_time_total", row_limit=40)
+                    except Exception:  # noqa: BLE001 - older key name
+                        table = prof.key_averages().table(sort_by="cuda_time_total", row_limit=40)
+                    rec.write({"kind": "profile", **case, "mode": "m1", "checkpoint_early_stop": True,
+                               "table": scrub(table, limit=20000)})
+                    del prof
+                del windows, reference
+                settle(torch, device)
+            _INITIAL.pop(id(model), None)
+            del model
+            settle(torch, device)
+    except ProbeStop as stop:
+        stop.detail = {**where, **stop.detail}
+        raise
+    except BaseException as error:  # OOM, checkpoint errors, anything: recorded, never retried
+        oom = type(error).__name__ == "OutOfMemoryError" or "out of memory" in str(error)
+        raise ProbeStop("step_failed", "out_of_memory" if oom else "exception",
+                        {**where, "error_type": type(error).__name__, "message": scrub(str(error))}) from error
 
-    for preset in args.presets.split(","):
-        model = build_initial_model(preset, 42).to(device)
-        model.train()
-        install_memo(model)
-        initial = {k: v.detach().clone() for k, v in model.state_dict().items()}
-        for v_index, video_sizes in enumerate(videos):
-            windows = synthetic_video(torch, video_sizes, 1000 + v_index, device)
-            reference: dict[str, Any] = {}
-            for mode in modes:
-                if mode == "none" and sum(video_sizes) * BYTES_PER_POINT_NO_CKPT > args.no_ckpt_budget_gib * 2**30:
-                    rows.append({"kind": "step", "preset": preset, "video": v_index, "mode": mode,
-                                 "skipped": "over_no_ckpt_budget", "sum_n": sum(video_sizes)})
-                    continue
-                for rep in range(args.repeats + 1):  # rep 0 = warm-up, recorded but flagged
-                    model.load_state_dict(initial)
-                    row = video_step(torch, model, windows, mode, device, args.checkpoint_early_stop)
-                    grads = grads_of(model)
-                    if mode == "m1" and rep == 1:
-                        reference["m1"] = grads
-                    if mode == "m1" and rep == 2:
-                        row["rel_l2_vs_m1_rep1"] = rel_l2(grads, reference["m1"])  # seq-vs-seq control
-                    elif "m1" in reference and mode != "m1":
-                        row["rel_l2_vs_m1_rep1"] = rel_l2(grads, reference["m1"])
-                    rows.append({"kind": "step", "preset": preset, "video": v_index, "sum_n": sum(video_sizes),
-                                 "windows": len(video_sizes), "rep": rep, "warmup": rep == 0, **row})
-                    del grads
-                    torch.cuda.empty_cache()
-            if args.profile:
-                from torch.profiler import ProfilerActivity, profile
-                model.load_state_dict(initial)
-                with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as prof:
-                    video_step(torch, model, windows, "m1", device, args.checkpoint_early_stop)
-                try:
-                    table = prof.key_averages().table(sort_by="device_time_total", row_limit=40)
-                except Exception:  # noqa: BLE001 - older key name
-                    table = prof.key_averages().table(sort_by="cuda_time_total", row_limit=40)
-                rows.append({"kind": "profile", "preset": preset, "video": v_index, "table": table})
-        del model
-        torch.cuda.empty_cache()
 
-    with out.open("x", encoding="utf-8") as handle:
-        for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    print(f"wrote {len(rows)} rows to {out}")
-    return 0
+# ------------------------------------------------------------------------------------------- trial check
+def check_trial(path: Path) -> list[str]:
+    """The main stage may start only after a trial whose record ends with status ok and has a passing verify
+    row for every (preset, video) and no failure row. Returns the problems (empty = ok). No torch needed."""
+    try:
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    except (OSError, ValueError) as error:
+        return [f"unreadable: {type(error).__name__}"]
+    problems = []
+    if not rows or rows[0].get("kind") != "header" or rows[0].get("schema") != SCHEMA:
+        return ["no_header_or_schema"]
+    header = rows[0]
+    if header.get("config", {}).get("stage") != "trial":
+        problems.append("not_a_trial")
+    if rows[-1].get("kind") != "end" or rows[-1].get("status") != "ok":
+        problems.append("end_not_ok")
+    if any(r.get("kind") == "failure" for r in rows):
+        problems.append("failure_row")
+    config = header.get("config", {})
+    wanted = {(p, v) for p in config.get("presets", []) for v in range(len(config.get("videos", [])))}
+    passed = {(r.get("preset"), r.get("video")) for r in rows if r.get("kind") == "verify" and r.get("status") == "pass"}
+    if not wanted or wanted - passed:
+        problems.append("verify_missing")
+    return problems
+
+
+# ------------------------------------------------------------------------------------------------- main
+def make_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--check-trial", default=None, help="only check a trial record (no GPU, no output)")
+    ap.add_argument("--stage", default=None, help="trial or main (recorded)")
+    ap.add_argument("--out", default=None, help="new JSONL file for the results (must not exist)")
+    ap.add_argument("--presets", default="C0,C2-1", help="comma-separated presets")
+    ap.add_argument("--window-sizes", default="52266,120000,165000,189970",
+                    help="points per window for micro and the default video")
+    ap.add_argument("--video", action="append", default=None,
+                    help="one synthetic video as comma-separated window sizes (repeatable)")
+    ap.add_argument("--modes", default="m1,memo,none", help="speed-phase modes, starting with m1")
+    ap.add_argument("--repeats", type=int, default=3)
+    ap.add_argument("--no-ckpt-budget-gib", type=float, default=20.0,
+                    help="mode none runs only when sum(N) * 12,346 B (an estimate) fits this and 90%% of free memory")
+    ap.add_argument("--profile", action="store_true", help="torch.profiler table for one m1 step")
+    ap.add_argument("--profile-video", type=int, default=0, help="index of the video to profile")
+    ap.add_argument("--skip-micro", action="store_true")
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = make_parser().parse_args(argv)
+    if args.check_trial is not None:
+        problems = check_trial(Path(args.check_trial))
+        print("trial_ok" if not problems else "trial_not_ok: " + ",".join(problems))
+        return 0 if not problems else EXIT["refused"]
+    if args.out is None or args.stage is None:
+        print("--stage and --out are required", file=sys.stderr)
+        return EXIT["usage"]
+    try:
+        config = build_config(args)
+    except ValueError as error:
+        print(f"usage: {error}", file=sys.stderr)
+        return EXIT["usage"]
+    try:
+        rec = Recorder(Path(args.out))
+    except OSError as error:
+        print(f"cannot create the output (it must be new): {type(error).__name__}", file=sys.stderr)
+        return EXIT["usage"]
+
+    started = time.monotonic()
+    status, detail = "error", {}
+    previous = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
+
+    def on_signal(signum: int, _frame: Any) -> None:
+        raise Terminated(signum)
+
+    try:
+        for s in previous:
+            signal.signal(s, on_signal)
+        script = Path(__file__).resolve()
+        rec.write({"kind": "header", "schema": SCHEMA, "run_id": f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_{os.getpid()}",
+                   "started_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                   "script_sha256": sha256_file(script),
+                   "sources_sha256": {rel: sha256_file(REPO / rel) for rel in SOURCES}, "config": config})
+        others = other_gpu_processes()
+        rec.write({"kind": "gpu_gate", "ok": not others, "other_entries": len(others),
+                   "nvidia_smi_failed": any(o.startswith("nvidia-smi failed") for o in others)})
+        if others:
+            print("GPU is not free or nvidia-smi failed; refusing to run:\n  " + "\n  ".join(others), file=sys.stderr)
+            raise ProbeStop("refused", "gpu_not_free")
+        run_probe(config, rec)
+        status = "ok"
+    except ProbeStop as stop:
+        status, detail = stop.status, {"reason": stop.reason, **stop.detail}
+    except BaseException as error:  # noqa: BLE001 - recorded, then the exit code says error
+        status, detail = "error", {"reason": "exception", "error_type": type(error).__name__,
+                                   "message": scrub(str(error))}
+    finally:
+        for s, handler in previous.items():
+            signal.signal(s, handler)
+    try:
+        if status != "ok":
+            rec.write({"kind": "failure", "status": status, **detail})
+        rec.write({"kind": "end", "status": status, "exit_code": EXIT[status],
+                   "elapsed_s": time.monotonic() - started, "rows_before_end": rec.rows})
+    finally:
+        rec.close()
+    print(f"{status}: {rec.rows} rows in {rec.path.name}")
+    return EXIT[status]
 
 
 if __name__ == "__main__":

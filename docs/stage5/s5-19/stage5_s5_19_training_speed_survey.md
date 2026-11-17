@@ -3,9 +3,9 @@
 | 項目 | 内容 |
 | --- | --- |
 | 作成日 | 2026-11-10 JST（段階IIの実行中に作成） |
-| 版 | 5（段階IIの完了後、本体の実装チャットが`docs/stage5/s5-19/`へ移した（報告書§304）。script案は[`stage5_s5_19_speed_probe.py`](stage5_s5_19_speed_probe.py)に移し、置き場所に合わせてStage5のpathの1行（`parents[2]`→`parents[3]`）とdocstringの2行だけを変えた。§9.3・§12・§14.3と冒頭の状態を更新。内容の判断は変えていない）。版4（本体チャットの確認による指摘4件を反映：script案のopenpointsのimport、memoの再生の終わりの検査とcheckpointのearly stop、§9.3のpython、§9.1の合成の点の並びの注意。§9・§12・§13・§14.2）。版3（Q5の実機の結果`True False highest`を§6.1・§11・§13・§14.2へ追記）。版2：§11にQ1〜Q6のユーザー回答を反映し、本体チャットへの伝達事項を§14に追加。script案の二重wrapの不具合を修正（§12））。版1：初版 |
+| 版 | 6（報告書§305のSP-R1〜R5を本体の実装チャットがscript案に反映し、外側の実行手順`stage5_s5_19_speed_probe_run.sh`とCPU検査`stage5_s5_19_speed_probe_test.py`を加えた（報告書§306）。§9.5を追加し、§9.3の実行コマンドを§9.5に置き換え、§9.4・§12・状態を更新）。版5（段階IIの完了後、本体の実装チャットが`docs/stage5/s5-19/`へ移した（報告書§304）。script案は[`stage5_s5_19_speed_probe.py`](stage5_s5_19_speed_probe.py)に移し、置き場所に合わせてStage5のpathの1行（`parents[2]`→`parents[3]`）とdocstringの2行だけを変えた。§9.3・§12・§14.3と冒頭の状態を更新。内容の判断は変えていない）。版4（本体チャットの確認による指摘4件を反映：script案のopenpointsのimport、memoの再生の終わりの検査とcheckpointのearly stop、§9.3のpython、§9.1の合成の点の並びの注意。§9・§12・§13・§14.2）。版3（Q5の実機の結果`True False highest`を§6.1・§11・§13・§14.2へ追記）。版2：§11にQ1〜Q6のユーザー回答を反映し、本体チャットへの伝達事項を§14に追加。script案の二重wrapの不具合を修正（§12））。版1：初版 |
 | 担当 | S5-19学習高速化調査チャット。判断はユーザーと総括管理チャットが行う。本体の実装チャットが段階IIの後に確認・清書し、`docs/stage5/s5-19/`へ移す（Q1） |
-| 状態 | **静的調査の報告。Q1〜Q6はユーザーが回答済み（§11）。報告書§304で管理側へ提出、受入・script監査・§9の実行承認を依頼中。** GPU・torchの実行、学習・推論・profileは行っていない。測定script案は`py_compile`までで、実行も監査もしていない。§9の測定は段階IIの完了後に行う（Q2。script監査と実行承認は別） |
+| 状態 | **静的調査の報告。§305で管理側が静的調査の記録として受入（候補の採用ではない）。測定script案はSP-R1〜R5の修正を反映した版2（§9.5、報告書§306）で、CPU検査の結果・再監査・GPU実行の承認を待つ。** 測定の時間予算（小試行＋本測定で合計最大2時間）はユーザー承認済み（§305.6）。GPU・torchの実行、学習・推論・profileは行っていない |
 | 基点のcommit | `694031e`。固定source `75b794d`との差は`Stage5/checks/real_h5/s5_19_real_pins.json`の1件だけ（`git diff --stat`で確認）。読んだ`Stage5/`のコードは固定sourceと同じ内容 |
 
 **読み方：**
@@ -359,20 +359,7 @@ C1のMean ContextとC2のMHAは、自己windowを含め、同じ動画のtoken�
 - **checkpointのearly stop（版4）：** 既定では、step全体を`torch.utils.checkpoint.set_checkpoint_early_stop(False)`で囲み、再計算の打ち切りを止める。これで、`memo_verify`がすべての座標演算を検査する。この設定はcheckpointのforwardの時点で読まれるので、forwardも囲みの中に入れている。`--checkpoint-early-stop`を付けるとtorchの既定のままになる。その場合、打ち切られた後の演算は`memo_verify`の対象外になり、打ち切られた再計算の数は`memo_replays_truncated`に出る。本番の学習はtorchの既定のままなので、時間の比較では、この違いを記録に残す（既定のearly stopが有効かどうかは、torch 2.7.1で要確認：§13）。
 - **openpointsのimport（版4）：** microはmodelを作る前にopenpointsをimportする。そのため、起動時に`_ensure_openpoints_importable()`（`Stage5/stage5/models/pointnext_s_segmentor.py:35`）を呼び、`Stage5/external/PointNeXt`を`sys.path`に加える。
 
-実行コマンドの例（**段階IIの終了後、別の承認を得てから**。ユーザーが実機で実行する）：
-
-```bash
-cd /mnt/data/3d_projects/models  # workspaceの実機側
-PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
-mkdir -p .tmp/s5_19_speed
-"$PY" docs/stage5/s5-19/stage5_s5_19_speed_probe.py \
-  --out .tmp/s5_19_speed/probe_$(date -u +%Y%m%dT%H%M%SZ).jsonl \
-  --presets C0,C1-1,C2-1,C1-4 \
-  --video 165000,165000,165000 \
-  --video 165000,165000,165000,165000,165000,165000,165000,165000 \
-  --video 189970,180000,170000,165000,165000,165000,165000,165000,165000,165000,160000,160000,150000,150000,120000 \
-  --modes m1,memo_verify,memo,none --repeats 3 --profile
-```
+**実行コマンド：** 版6から、§9.5の外側の手順（小試行→本測定）だけで実行する。上の箇条のうち、early stopの既定Falseと`--checkpoint-early-stop`は版6で廃止した（§9.5のSP-R1）。
 
 **所要時間の見込み（推測）：**
 - 各modeで4回（予備1回＋3回）×4 preset×3動画である。
@@ -382,10 +369,40 @@ mkdir -p .tmp/s5_19_speed
 
 ### 9.4 判定の目安（案。採否は管理側）
 
+**版6の注記：** 1は検証の段（early stopなし）で自動の停止条件になった（§9.5のSP-R2）。2〜4は速度の段（early stopあり、正式の設定）の記録から読む。3の約76 B/点は厳密な合否の閾値にせず、領域ごとの実測のmemoのbytesを報告する（SP-R5）。
+
 1. `memo_verify`で不一致が0件、かつloss（`s_value`）が`m1`と完全一致すること。early stopを止めた既定の設定では、`memo_replays_truncated`と`memo_windows_not_replayed`も0件であること。
 2. `memo`と`m1`の勾配の相対L2差が、`m1`同士の差と同じ範囲にあること。
 3. `memo`のpeakが`m1`＋約76 B×ΣN_w程度であること。
 4. 時間の比（`memo`÷`m1`、`none`÷`m1`）と、profileで座標演算が占める割合。
+
+### 9.5 版2のscript（報告書§305のSP-R1〜R5の反映、報告書§306）
+
+| ファイル | 役割 |
+| --- | --- |
+| [`stage5_s5_19_speed_probe.py`](stage5_s5_19_speed_probe.py) | 測定script（schema `s5_19_speed_probe_v2`） |
+| [`stage5_s5_19_speed_probe_run.sh`](stage5_s5_19_speed_probe_run.sh) | 外側の手順。`trial`（小試行）と`main`（本測定）を各1回、合計の上限つきで実行する |
+| [`stage5_s5_19_speed_probe_test.py`](stage5_s5_19_speed_probe_test.py) | CPUの検査（GPU・model・privateを使わない） |
+
+- **SP-R1：** presetと動画ごとに、まず**検証の段**（early stopなし）で`m1_full`（基準）と`memo_verify`（全再生と座標演算の再実行・照合）を比べ、次に**速度の段**（early stopあり＝torchの既定＝正式runの設定）で`m1`、`memo`、`none`を測る。速度の段の`memo`の再計算の打切りは失敗にせず、再生した範囲（件数）を記録する。profileは速度の段の設定（early stopあり）で、1つの動画だけを測る。
+- **SP-R2：** 検証の段は、memoの不一致（型・tupleの長さ・shape・dtype・device・値）、再生の順序・件数の不整合、再生の欠落・二重、logitsのbitwiseの不一致、`s_value`の不一致、勾配のkeyの差・欠落・非有限のどれかで、全体を止める（`verify_failed`）。速度の段には進まない。勾配の比較は、全体の相対L2に加えて、parameterごとの値（最大と上位5件、差のあるparameterの数）を記録する。比較できない値（None、NaN、Inf、基準0での差）は`invalid`とし、数値として書かない。速度の段でも、勾配の比較が`invalid`、または`memo`のlogitsが`m1`と異なれば止める（`step_failed`）。`--repeats 1`ではm1同士の対照（rep 2とrep 1）が測れないので、`control`の行に`not_measured`と書く。
+- **SP-R3：** 出力のJSONLは、GPUの処理の前に新規に作る（既存なら拒否）。行は1行ずつflushとfsyncをして残す。失敗・OOM・TERMのときも、失敗の行と終了の行を書く。先頭の行に、schema、実行ID、scriptと依存source 11件のSHA-256、正規化した設定（preset、mode、early stop、点数、反復数、出力のファイル名だけ）を書く。コマンドラインそのものと絶対pathは書かない。例外の文はpathを`<path>`に置き換え、400字までにする。
+- **SP-R4：** `--allow-shared`を削除した。nvidia-smiの失敗、または他のcompute processがあれば開始しない。preset、mode、反復数（1〜10）、点数（768以上）、空でない動画、有限で正のメモリ予算を、GPUの初期化の前に確かめる。外側の手順は、小試行と本測定を各1回だけ実行する（既存の記録があれば拒否。自動の再試行、条件の自動の縮小、上限の延長はしない）。両方とも`timeout`の下で動かし、上限でprocess groupへTERM、60秒後にKILLする。合計の上限は7200秒（KILLの猶予を含む）である。小試行は上限900秒とし、本測定の上限は「7200−小試行の使用秒−60」とする。本測定は、小試行の記録が`trial_ok`（終了の状態がok、失敗の行なし、全presetと動画の検証がpass）で、残りが1800秒以上のときだけ始まる。
+- **SP-R5：** 比較用の勾配とlogitsはCPUへ退避する。初期の重みもCPUに置く。各stepの前に、前のcaseの参照を解放し（`gc`、`empty_cache`）、基準のallocatedとreserved、空きのbytesを記録してから、peakを測る。`none`は、推定（12,346 B/点。上限の保証ではない）が予算と空きの90%の両方に収まるときだけ動かし、推定・予算・空き・余裕を別々に記録する。memoのbytesは、領域ごとの実測（合計と最大の領域）を記録する。
+
+**小試行（`trial`）：** C0とC1-1。3 window（各52,266点）の動画1つ。検証の段、速度の段（`m1`、`memo`、`none`、rep 0〜1）、micro（52,266点）、profile。期待する終了は、exit 0と`trial_ok`。
+
+**本測定（`main`）：** C0、C1-1、C2-1、C1-4。3・8・15 windowの動画3つ（§9.1）。速度の段はrep 0〜3、micro 4点数、profileは3 windowの動画。`none`の予算は12 GiBとし、推定では3 windowの動画だけが対象になる（8 window以上はOOMの危険を避けるため記録だけで飛ばす）。所要時間の見込み（推測）は概ね1時間以内。
+
+```bash
+cd /mnt/data/3d_projects/models
+PY=/home/kodaira/anaconda3/envs/dualtrack311/bin/python
+CUDA_VISIBLE_DEVICES= "$PY" docs/stage5/s5-19/stage5_s5_19_speed_probe_test.py   # CPU検査（いつでも可）
+PY="$PY" bash docs/stage5/s5-19/stage5_s5_19_speed_probe_run.sh trial            # 承認の後。結果を共有する
+PY="$PY" bash docs/stage5/s5-19/stage5_s5_19_speed_probe_run.sh main             # 小試行の確認の後
+```
+
+出力は`.tmp/s5_19_speed/s9/`（Gitの対象外）に置く。外側の手順は、作業ツリーがcleanでなければ拒否する。
 
 ## 10. 段階III・IV（360 epoch、約150時間）の材料として
 
@@ -422,7 +439,9 @@ mkdir -p .tmp/s5_19_speed
 | ファイル | 内容 | 状態 |
 | --- | --- | --- |
 | `docs/stage5/s5-19/stage5_s5_19_training_speed_survey.md` | 本書（版4までは`.tmp/s5_19_speed/`の下書き） | 報告書§304で提出 |
-| `docs/stage5/s5-19/stage5_s5_19_speed_probe.py` | T7の測定script案（T2-aの試作を含む）。SHA-256 `2d3b3e7e4291f4eab148e3d4003408982efea8bd82edff09b66e97389d1a7907`（版5。`.tmp`の版4は`8125b260b45281fd2bc61b80ca45682f9f5fffcee9977f47bdb0b19185207e9c`、版2・3は`6139c04e…3206`。版4との差はStage5のpathの深さ1行とdocstringの2行） | `py_compile` OK、未実行、未監査 |
+| `docs/stage5/s5-19/stage5_s5_19_speed_probe.py` | T7の測定script（T2-aの試作を含む）。版6でSP-R1〜R5を反映した版2（hashは報告書§306）。版5の時点のSHA-256は`2d3b3e7e4291f4eab148e3d4003408982efea8bd82edff09b66e97389d1a7907`（`.tmp`の版4は`8125b260b45281fd2bc61b80ca45682f9f5fffcee9977f47bdb0b19185207e9c`、版2・3は`6139c04e…3206`。版4との差はStage5のpathの深さ1行とdocstringの2行） | `py_compile` OK、未実行。版5は§305で監査済み（SP-R1〜R5）、版2は再監査待ち |
+| `docs/stage5/s5-19/stage5_s5_19_speed_probe_run.sh` | 外側の実行手順（版6で追加、§9.5） | `bash -n` OK、未実行 |
+| `docs/stage5/s5-19/stage5_s5_19_speed_probe_test.py` | CPUの検査（版6で追加、§9.5） | `py_compile` OK。実機での実行待ち |
 
 **版2でのscript案の修正（静的な見直しで見つけた不具合）：**
 - `install_memo`をpresetごとに呼ぶと、moduleのglobal（`group.ball_query`、`upsampling.three_nn`）が二重に包まれていた。二重に包まれると、記録が1回の呼び出しで2件になり、再生は1件ずつ進む。そのため、再生の終わりの件数の検査で例外になっていた。wrapperに印を付け、二重に包まないようにした。
