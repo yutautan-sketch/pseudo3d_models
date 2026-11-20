@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-20 JST |
-| 版 | 327（§327：§325の実機結果、MB-G1〜G3の修正、U0の継承の根拠、予算の更新と追加の上限案） |
+| 版 | 328（§328：VB-G2の実装、予算） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **§326でVB-G1のGPU実行前の修正（MB-G1〜G3）を依頼、削減案(a)は不採用、(b)は仕組みの再利用だけ可、U0の継承は根拠を条件に可。§327で修正（CPU合成検査52件）とU0の根拠を提出。予算は約13.3時間／20時間、契約を維持した見込みは約23.3時間で、実作業の上限の＋5時間（25時間）をユーザーの判断として提案。** GPU検証、memo方式の正式受入、段階III・IV（360epoch）の開始は未承認。性能値は全27 runの完了まで共有しない（K10-2）。既存の留保とinternal_testの封印を維持 |
+| 状態 | **§327でMB-G1〜G3を修正、U0の根拠を提出、実作業の上限＋5時間（25時間）を提案（判断待ち）。§328でVB-G2（学習の入口、S4-6の復元と次のF・G、更新前の勾配のG-P、更新後の差は参考）を実装、CPU合成検査70件。予算は約15.1時間／20時間。** GPU検証、memo方式の正式受入、段階III・IV（360epoch）の開始は未承認。性能値は全27 runの完了まで共有しない（K10-2）。既存の留保とinternal_testの封印を維持 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -640,6 +640,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 325 | 2026-11-17 | §325に2bの1段目を記載（VB-G1の検証器、`geometry_memo.py`の区間・演算ごとの記録数、CPU合成検査45件、外側の手順）。U0の継承の選択と、予算の見通し（約20〜20.5時間）と範囲を絞る案(a)(b)の判断を依頼 |
 | 326 | 2026-11-20 | S325のVB-G1に3件の修正を依頼。U0継承・削減案(a)(b)へ回答し、CPU結果の提出と残作業の再見積りを依頼。GPU実行未承認を維持 |
 | 327 | 2026-11-20 | §327に§325のCPU検査の実機結果（memo 52件、VB-G1検査45件）、MB-G1（更新group全体の容量、state作成と保持の2 group）・MB-G2（capacityも9条件）・MB-G3（G-Rの反復の一致を必須）の修正（検査52件）、U0の継承の根拠（V2のU0記録とsourceのhashの一致）、予算の更新（見込み約23.3時間）と実作業＋5時間の追加の上限案を記載 |
+| 328 | 2026-11-20 | §328に§327のCPU検査の実機結果（52件）と、VB-G2の実装（GPUの合成CLI runでmemoの新規・resume・方式違いの拒否、S4-6の復元の完全一致、次のF・G、更新前の勾配のG-P、更新後の差は参考）、集計の3種9条件、CPU合成検査70件、予算（約15.1時間）を記載 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
 | 227.1 | 2026-11-09 | §227.4にユーザーの時間予算・GPU実行承認を追記。了承待ち表記を更新し、文書commit・clean・gateの開始条件を維持 |
 
@@ -15364,3 +15365,38 @@ CPU合成検査は45件→52件（`check_dummy_s5_19_memo_gpu_test.py`、`31d9a4
 2. §327.4の追加の上限案（実作業＋5時間）について、ユーザーの判断を仲介してほしい。
 
 GPU実行はP2の監査と承認の後に行う。K10-2、既存の留保、internal_testの封印を維持する。
+
+## 328. §327の実機結果、VB-G2の実装（S4-6を維持）、予算（2026-11-20 JST）
+
+commit `04d90bb`（§327、clean、exit 0、`.tmp/log_261120_s327_commit.log`）の後、VB-G1の検証器のCPU合成検査は **52 cases, 0 failed、exit 0**（`.tmp/log_261120_s327_cpu_checks.log`）。
+
+### 328.1 VB-G2（`check_dummy_s5_19_memo_gpu.py`の`--part g2`）
+
+| 段 | 内容 |
+| --- | --- |
+| cli_new | V2のGPUの合成CLI run（`s5_19_v2_fixtures.GpuRun`、実際のbackbone）を`--recompute m1_geometry_memo`でepoch 1まで。checkpointが作られる時点の状態（model、optimizer、RNG、sampler、counters）をV-SR-2と同じ方法でcaptureする。checkpointの契約とrequestedに`recompute`があること |
+| cli_resume | epoch 2までmemoでresume。exit 0、更新があること、`recompute`の記録 |
+| cli_mode_refused | epoch 1の写しを`m1`でresume：`run_identity_mismatch`または`resume_contract_mismatch`で止まり、ファイルが変わらないこと |
+| restore（S4-6、§326.3で(a)は不採用） | epoch 1の写しを`resume_run`で復元し、model・optimizer・counters・samplerの状態・記録・次の順序・RNG（保存と実物、resumeの直後と実物）・契約の`recompute`の完全一致 |
+| next_fg | 未保存のmodel（captureした状態を読み込んだもの）とresumeしたmodelの次のforward・backwardを、両側memoで、G-R（D1＋参照backward、反復の一致を含む）、G-P（両側のnoise、閾値、D_P2）、H1、F（S4-1：logitsの最大絶対差≤1e-5、lossの相対差≤1e-6）で比べる。U2・U3はこの条件で再実行 |
+| pre_update | `train_epoch`の最初のgroupを、M-1（R）とmemo（Q）で、stepの時点で勾配をcaptureして止める（順`R,Q,R,Q,R,Q,R,R`）。G-Pの契約で比べ、毎回、幾何の入口が元に戻ること |
+| post_update | 各側1回、実際にstepして、parameterの差を**参考の記録だけ**にする（勾配のG-Pの閾値をparameterに適用しない） |
+
+- M-1とmemoのpass、U2・U3、G-R・G-P・H1・Fの比較を、VB-G1と共通の関数（`pass_on`、`u23_check`、`g_compare`）にまとめた。
+- 集計（`aggregate`）は、g1・g2・capacityの**3種すべてで9条件の完全一致**を要求する。外側の手順は、g1→g2→capacityの順に各9条件を実行する（各`timeout` 900秒、全体6600秒、最初の失敗で停止）。
+
+| ファイル | SHA-256 |
+| --- | --- |
+| `Stage5/checks/dummy/check_dummy_s5_19_memo_gpu.py` | `777dda6243fb5a8e2aba9023974987733ed6d1f935e34dbfaea863a9097ac7c2` |
+| `Stage5/checks/dummy/check_dummy_s5_19_memo_gpu_test.py`（70件） | `e38f464c7d1c9eef70a41eea85f3f45afa471b79a1f6f158be3171cdf2ec4223` |
+| `docs/stage5/s5-19/stage5_s5_19_memo_gpu_run.sh` | `90f1eccc982ee31ff2a10bf9e5825714dc3344ad1d666fb402b441b769dc7a92` |
+
+CPU合成検査は52件→70件（g2の判定：完全な記録のpass、`needs_review`、拒否19種。集計：g2の欠け、CLIのg2の欠け）。torchを使わない62件は、ローカルでもpassした。
+
+### 328.2 予算
+
+累計（推定）：実装側約13.35時間（本節約1.8時間を含む）、管理側約1.75時間、合計約15.1時間／20時間。GPU 0時間／8時間。残りの見込み（VB-G3約1.5、VB-G1/G2の外側の手順の合成検査約1、2c約2、2a約1、再検査・修正の余裕約1、管理側の監査約1.5）は約8時間で、合計約23時間。§327.4の追加の上限案（実作業＋5時間）への判断を待ちながら、20時間の範囲で作業を続ける。
+
+### 328.3 管理側への依頼
+
+VB-G2の設計（§328.1）を確認してほしい。CPU合成検査の実機結果は、commitの後に報告する。GPU実行はP2の監査と承認の後に行う。K10-2、既存の留保、internal_testの封印を維持する。

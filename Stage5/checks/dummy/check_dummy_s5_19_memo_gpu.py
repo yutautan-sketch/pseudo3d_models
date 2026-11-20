@@ -64,6 +64,8 @@ CAPACITY_GROUPS = 2             # group 1 creates the AdamW state at its step, g
 VIDEO_SEED_OFFSET = 31          # synthetic video of g1: v2 fixtures S_INPUT + 31 (not used by V2)
 G1_STAGES = ("count", "u23", "gr", "gp", "h1", "replay", "production", "N-M1", "N-M2a", "N-M2b")
 NEGATIVES = ("N-M1", "N-M2a", "N-M2b")
+G2_STAGES = ("cli_new", "cli_resume", "cli_mode_refused", "restore", "next_fg", "pre_update", "post_update")
+SR2_SEED = 42
 SOURCES = ("checks/dummy/check_dummy_s5_19_memo_gpu.py", "stage5/s519/geometry_memo.py", "stage5/s519/model.py",
            "stage5/s519/trainer.py", "stage5/s519/loss.py", "checks/dummy/s5_19_verify_common.py",
            "checks/dummy/s5_19_v2_reference_backward.py", "checks/dummy/s5_19_v2_g_path.py",
@@ -192,7 +194,66 @@ def judge_capacity(rows: list[dict[str, Any]], preset: str, sources: dict[str, A
     return {"status": "not_pass" if problems else "pass", "problems": problems}
 
 
-def aggregate(files: dict[str, Path], capacity: dict[str, Path], sources: dict[str, Any]) -> dict[str, Any]:
+def judge_g2(rows: list[dict[str, Any]], preset: str, sources: dict[str, Any] | None) -> dict[str, Any]:
+    """VB-G2 (memo plan 3.2, report 326.3): the training entry with the memo, the S4-6 restore and the next F/G of a
+    memo run, the pre-update gradients m1 vs memo under G-P; the post-update difference is a record only."""
+    problems: list[str] = []
+    if [r.get("seq") for r in rows] != list(range(len(rows))):
+        problems.append("seq")
+    if not rows or rows[0].get("kind") != "header" or rows[0].get("schema") != SCHEMA \
+            or rows[0].get("part") != "g2" or rows[0].get("preset") != preset:
+        return {"status": "not_pass", "problems": problems + ["header"]}
+    if sources is not None and rows[0].get("sources_sha256") != sources:
+        problems.append("sources_differ")
+    stages = [r.get("stage") for r in rows if r.get("kind") == "stage"]
+    if stages != list(G2_STAGES):
+        problems.append("stages_missing_duplicated_or_out_of_order")
+    if any(r.get("kind") == "failure" for r in rows) or rows[-1].get("kind") != "end" \
+            or rows[-1].get("status") != "completed":
+        problems.append("failure_or_end")
+    by = {r["stage"]: r for r in rows if r.get("kind") == "stage" and stages.count(r.get("stage")) == 1}
+    new, resume, refused = by.get("cli_new", {}), by.get("cli_resume", {}), by.get("cli_mode_refused", {})
+    if new.get("exit") != 0 or new.get("recompute_recorded") is not True or new.get("entry_points_restored") is not True:
+        problems.append("cli_new")
+    if resume.get("exit") != 0 or not (type(resume.get("updates")) is int and resume["updates"] > 0) \
+            or resume.get("recompute_recorded") is not True:
+        problems.append("cli_resume")
+    if refused.get("refused") is not True:
+        problems.append("cli_mode_refused")
+    restore = by.get("restore", {}).get("state_checks")
+    if not isinstance(restore, dict) or not restore or not all(v is True for v in restore.values()):
+        problems.append("restore")
+    review = False
+    fg = by.get("next_fg", {})
+    gr, gpr = fg.get("gr", {}), fg.get("gp", {})
+    if fg.get("u23_met") is not True:
+        problems.append("next_fg:u23")
+    if gr.get("status") == "needs_review":
+        review = True
+    elif gr.get("status") != "pass":
+        problems.append("next_fg:gr")
+    if gr.get("passes_ok") is not True or gr.get("config_restored") is not True \
+            or gr.get("r_repeats_identical") is not True or gr.get("q_repeats_identical") is not True:
+        problems.append("next_fg:gr_setting_or_repeats")
+    if gpr.get("noise_state") != "defined" or gpr.get("d_p2") is not True or gpr.get("passes_ok") is not True:
+        problems.append("next_fg:gp")
+    if not finite(fg.get("h1_max")) or fg["h1_max"] > H1_LIMIT:
+        problems.append("next_fg:h1")
+    if fg.get("forward", {}).get("status") != "pass":
+        problems.append("next_fg:forward")
+    pre = by.get("pre_update", {})
+    if pre.get("noise_state") != "defined" or pre.get("d_p2") is not True or pre.get("entry_points_restored") is not True \
+            or pre.get("passes") != len(ORDER):
+        problems.append("pre_update")
+    post = by.get("post_update", {})
+    if post.get("recorded") is not True:
+        problems.append("post_update")
+    status = "not_pass" if problems else ("needs_review" if review else "pass")
+    return {"status": status, "problems": problems}
+
+
+def aggregate(files: dict[str, Path], capacity: dict[str, Path], sources: dict[str, Any],
+              g2: dict[str, Path] | None = None) -> dict[str, Any]:
     """Every preset exactly once (g1) and every capacity file given, each judged on its own lines; one source set."""
     problems: list[str] = []
     if sorted(files) != sorted(PRESETS):
@@ -215,14 +276,25 @@ def aggregate(files: dict[str, Path], capacity: dict[str, Path], sources: dict[s
         caps[preset] = judge_capacity(rows, preset, sources)
     if sorted(capacity) != sorted(PRESETS):
         problems.append("capacity_presets_not_exactly_the_nine")       # report 326 MB-G2
-    states = [v["status"] for v in [*per.values(), *caps.values()]]
+    g2 = g2 or {}
+    if sorted(g2) != sorted(PRESETS):
+        problems.append("g2_presets_not_exactly_the_nine")
+    seconds: dict[str, Any] = {}
+    for preset, path in sorted(g2.items()):
+        try:
+            rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+        except (OSError, ValueError) as error:
+            seconds[preset] = {"status": "not_pass", "problems": [f"unreadable:{type(error).__name__}"]}
+            continue
+        seconds[preset] = judge_g2(rows, preset, sources)
+    states = [v["status"] for v in [*per.values(), *caps.values(), *seconds.values()]]
     if problems or "not_pass" in states:
         status = "not_pass"
     elif "needs_review" in states:
         status = "needs_review"
     else:
         status = "pass"
-    return {"status": status, "problems": problems, "presets": per, "capacity": caps}
+    return {"status": status, "problems": problems, "presets": per, "capacity": caps, "g2": seconds}
 
 
 # ----------------------------------------------------------------------------------------------- GPU helpers
@@ -326,6 +398,113 @@ def clean_points(model, targets) -> dict[str, str]:
 ORIGINAL = {"fps": "original", "ball_query": "original", "three_nn": "original"}
 
 
+def pass_on(model, snap, video, targets, *, memo: bool, verify: bool = False, mutate: Callable | None = None,
+            value_check: bool = True) -> dict[str, Any]:
+    """One video pass from a snapshot and the verification seed. memo False: R (the original entry points, checked);
+    memo True: Q (installed for this pass only, finalized after the backward as the trainer does)."""
+    import s5_19_v1_fixtures as fx
+    import s5_19_v2_fixtures as gx
+    from stage5.s519 import geometry_memo as gm
+    from stage5.s519.loss import video_loss
+
+    if not memo:
+        if gm.Installation._active is not None or clean_points(model, targets) != ORIGINAL:
+            raise RuntimeError("R pass with replaced geometry entry points")
+        gx.restore(model, snap)
+        fx.seed_verification_rng()
+        out = gx.video_pass(model, video, use_checkpoint=True)
+        out["entry_points"] = clean_points(model, targets)
+        return out
+    gx.restore(model, snap)
+    fx.seed_verification_rng()
+    model.zero_grad(set_to_none=True)
+    with gm.installed(model, targets):
+        during = clean_points(model, targets)
+        session = gm.GeometryMemoSession(verify=verify)
+        if not value_check:
+            session.add_value_check = lambda where, flag: None   # N-M2b only: check 5 off for this pass
+        try:
+            logits = model.forward_video(video, use_checkpoint=True, geometry_memo=session)
+            loss = video_loss(logits, video)
+            injected = mutate(session) if mutate is not None else None
+            loss.s_v.backward()
+            summary = session.finalize()
+        except BaseException as error:
+            session.release()
+            session.reraise(error)
+            raise
+    out = {"logits": [t.detach().to("cpu") for t in logits], "s": loss.s_value, "z": loss.z_v,
+           "grads": gx.named_grads(model), "memo": summary, "injected": injected,
+           "entry_points_during": during, "entry_points_after": clean_points(model, targets)}
+    del logits, loss
+    return out
+
+
+def u23_check(model, window, reset, device) -> dict[str, Any]:
+    """The reference backward of the ops this condition calls (reused from V2: forward_maintained, capture_calls,
+    op_check); only accepted ops may be installed for G-R."""
+    import s5_19_v2_g_path as gp
+
+    maintained = gp.forward_maintained(model, window, reset)
+    reset()
+    captured, calls = gp.capture_calls(model, window)
+    rows: dict[str, list] = {}
+    for kind in gp.OPS:
+        rows[kind] = []
+        for index, args in enumerate(captured[kind]):
+            row: dict[str, Any] = {"call": index}
+            rows[kind].append(row)
+            gp.op_check(kind, args, gp.UPSTREAM_SEED + 100 * gp.OPS.index(kind) + index, device, row, {})
+    verified = [k for k in gp.OPS if rows[k] and all(r.get("accepted") for r in rows[k])]
+    rejected = [k for k in gp.OPS if rows[k] and k not in verified]
+    return {"forward_maintained": maintained.get("met"), "calls_in_one_forward": calls, "verified_ops": verified,
+            "not_accepted_ops": rejected, "met": bool(maintained.get("met")) and not rejected and bool(verified)}
+
+
+def g_compare(r_pass: Callable[[], dict], q_pass: Callable[[], dict], names, groups, verified) -> dict[str, Any]:
+    """G-R (D1 + reference backward) then G-P (production) with the fixed order, as spec A2.2 / A2.3; H1 included."""
+    import s5_19_v2_g_path as gp
+    import s5_19_v2_reference_backward as rb
+    import s5_19_verify_common as vc
+
+    gr_out: dict[str, list] = {"R": [], "Q": []}
+    records_r = []
+    with d1_setting(), rb.install("reference", allowed=frozenset(verified)):
+        for side in ORDER:
+            out = r_pass() if side == "R" else q_pass()
+            gr_out[side].append(out["grads"])
+            records_r.append(pass_record(side, out))
+    gr_cmp = vc.compare_exact(gr_out["R"][0], gr_out["Q"][0], names, groups)
+    gp_out: dict[str, list] = {"R": [], "Q": []}
+    records_p = []
+    first: dict[str, Any] = {}
+    with rb.install("production"):
+        gp.check_default_config()
+        for side in ORDER:
+            out = r_pass() if side == "R" else q_pass()
+            gp_out[side].append(out["grads"])
+            records_p.append(pass_record(side, out))
+            first.setdefault(side, out)
+    noise_r, noise_q = vc.noise_of(gp_out["R"][:3], names), vc.noise_of(gp_out["Q"][:3], names)
+    noise_state = "defined" if noise_r["state"] == noise_q["state"] == "defined" else \
+        ("error" if "error" in (noise_r["state"], noise_q["state"]) else "undefined")
+    noise = max(noise_r["value"], noise_q["value"]) if noise_state == "defined" else None
+    threshold = vc.dp_threshold(noise) if noise is not None else None
+    normal = vc.rel_pair(gp_out["R"][0], gp_out["Q"][0], names)
+    h1 = [vc.rel_pair(gr_out[side][0], gp_out[side][0], names)["value"] for side in ("R", "Q")]
+    return {"gr": {"status": gr_cmp["status"], "comparison": gr_cmp, "passes_ok": passes_ok(records_r, gp.D1_CONFIG),
+                   "config_restored": in_production_setting(),
+                   "r_repeats_identical": not gp.not_identical([grads_hash(g) for g in gr_out["R"]]),
+                   "q_repeats_identical": not gp.not_identical([grads_hash(g) for g in gr_out["Q"]])},
+            "gp": {"noise_state": noise_state, "noise": noise, "threshold": threshold, "normal": normal,
+                   "normal_defined": normal["value"] is not None,
+                   "d_p2": bool(normal["value"] is not None and threshold is not None
+                                and vc.d_p2_met(normal["value"], threshold)),
+                   "passes_ok": passes_ok(records_p, gp.DEFAULT_CONFIG)},
+            "h1_max": max(h1) if all(v is not None for v in h1) else None,
+            "forward": vc.compare_forward(first["R"]["logits"], first["Q"]["logits"], first["R"]["s"], first["Q"]["s"])}
+
+
 class Bench:
     """One condition on the GPU: model, snapshot, synthetic video, expected names and groups."""
 
@@ -351,40 +530,13 @@ class Bench:
 
     def m1_pass(self) -> dict[str, Any]:
         """R: the original entry points (checked), no session."""
-        if self.gm.Installation._active is not None or clean_points(self.model, self.targets) != ORIGINAL:
-            raise RuntimeError("R pass with replaced geometry entry points")
-        self.reset()
-        out = self.gx.video_pass(self.model, self.video, use_checkpoint=True)
-        out["entry_points"] = clean_points(self.model, self.targets)
-        return out
+        return pass_on(self.model, self.snap, self.video, self.targets, memo=False)
 
     def memo_pass(self, *, verify: bool = False, mutate: Callable | None = None,
                   value_check: bool = True) -> dict[str, Any]:
         """Q: installed for this pass only; finalized after the backward (as the trainer does)."""
-        from stage5.s519.loss import video_loss
-
-        self.reset()
-        self.model.zero_grad(set_to_none=True)
-        with self.gm.installed(self.model, self.targets):
-            during = clean_points(self.model, self.targets)
-            session = self.gm.GeometryMemoSession(verify=verify)
-            if not value_check:
-                session.add_value_check = lambda where, flag: None   # N-M2b only: check 5 off for this pass
-            try:
-                logits = self.model.forward_video(self.video, use_checkpoint=True, geometry_memo=session)
-                loss = video_loss(logits, self.video)
-                injected = mutate(session) if mutate is not None else None
-                loss.s_v.backward()
-                summary = session.finalize()
-            except BaseException as error:
-                session.release()
-                session.reraise(error)
-                raise
-        out = {"logits": [t.detach().to("cpu") for t in logits], "s": loss.s_value, "z": loss.z_v,
-               "grads": self.gx.named_grads(self.model), "memo": summary, "injected": injected,
-               "entry_points_during": during, "entry_points_after": clean_points(self.model, self.targets)}
-        del logits, loss
-        return out
+        return pass_on(self.model, self.snap, self.video, self.targets, memo=True, verify=verify, mutate=mutate,
+                       value_check=value_check)
 
 
 def grads_hash(grads) -> dict[str, str | None]:
@@ -465,23 +617,10 @@ def run_g1(rec: Recorder, preset: str) -> None:
                "outside_regions": counted["outside"], "wrappers_restored": counted["restored"]})
 
     # u23 (reused from V2)
-    window = bench.video[0]
-    maintained = gp.forward_maintained(bench.model, window, bench.reset)
-    bench.reset()
-    captured, calls = gp.capture_calls(bench.model, window)
-    rows: dict[str, list] = {}
-    for kind in gp.OPS:
-        rows[kind] = []
-        for index, args in enumerate(captured[kind]):
-            row: dict[str, Any] = {"call": index}
-            rows[kind].append(row)
-            gp.op_check(kind, args, gp.UPSTREAM_SEED + 100 * gp.OPS.index(kind) + index, device, row, {})
-    verified = [k for k in gp.OPS if rows[k] and all(r.get("accepted") for r in rows[k])]
-    rejected = [k for k in gp.OPS if rows[k] and k not in verified]
-    rec.write({"kind": "stage", "stage": "u23", "forward_maintained": maintained.get("met"),
-               "calls_in_one_forward": calls, "verified_ops": verified, "not_accepted_ops": rejected,
-               "met": bool(maintained.get("met")) and not rejected and bool(verified)})
-    if rejected or not maintained.get("met"):
+    u23 = u23_check(bench.model, bench.video[0], bench.reset, device)
+    verified = u23["verified_ops"]
+    rec.write({"kind": "stage", "stage": "u23", **u23})
+    if not u23["met"]:
         raise RuntimeError("u23 not met")
 
     # gr (D1 + reference backward; left on every path -- condition 1)
@@ -604,6 +743,208 @@ def run_g1(rec: Recorder, preset: str) -> None:
                **vc.classify_detection(error=None, prerequisites=prerequisites, evidence=evidence)})
 
 
+# ----------------------------------------------------------------------------------------------- g2
+class _StopAtStep(Exception):
+    pass
+
+
+def memo_cli_run(root: Path):
+    """The V2 GPU CLI run (real backbone, synthetic inputs) with --recompute chosen per instance."""
+    import s5_19_v2_fixtures as gx
+
+    class MemoRun(gx.GpuRun):
+        recompute = "m1_geometry_memo"
+
+        def argv(self, *args, **kwargs):
+            argv = super().argv(*args, **kwargs)
+            argv[argv.index("--recompute") + 1] = self.recompute
+            return argv
+    return MemoRun(root)
+
+
+def run_g2(rec: Recorder, preset: str, work: Path) -> None:
+    import torch
+
+    import s5_19_v1_fixtures as fx
+    import s5_19_v2_fixtures as gx
+    import s5_19_v2_g_path as gp
+    import s5_19_verify_common as vc
+    import train_stage5_s5_19 as cli
+    from stage5.s519 import geometry_memo as gm
+    from stage5.s519.errors import S519Error
+    from stage5.s519.init import state_sha256
+    from stage5.s519.run_state import resume_run
+    from stage5.s519.trainer import train_epoch
+    from stage5.s519.video_data import VideoEpochSampler, VideoIndex
+
+    device = gx.require_cuda()
+    production_setting()
+    targets = gm.default_targets()
+    srun = memo_cli_run(work / "inputs")
+    out = work / "out"
+    want = gm.contract_recompute("m1_geometry_memo")
+
+    # cli_new: epoch 1 with the memo, the state captured when the checkpoint payload is built (as V-SR-2)
+    captured: dict[str, Any] = {}
+    original_payload, original_record = cli.checkpoint_payload, cli.s519_epoch_record
+
+    def capture_record(**kwargs):
+        captured["raw_rng"] = gp._raw_rng()
+        record = original_record(**kwargs)
+        sampler, epoch = kwargs["sampler"], kwargs["epoch"]
+        captured.update(sampler_state=sampler.state_dict(next_epoch=epoch + 1), epoch_record=sampler.epoch_record(epoch),
+                        next_order=sampler.order(epoch + 1))
+        return record
+
+    def capture_payload(**kwargs):
+        payload = original_payload(**kwargs)
+        captured["model"] = {k: v.detach().to("cpu").clone() for k, v in kwargs["model"].state_dict().items()}
+        captured["optimizer"] = gx.deep_state(kwargs["optimizer"].state_dict())
+        captured["saved_rng"] = gx.deep_state(payload["s519"]["rng"])
+        captured["saved_sampler"] = dict(payload["s519"]["sampler"])
+        captured["counters"] = dict(payload["s519"]["counters"])
+        return payload
+
+    with fx.patched(cli, "s519_epoch_record", capture_record), fx.patched(cli, "checkpoint_payload", capture_payload):
+        code = srun.main(preset, SR2_SEED, "new", 1, out)
+    run = fx.run_dir(out, preset, SR2_SEED)
+    checkpoint = fx.load_checkpoint(run.epoch_dir(1) / "checkpoint.pt") if code == 0 else {}
+    s519 = checkpoint.get("s519", {})
+    rec.write({"kind": "stage", "stage": "cli_new", "exit": code,
+               "recompute_recorded": s519.get("training_contract", {}).get("recompute") == want
+               and s519.get("requested", {}).get("recompute") == "m1_geometry_memo",
+               "entry_points_restored": clean_points(gx.build_gpu(preset, device), targets) == ORIGINAL
+               and gm.Installation._active is None})
+    if code != 0:
+        raise RuntimeError("cli_new failed")
+    keep = work / "epoch1_copy"
+    fx.copy_run(run.root, keep / run.root.name)
+    refused_root = work / "epoch1_refused"
+    fx.copy_run(run.root, refused_root / run.root.name)
+
+    # cli_resume: epoch 2 with the memo
+    code = srun.main(preset, SR2_SEED, "resume", 2, out)
+    metrics = json.loads((run.epoch_dir(2) / "metrics.json").read_text(encoding="utf-8")) if code == 0 else {}
+    ck2 = fx.load_checkpoint(run.epoch_dir(2) / "checkpoint.pt") if code == 0 else {}
+    rec.write({"kind": "stage", "stage": "cli_resume", "exit": code,
+               "updates": (metrics.get("train") or {}).get("updates"),
+               "recompute_recorded": ck2.get("s519", {}).get("training_contract", {}).get("recompute") == want})
+
+    # cli_mode_refused: the epoch-1 copy resumed with m1 must stop before anything is written
+    srun.recompute = "m1"
+    before = sorted(str(p.relative_to(refused_root)) for p in refused_root.rglob("*"))
+    try:
+        srun.main(preset, SR2_SEED, "resume", 2, refused_root)
+        refused, code_seen = False, None
+    except S519Error as error:
+        refused, code_seen = error.code in ("run_identity_mismatch", "resume_contract_mismatch"), error.code
+    after = sorted(str(p.relative_to(refused_root)) for p in refused_root.rglob("*"))
+    srun.recompute = "m1_geometry_memo"
+    rec.write({"kind": "stage", "stage": "cli_mode_refused", "refused": refused, "code": code_seen,
+               "files_unchanged": before == after})
+
+    # restore (S4-6): resume_run on the epoch-1 copy, every restored part against the captured state
+    krun = fx.run_dir(keep, preset, SR2_SEED)
+    kcheck = fx.load_checkpoint(krun.epoch_dir(1) / "checkpoint.pt")
+    info = json.loads(krun.run_json.read_text(encoding="utf-8"))
+    resumed = resume_run(run=krun, identity=srun.identity(preset, SR2_SEED, keep),
+                         requested_active_sha256=info["active_sha256"],
+                         requested_contract=kcheck["s519"]["training_contract"], requested_settings=info["settings"],
+                         make_optimizer=fx.make_optimizer, num_videos=2,
+                         index_fingerprint=srun.inputs()["base_index_fingerprint"], device=device)
+    after_resume = gp._raw_rng()
+    state_checks = {
+        "model": fx.states_equal({k: v.detach().to("cpu") for k, v in resumed.model.state_dict().items()},
+                                 captured["model"]),
+        "optimizer": fx.states_equal(gx.to_cpu(resumed.optimizer.state_dict()), captured["optimizer"]),
+        "counters": resumed.counters == captured["counters"],
+        "sampler_saved_equals_live": captured["saved_sampler"] == captured["sampler_state"],
+        "sampler_state": resumed.next_epoch == 2
+        and resumed.sampler.state_dict(next_epoch=resumed.next_epoch) == captured["sampler_state"],
+        "sampler_epoch_record": resumed.sampler.epoch_record(1) == captured["epoch_record"],
+        "sampler_next_order": resumed.sampler.order(2) == captured["next_order"],
+        "contract_recompute": kcheck["s519"]["training_contract"].get("recompute") == want,
+        **{f"rng_saved_equals_live_{k}": v for k, v in gp._saved_matches_raw(captured["saved_rng"], captured["raw_rng"]).items()},
+        **{f"rng_resumed_equals_live_{k}": v for k, v in gp._same_raw_rng(after_resume, captured["raw_rng"]).items()}}
+    rec.write({"kind": "stage", "stage": "restore", "state_checks": state_checks})
+
+    # next_fg: the next forward / backward of the memo run, unsaved (captured state) vs resumed, G-R / G-P / F
+    unsaved = gx.build_gpu(preset, device)
+    unsaved.load_state_dict({k: v.to(device) for k, v in captured["model"].items()}, strict=True)
+    unsaved.train()
+    resumed.model.train()
+    batch = gx.gpu_video(gp.SR2_BATCH[0], gx.S_INPUT + gp.SR2_BATCH[1], device)
+    usnap = gx.snapshot(unsaved)
+    rstate = {k: v.detach().to("cpu").clone() for k, v in resumed.model.state_dict().items()}
+    rsnap = {"state": rstate, "sha256": state_sha256(rstate)}
+    names = [n for n, _ in unsaved.named_parameters()]
+    groups = {n: gp.group_of(n) for n in names}
+
+    def ureset():
+        gx.restore(unsaved, usnap)
+        fx.seed_verification_rng()
+    u23 = u23_check(unsaved, batch[0], ureset, device)
+    fg = g_compare(lambda: pass_on(unsaved, usnap, batch, targets, memo=True),
+                   lambda: pass_on(resumed.model, rsnap, batch, targets, memo=True), names, groups,
+                   u23["verified_ops"]) if u23["met"] else {}
+    rec.write({"kind": "stage", "stage": "next_fg", "u23_met": u23["met"], "verified_ops": u23["verified_ops"], **fg})
+
+    # pre_update: train_epoch's first group, m1 (R) vs memo (Q), gradients captured at the step and stopped there
+    data = fx.dataset(srun.train)
+    index = VideoIndex(data)
+    fingerprint = srun.inputs()["base_index_fingerprint"]
+    model = gx.build_gpu(preset, device).train()
+    msnap = gx.snapshot(model)
+
+    def first_group(memo: bool, *, step: bool) -> dict[str, Any]:
+        gx.restore(model, msnap)
+        fx.seed_verification_rng()
+        optimizer = fx.make_optimizer(model)
+        sampler = VideoEpochSampler(run_seed=SR2_SEED, num_videos=len(index), index_fingerprint=fingerprint)
+        got: dict[str, Any] = {}
+        real_step = optimizer.step
+
+        def at_step(*args, **kwargs):
+            got["grads"] = gx.named_grads(model)
+            if step:
+                real_step(*args, **kwargs)
+                got["params"] = {n: p.detach().to("cpu").clone() for n, p in model.named_parameters()}
+                got["state_entries"] = len(optimizer.state)
+            raise _StopAtStep()
+        optimizer.step = at_step
+        try:
+            train_epoch(model=model, optimizer=optimizer, dataset=data, index=index, sampler=sampler, epoch=1,
+                        device=device, geometry_memo=memo)
+        except _StopAtStep:
+            pass
+        got["entry_points_after"] = clean_points(model, targets)
+        return got
+
+    runs = {"R": [], "Q": []}
+    restored_all = True
+    for side in ORDER:
+        got = first_group(side == "Q", step=False)
+        runs[side].append(got["grads"])
+        restored_all = restored_all and got["entry_points_after"] == ORIGINAL and gm.Installation._active is None
+    noise_r, noise_q = vc.noise_of(runs["R"][:3], names), vc.noise_of(runs["Q"][:3], names)
+    noise_state = "defined" if noise_r["state"] == noise_q["state"] == "defined" else "undefined"
+    noise = max(noise_r["value"], noise_q["value"]) if noise_state == "defined" else None
+    threshold = vc.dp_threshold(noise) if noise is not None else None
+    normal = vc.rel_pair(runs["R"][0], runs["Q"][0], names)
+    rec.write({"kind": "stage", "stage": "pre_update", "passes": len(runs["R"]) + len(runs["Q"]),
+               "noise_R": noise_r, "noise_Q": noise_q, "noise_state": noise_state, "threshold": threshold,
+               "normal": normal, "d_p2": bool(normal["value"] is not None and threshold is not None
+                                              and vc.d_p2_met(normal["value"], threshold)),
+               "entry_points_restored": restored_all})
+
+    # post_update: one real step each side; the parameter difference is recorded only (never a criterion)
+    r_after, q_after = first_group(False, step=True), first_group(True, step=True)
+    diff = vc.rel_pair(r_after["params"], q_after["params"], names)
+    rec.write({"kind": "stage", "stage": "post_update", "recorded": True, "params_rel_l2": diff,
+               "optimizer_state_entries": [r_after.get("state_entries"), q_after.get("state_entries")],
+               "note": "record only; the G-P threshold of the gradients is not applied to parameters"})
+
+
 # ----------------------------------------------------------------------------------------------- capacity
 def run_capacity(rec: Recorder, preset: str) -> None:
     """Report 326 MB-G1: whole K = 2 update groups as in formal training -- both videos forward/backward with the memo
@@ -679,28 +1020,34 @@ def run_capacity(rec: Recorder, preset: str) -> None:
 # ----------------------------------------------------------------------------------------------- main
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--part", choices=("g1", "capacity"))
+    ap.add_argument("--part", choices=("g1", "g2", "capacity"))
+    ap.add_argument("--work", help="g2: a new directory for the synthetic CLI runs")
     ap.add_argument("--preset", choices=PRESETS)
     ap.add_argument("--out")
     ap.add_argument("--aggregate", nargs="*", help="preset=path of every g1 record (no GPU)")
     ap.add_argument("--capacity", nargs="*", default=[], help="preset=path of the capacity records (no GPU)")
+    ap.add_argument("--g2", nargs="*", default=[], help="preset=path of the g2 records (no GPU)")
     args = ap.parse_args(argv)
     if args.aggregate is not None:
         try:
             files = dict(item.split("=", 1) for item in args.aggregate)
             caps = dict(item.split("=", 1) for item in args.capacity)
+            seconds = dict(item.split("=", 1) for item in args.g2)
         except ValueError:
             print("usage: preset=path", file=sys.stderr)
             return EXIT["usage"]
-        if len(files) != len(args.aggregate) or len(caps) != len(args.capacity):
+        if len(files) != len(args.aggregate) or len(caps) != len(args.capacity) or len(seconds) != len(args.g2):
             print("usage: a preset given twice", file=sys.stderr)
             return EXIT["usage"]
         result = aggregate({k: Path(v) for k, v in files.items()}, {k: Path(v) for k, v in caps.items()},
-                           sources_sha256())
+                           sources_sha256(), {k: Path(v) for k, v in seconds.items()})
         print(json.dumps(result, sort_keys=True))
         return {"pass": EXIT["pass"], "needs_review": EXIT["not_pass"], "not_pass": EXIT["not_pass"]}[result["status"]]
-    if not (args.part and args.preset and args.out):
-        print("--part, --preset and --out are required", file=sys.stderr)
+    if not (args.part and args.preset and args.out) or (args.part == "g2") != bool(args.work):
+        print("--part, --preset and --out are required (and --work for g2 only)", file=sys.stderr)
+        return EXIT["usage"]
+    if args.part == "g2" and Path(args.work).exists():
+        print("the --work directory must be new", file=sys.stderr)
         return EXIT["usage"]
     try:
         rec = Recorder(Path(args.out))
@@ -712,10 +1059,14 @@ def main(argv: list[str] | None = None) -> int:
         sources = sources_sha256()
         rec.write({"kind": "header", "schema": SCHEMA, "part": args.part, "preset": args.preset,
                    "started_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "sources_sha256": sources,
-                   "video": "S_VIDEO + offset 31" if args.part == "g1" else "L_VIDEO x 2 (L_SEEDS)"})
+                   "video": {"g1": "S_VIDEO + offset 31", "g2": "V-SR-2 synthetic CLI run and SR2_BATCH",
+                             "capacity": "L_VIDEO x 2 (L_SEEDS)"}[args.part]})
         if None in sources.values():
             raise RuntimeError("a source hash is unavailable")
-        (run_g1 if args.part == "g1" else run_capacity)(rec, args.preset)
+        if args.part == "g2":
+            run_g2(rec, args.preset, Path(args.work))
+        else:
+            (run_g1 if args.part == "g1" else run_capacity)(rec, args.preset)
         status = "completed"
     except BaseException as error:  # noqa: BLE001 - recorded; the exit code says error
         rec.write({"kind": "failure", "type": type(error).__name__, "message": str(error)[:400].replace(str(STAGE5), "<stage5>"),
@@ -725,7 +1076,7 @@ def main(argv: list[str] | None = None) -> int:
     if status != "completed":
         return EXIT["error"]
     rows = [json.loads(x) for x in Path(args.out).read_text(encoding="utf-8").splitlines()]
-    verdict = (judge_preset if args.part == "g1" else judge_capacity)(rows, args.preset, None)
+    verdict = {"g1": judge_preset, "g2": judge_g2, "capacity": judge_capacity}[args.part](rows, args.preset, None)
     print(json.dumps({"part": args.part, "preset": args.preset, **verdict}))
     return {"pass": EXIT["pass"], "needs_review": EXIT["not_pass"], "not_pass": EXIT["not_pass"]}[verdict["status"]]
 

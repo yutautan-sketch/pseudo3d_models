@@ -194,6 +194,71 @@ def _():
     assert M.judge_capacity(renumber(rows), "C0", SOURCES)["status"] == "not_pass"
 
 
+def rows_g2(preset="C0", **edits):
+    gr = {"status": "pass", "passes_ok": True, "config_restored": True, "r_repeats_identical": True,
+          "q_repeats_identical": True}
+    stages = {
+        "cli_new": {"exit": 0, "recompute_recorded": True, "entry_points_restored": True},
+        "cli_resume": {"exit": 0, "updates": 1, "recompute_recorded": True},
+        "cli_mode_refused": {"refused": True},
+        "restore": {"state_checks": {"model": True, "optimizer": True, "rng_resumed_equals_live_torch_cuda": True}},
+        "next_fg": {"u23_met": True, "gr": gr, "gp": {"noise_state": "defined", "d_p2": True, "passes_ok": True},
+                    "h1_max": 1e-6, "forward": {"status": "pass"}},
+        "pre_update": {"noise_state": "defined", "d_p2": True, "entry_points_restored": True, "passes": 8},
+        "post_update": {"recorded": True},
+    }
+    for key, value in edits.items():
+        stage, _, field = key.partition("__")
+        if "." in field:
+            outer, inner = field.split(".", 1)
+            stages[stage][outer] = {**stages[stage][outer], inner: value}
+        else:
+            stages[stage][field] = value
+    rows = [{"kind": "header", "schema": M.SCHEMA, "part": "g2", "preset": preset, "sources_sha256": dict(SOURCES)}]
+    rows += [{"kind": "stage", "stage": s, **stages[s]} for s in M.G2_STAGES]
+    rows.append({"kind": "end", "status": "completed"})
+    return renumber(rows)
+
+
+@case("g2 judge: a complete record passes; G-R needs_review is not pass")
+def _():
+    assert M.judge_g2(rows_g2(), "C0", SOURCES) == {"status": "pass", "problems": []}
+    assert M.judge_g2(rows_g2(**{"next_fg__gr.status": "needs_review"}), "C0", SOURCES)["status"] == "needs_review"
+
+
+for _label, _edits, _problem in (
+        ("cli new failed", {"cli_new__exit": 1}, "cli_new"),
+        ("recompute not recorded", {"cli_new__recompute_recorded": False}, "cli_new"),
+        ("resume without updates", {"cli_resume__updates": 0}, "cli_resume"),
+        ("mode change not refused", {"cli_mode_refused__refused": False}, "cli_mode_refused"),
+        ("restored optimizer differs", {"restore__state_checks": {"model": True, "optimizer": False}}, "restore"),
+        ("restore checks empty", {"restore__state_checks": {}}, "restore"),
+        ("next F/G u23 not met", {"next_fg__u23_met": False}, "next_fg:u23"),
+        ("next G-R fail", {"next_fg__gr.status": "fail"}, "next_fg:gr"),
+        ("next G-R repeats differ", {"next_fg__gr.q_repeats_identical": False}, "next_fg:gr_setting_or_repeats"),
+        ("next G-P without D_P2", {"next_fg__gp.d_p2": False}, "next_fg:gp"),
+        ("next H1 over", {"next_fg__h1_max": 2e-3}, "next_fg:h1"),
+        ("next forward fail", {"next_fg__forward": {"status": "fail"}}, "next_fg:forward"),
+        ("pre-update without D_P2", {"pre_update__d_p2": False}, "pre_update"),
+        ("pre-update passes missing", {"pre_update__passes": 7}, "pre_update"),
+        ("pre-update entry points not restored", {"pre_update__entry_points_restored": False}, "pre_update"),
+        ("post-update not recorded", {"post_update__recorded": False}, "post_update")):
+    def _g2bad(edits=_edits, problem=_problem):
+        got = M.judge_g2(rows_g2(**edits), "C0", SOURCES)
+        assert got["status"] == "not_pass" and problem in got["problems"], got
+    case(f"g2 judge refuses: {_label}")(_g2bad)
+
+
+@case("g2 judge refuses: a stage missing, a failure row, another preset")
+def _():
+    assert "stages_missing_duplicated_or_out_of_order" in M.judge_g2(
+        renumber([r for r in rows_g2() if r.get("stage") != "restore"]), "C0", SOURCES)["problems"]
+    rows = rows_g2()
+    rows.insert(-1, {"kind": "failure"})
+    assert "failure_or_end" in M.judge_g2(renumber(rows), "C0", SOURCES)["problems"]
+    assert M.judge_g2(rows_g2("C1-1"), "C0", SOURCES)["problems"] == ["header"]
+
+
 def write(name, rows):
     path = TMP / name
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -204,11 +269,16 @@ def caps9(prefix):
     return {p: write(f"{prefix}_cap_{p}.jsonl", rows_cap(p)) for p in M.PRESETS}
 
 
+def g2s9(prefix):
+    return {p: write(f"{prefix}_g2_{p}.jsonl", rows_g2(p)) for p in M.PRESETS}
+
+
 @case("cond2 aggregate: nine passing presets and nine capacity records pass")
 def _():
     files = {p: write(f"g1_{p}.jsonl", rows_g1(p)) for p in M.PRESETS}
-    got = M.aggregate(files, caps9("ok"), SOURCES)
+    got = M.aggregate(files, caps9("ok"), SOURCES, g2s9("ok"))
     assert got["status"] == "pass", got
+    assert M.aggregate(files, caps9("ok2"), SOURCES)["status"] == "not_pass"              # g2 records required
 
 
 for _label, _mutate, _want in (
@@ -225,7 +295,7 @@ for _label, _mutate, _want in (
         files = {p: write(f"a_{p}.jsonl", rows_g1(p)) for p in M.PRESETS}
         caps = caps9("a")
         mutate(files, caps)
-        got = M.aggregate(files, caps, SOURCES)
+        got = M.aggregate(files, caps, SOURCES, g2s9("a"))
         assert got["status"] == want, got
     case(f"cond2 aggregate: {_label} -> {_want}")(_agg)
 
@@ -236,16 +306,19 @@ def _():
     import contextlib
     files = [f"{p}={write(f'c_{p}.jsonl', rows_g1(p))}" for p in M.PRESETS]
     cap = [f"{p}={path}" for p, path in caps9("c").items()]
+    sec = ["--g2", *[f"{p}={path}" for p, path in g2s9("c").items()]]
     original = M.sources_sha256
     M.sources_sha256 = lambda: dict(SOURCES)
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            assert M.main(["--aggregate", *files, "--capacity", *cap]) == 0
-            assert M.main(["--aggregate", *files[:-1], "--capacity", *cap]) == 4
+            assert M.main(["--aggregate", *files, "--capacity", *cap, *sec]) == 0
+            assert M.main(["--aggregate", *files[:-1], "--capacity", *cap, *sec]) == 4
             assert M.main(["--aggregate", "C0"]) == 2
-            assert M.main(["--aggregate", *files, files[0], "--capacity", *cap]) == 2
-            assert M.main(["--aggregate", *files, "--capacity", *cap, cap[0]]) == 2          # MB-G2: duplicate
-            assert M.main(["--aggregate", *files, "--capacity", *cap[:-1]]) == 4             # MB-G2: one missing
+            assert M.main(["--aggregate", *files, files[0], "--capacity", *cap, *sec]) == 2
+            assert M.main(["--aggregate", *files, "--capacity", *cap, cap[0], *sec]) == 2     # MB-G2: duplicate
+            assert M.main(["--aggregate", *files, "--capacity", *cap[:-1], *sec]) == 4        # MB-G2: one missing
+            assert M.main(["--aggregate", *files, "--capacity", *cap, *sec[:-1]]) == 4        # g2: one missing
+            assert M.main(["--aggregate", *files, "--capacity", *cap]) == 4                   # g2: none
     finally:
         M.sources_sha256 = original
 
