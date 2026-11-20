@@ -122,6 +122,7 @@ class RegionMemo:
     recorded: int = 0
     replays: list[dict[str, Any]] = field(default_factory=list)
     released: bool = False
+    op_counts: dict[str, int] = field(default_factory=dict)   # recorded calls per op (kept after release)
 
     def record(self, name: str, args: Sequence[Any], fn: Callable[..., Any]) -> Any:
         scalars, inputs = split_call(name, args)
@@ -131,6 +132,7 @@ class RegionMemo:
             raise self.session.error(problem, region=self.key, op=name, index=len(self.calls), at="record")
         self.calls.append(_Call(name, scalars, inputs, tuple(t._version for t in inputs), _meta(inputs), output))
         self.recorded += 1
+        self.op_counts[name] = self.op_counts.get(name, 0) + 1
         return output
 
     def replay(self, name: str, args: Sequence[Any], fn: Callable[..., Any]) -> Any:
@@ -303,7 +305,11 @@ class GeometryMemoSession:
                        "replayed": sum(rep["consumed"] for r in self.regions for rep in r.replays),
                        "truncated": sum(rep["truncated"] for r in self.regions for rep in r.replays),
                        "not_recomputed": sum(not r.replays for r in self.regions),
-                       "value_checks": len(self.value_checks), "verified": self.verified}
+                       "value_checks": len(self.value_checks), "verified": self.verified,
+                       "per_region": [{"key": list(r.key), "recorded": r.recorded, "ops": dict(r.op_counts),
+                                       "replayed": [rep["consumed"] for rep in r.replays],
+                                       "truncated": [rep["truncated"] for rep in r.replays]}
+                                      for r in self.regions]}
             return summary
         finally:
             self.release()

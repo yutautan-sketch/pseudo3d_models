@@ -1,0 +1,363 @@
+"""CPU checks of check_dummy_s5_19_memo_gpu.py (memo plan v6 3.4, report 324.3 conditions 1-3). No GPU.
+
+  condition 1  d1_setting: D1 inside, the production setting back afterwards, also on an exception; passes_ok
+               refuses a pass with another setting or the wrong geometry entry points.
+  condition 2  judge_preset / judge_capacity / aggregate on synthetic records: a complete record passes; a missing,
+               duplicated or out-of-order stage, other sources, a failure row, no end, a negative missed /
+               not_evaluated / error, G-R fail or needs_review, G-P without D_P2 or noise, H1 over the limit or
+               undefined, replay counts off or 0 = 0, incomplete gradients, a missing preset or capacity record...
+               never pass.
+  condition 3  counting: per checkpoint region (C0 window path / C1-C2 region A) and outside, wrappers restored by
+               identity, also on an exception.
+Run on the real machine (torch on CPU only):
+    CUDA_VISIBLE_DEVICES= "$PY" Stage5/checks/dummy/check_dummy_s5_19_memo_gpu_test.py
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+
+os.environ["CUDA_VISIBLE_DEVICES"] = ""
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import check_dummy_s5_19_memo_gpu as M  # noqa: E402
+import torch  # noqa: E402
+from torch import nn  # noqa: E402
+
+CASES: list[tuple[str, bool, str]] = []
+TMP = Path(tempfile.mkdtemp(prefix="s519_memo_gpu_test_"))
+
+
+def case(name: str):
+    def deco(fn):
+        try:
+            fn()
+            CASES.append((name, True, ""))
+        except Exception as error:  # noqa: BLE001
+            CASES.append((name, False, f"{type(error).__name__}: {error}"))
+        return fn
+    return deco
+
+
+# ------------------------------------------------------------------------------------- condition 1
+@case("cond1 d1_setting: D1 inside, production setting after")
+def _():
+    torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark = False, False
+    with M.d1_setting() as d1:
+        assert torch.backends.cudnn.deterministic and not torch.backends.cudnn.benchmark and d1["cudnn_deterministic"]
+    assert not torch.backends.cudnn.deterministic and M.in_production_setting()
+
+
+@case("cond1 d1_setting: the production setting is back after an exception")
+def _():
+    try:
+        with M.d1_setting():
+            raise KeyError("inside")
+    except KeyError:
+        pass
+    assert not torch.backends.cudnn.deterministic and not torch.backends.cudnn.benchmark and M.in_production_setting()
+
+
+@case("cond1 production_setting also undoes benchmark; in_production_setting sees a leftover")
+def _():
+    torch.backends.cudnn.benchmark = True
+    assert not M.in_production_setting()
+    M.production_setting()
+    assert M.in_production_setting()
+
+
+PROD = {"cudnn_deterministic": False, "cudnn_benchmark": False, "deterministic_algorithms": False,
+        "CUBLAS_WORKSPACE_CONFIG": None}
+WRAP = {"fps": "memo_wrapper", "ball_query": "memo_wrapper", "three_nn": "memo_wrapper"}
+
+
+def records(r_points=M.ORIGINAL, q_during=WRAP, q_after=M.ORIGINAL, config=PROD):
+    return [{"side": "R", "config": dict(config), "entry_points": dict(r_points)},
+            {"side": "Q", "config": dict(config), "entry_points_during": dict(q_during),
+             "entry_points_after": dict(q_after)}]
+
+
+@case("cond1 passes_ok: right setting and entry points pass; each deviation refused")
+def _():
+    assert M.passes_ok(records(), PROD)
+    assert not M.passes_ok(records(config={**PROD, "cudnn_deterministic": True}), PROD)
+    assert not M.passes_ok(records(r_points=WRAP), PROD)
+    assert not M.passes_ok(records(q_after=WRAP), PROD)
+    assert not M.passes_ok(records(q_during=M.ORIGINAL), PROD)
+
+
+# ------------------------------------------------------------------------------------- condition 2
+SOURCES = {rel: "1" * 64 for rel in M.SOURCES}
+PER_WINDOW = [{"fps": 4, "ball_query": 4, "three_nn": 4}] * 3
+
+
+def rows_g1(preset="C0", **edits):
+    stages = {
+        "count": {"windows": 3, "per_window": copy.deepcopy(PER_WINDOW), "outside_regions": {}, "wrappers_restored": True},
+        "u23": {"met": True, "verified_ops": ["grouping"]},
+        "gr": {"status": "pass", "passes_ok": True, "config_restored": True},
+        "gp": {"noise_state": "defined", "normal_defined": True, "d_p2": True, "passes_ok": True},
+        "h1": {"max": 1e-5},
+        "replay": {"regions": 3, "per_window_ops": copy.deepcopy(PER_WINDOW), "all_replayed": True, "all_verified": True,
+                   "truncated": 0, "logits_equal": True, "loss_equal": True, "entry_points_restored": True},
+        "production": {"grads_complete": True, "entry_points_restored": True},
+        **{n: {"detection_test": "detected"} for n in M.NEGATIVES},
+    }
+    for key, value in edits.items():
+        stage, _, field = key.partition("__")
+        stages[stage][field] = value
+    rows = [{"kind": "header", "schema": M.SCHEMA, "part": "g1", "preset": preset, "sources_sha256": dict(SOURCES)}]
+    rows += [{"kind": "stage", "stage": s, **stages[s]} for s in M.G1_STAGES]
+    rows.append({"kind": "end", "status": "completed"})
+    return renumber(rows)
+
+
+def renumber(rows):
+    for i, r in enumerate(rows):
+        r["seq"] = i
+    return rows
+
+
+def judged(rows, preset="C0"):
+    return M.judge_preset(rows, preset, SOURCES)
+
+
+@case("cond2 judge: a complete record passes; needs_review is not pass")
+def _():
+    assert judged(rows_g1()) == {"status": "pass", "problems": []}
+    assert judged(rows_g1(gr__status="needs_review"))["status"] == "needs_review"
+
+
+for _label, _rows, _problem in (
+        ("a stage missing", lambda: renumber([r for r in rows_g1() if r.get("stage") != "h1"]), "stages_missing_duplicated_or_out_of_order"),
+        ("a stage duplicated", lambda: renumber(rows_g1()[:3] + [dict(rows_g1()[2])] + rows_g1()[3:]), "stages_missing_duplicated_or_out_of_order"),
+        ("stages out of order", lambda: renumber([rows_g1()[0], rows_g1()[2], rows_g1()[1], *rows_g1()[3:]]), "stages_missing_duplicated_or_out_of_order"),
+        ("other sources", lambda: (lambda r: (r[0]["sources_sha256"].update({M.SOURCES[0]: "2" * 64}), r)[1])(rows_g1()), "sources_differ"),
+        ("a missing source hash", lambda: (lambda r: (r[0]["sources_sha256"].update({M.SOURCES[0]: None}), r)[1])(rows_g1()), "sources_missing"),
+        ("another preset's record", lambda: rows_g1("C1-1"), "header_part_or_preset"),
+        ("a failure row", lambda: renumber(rows_g1()[:-1] + [{"kind": "failure"}, rows_g1()[-1]]), "failure_row"),
+        ("no end row", lambda: rows_g1()[:-1], "end_not_completed"),
+        ("a seq gap", lambda: (lambda r: (r[2].update(seq=99), r)[1])(rows_g1()), "seq"),
+        ("N-M1 missed", lambda: rows_g1(**{"N-M1__detection_test": "missed"}), "N-M1:missed"),
+        ("N-M2a not_evaluated", lambda: rows_g1(**{"N-M2a__detection_test": "not_evaluated"}), "N-M2a:not_evaluated"),
+        ("N-M2b error", lambda: rows_g1(**{"N-M2b__detection_test": "error"}), "N-M2b:error"),
+        ("G-R fail", lambda: rows_g1(gr__status="fail"), "gr"),
+        ("G-R passes with another setting", lambda: rows_g1(gr__passes_ok=False), "gr_setting_or_passes"),
+        ("G-R setting not restored", lambda: rows_g1(gr__config_restored=False), "gr_setting_or_passes"),
+        ("G-P without D_P2", lambda: rows_g1(gp__d_p2=False), "gp"),
+        ("G-P noise undefined", lambda: rows_g1(gp__noise_state="undefined"), "gp"),
+        ("H1 over the limit", lambda: rows_g1(h1__max=2e-3), "h1"),
+        ("H1 undefined", lambda: rows_g1(h1__max=None), "h1"),
+        ("replay counts differ from count", lambda: rows_g1(replay__per_window_ops=[{"fps": 4, "ball_query": 3, "three_nn": 4}] * 3), "replay"),
+        ("replay truncated", lambda: rows_g1(replay__truncated=1), "replay"),
+        ("replay not verified", lambda: rows_g1(replay__all_verified=False), "replay"),
+        ("replay logits differ", lambda: rows_g1(replay__logits_equal=False), "replay"),
+        ("count 0 = 0 (no geometry op in a region)", lambda: rows_g1(count__per_window=[{"fps": 0, "ball_query": 0, "three_nn": 0}] * 3,
+                                                                     replay__per_window_ops=[{"fps": 0, "ball_query": 0, "three_nn": 0}] * 3), "count"),
+        ("count wrappers not restored", lambda: rows_g1(count__wrappers_restored=False), "count"),
+        ("u23 not met", lambda: rows_g1(u23__met=False), "u23"),
+        ("production gradients incomplete", lambda: rows_g1(production__grads_complete=False), "production")):
+    def _bad(make=_rows, problem=_problem):
+        got = judged(make())
+        assert got["status"] == "not_pass" and problem in got["problems"], got
+    case(f"cond2 judge refuses: {_label}")(_bad)
+
+
+def rows_cap(preset="C0", fraction=0.4, finalized=2):
+    return renumber([{"kind": "header", "schema": M.SCHEMA, "part": "capacity", "preset": preset,
+                      "sources_sha256": dict(SOURCES)},
+                     {"kind": "stage", "stage": "capacity", "margin_effective_fraction": fraction,
+                      "memo_finalized": finalized, "grads_complete": True},
+                     {"kind": "end", "status": "completed"}])
+
+
+@case("cond2 capacity: >= 10 % passes; below, one video, or a failure does not")
+def _():
+    assert M.judge_capacity(rows_cap(), "C0", SOURCES)["status"] == "pass"
+    assert M.judge_capacity(rows_cap(fraction=0.05), "C0", SOURCES)["status"] == "not_pass"
+    assert M.judge_capacity(rows_cap(finalized=1), "C0", SOURCES)["status"] == "not_pass"
+    rows = rows_cap()
+    rows.insert(2, {"kind": "failure"})
+    assert M.judge_capacity(renumber(rows), "C0", SOURCES)["status"] == "not_pass"
+
+
+def write(name, rows):
+    path = TMP / name
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return path
+
+
+@case("cond2 aggregate: nine passing presets and a capacity record pass")
+def _():
+    files = {p: write(f"g1_{p}.jsonl", rows_g1(p)) for p in M.PRESETS}
+    got = M.aggregate(files, {"C1-4": write("cap.jsonl", rows_cap("C1-4"))}, SOURCES)
+    assert got["status"] == "pass", got
+
+
+for _label, _mutate, _want in (
+        ("a preset missing", lambda f, c: f.pop("C2-4"), "not_pass"),
+        ("no capacity record", lambda f, c: c.clear(), "not_pass"),
+        ("one preset needs_review", lambda f, c: f.__setitem__("C0", write("rev.jsonl", rows_g1(gr__status="needs_review"))), "needs_review"),
+        ("one preset with a missed negative", lambda f, c: f.__setitem__("C0", write("miss.jsonl", rows_g1(**{"N-M1__detection_test": "missed"}))), "not_pass"),
+        ("a record of another preset under a name", lambda f, c: f.__setitem__("C0", f["C1-1"]), "not_pass"),
+        ("an unreadable file", lambda f, c: f.__setitem__("C0", TMP / "absent.jsonl"), "not_pass")):
+    def _agg(mutate=_mutate, want=_want):
+        files = {p: write(f"a_{p}.jsonl", rows_g1(p)) for p in M.PRESETS}
+        caps = {"C1-4": write("a_cap.jsonl", rows_cap("C1-4"))}
+        mutate(files, caps)
+        got = M.aggregate(files, caps, SOURCES)
+        assert got["status"] == want, got
+    case(f"cond2 aggregate: {_label} -> {_want}")(_agg)
+
+
+@case("cond2 aggregate CLI: exit 0 only for pass, 4 otherwise, usage errors 2")
+def _():
+    import io
+    import contextlib
+    files = [f"{p}={write(f'c_{p}.jsonl', rows_g1(p))}" for p in M.PRESETS]
+    cap = [f"C1-4={write('c_cap.jsonl', rows_cap('C1-4'))}"]
+    original = M.sources_sha256
+    M.sources_sha256 = lambda: dict(SOURCES)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            assert M.main(["--aggregate", *files, "--capacity", *cap]) == 0
+            assert M.main(["--aggregate", *files[:-1], "--capacity", *cap]) == 4
+            assert M.main(["--aggregate", "C0"]) == 2
+            assert M.main(["--aggregate", *files, files[0], "--capacity", *cap]) == 2
+    finally:
+        M.sources_sha256 = original
+
+
+# ------------------------------------------------------------------------------------- condition 3
+def op(name, store):
+    def fn(*args):
+        store.append(name)
+        return name
+    return fn
+
+
+class SA(nn.Module):
+    def __init__(self, fn):
+        super().__init__()
+        self.sample_fn = fn
+
+
+class FakeC0(nn.Module):
+    method = "none"
+
+    def __init__(self, targets):
+        super().__init__()
+        self.t = targets
+        self.sa = SA(op("fps", []))
+
+    def _c0_window(self, x):
+        self.sa.sample_fn(x, 1)
+        self.t.group.ball_query(0.1, 2, x, x)
+        self.t.upsampling.three_nn(x, x)
+        return x
+
+    def forward_video(self, windows):
+        out = [self._c0_window(w) for w in windows]
+        self.t.upsampling.three_nn(windows[0], windows[0])          # outside any region
+        return out
+
+
+class Adapter:
+    def __init__(self, owner):
+        self.owner = owner
+
+    def region_a(self, x):
+        self.owner.sa.sample_fn(x, 1)
+        self.owner.t.group.ball_query(0.1, 2, x, x)
+        return x
+
+
+class FakeC1(nn.Module):
+    method = "mean"
+
+    def __init__(self, targets):
+        super().__init__()
+        self.t = targets
+        self.sa = SA(op("fps", []))
+        self.adapter = Adapter(self)
+
+    def forward_video(self, windows):
+        out = [self.adapter.region_a(w) for w in windows]
+        for w in windows:                                            # region B: decoder interpolation
+            self.t.upsampling.three_nn(w, w)
+            self.sa.sample_fn(w, 1)
+        return out
+
+
+def targets():
+    return SimpleNamespace(sa_class=SA, group=SimpleNamespace(ball_query=op("ball_query", [])),
+                           upsampling=SimpleNamespace(three_nn=op("three_nn", [])))
+
+
+@case("cond3 counting C0: every op of the window path per window, the rest outside, restored by identity")
+def _():
+    t = targets()
+    model = FakeC0(t)
+    originals = (model.sa.sample_fn, t.group.ball_query, t.upsampling.three_nn)
+    with M.counting(model, t) as counted:
+        model.forward_video([1, 2, 3])
+    assert counted["per_window"] == [{"fps": 1, "ball_query": 1, "three_nn": 1}] * 3
+    assert counted["outside"] == {"fps": 0, "ball_query": 0, "three_nn": 1} and counted["restored"]
+    assert (model.sa.sample_fn, t.group.ball_query, t.upsampling.three_nn) == originals
+    assert "_c0_window" not in vars(model)
+
+
+@case("cond3 counting C1/C2: region A only; decoder ops outside; three_nn 0 in the region is not required")
+def _():
+    t = targets()
+    model = FakeC1(t)
+    with M.counting(model, t) as counted:
+        model.forward_video([1, 2])
+    assert counted["per_window"] == [{"fps": 1, "ball_query": 1, "three_nn": 0}] * 2
+    assert counted["outside"] == {"fps": 2, "ball_query": 0, "three_nn": 2} and counted["restored"]
+    assert "region_a" not in vars(model.adapter)
+
+
+@case("cond3 counting: restored on an exception too")
+def _():
+    t = targets()
+    model = FakeC0(t)
+    original = t.group.ball_query
+    try:
+        with M.counting(model, t):
+            raise KeyError("x")
+    except KeyError:
+        pass
+    assert t.group.ball_query is original and "_c0_window" not in vars(model)
+
+
+# ------------------------------------------------------------------------------------- injections
+def fake_session(n_regions=2, first="fps"):
+    calls = [SimpleNamespace(name=first, output=torch.arange(6, dtype=torch.int32).reshape(1, 6))]
+    regions = [SimpleNamespace(key=(k, "full"), calls=list(calls)) for k in range(n_regions)]
+    return SimpleNamespace(regions=regions)
+
+
+@case("injections: swap_regions and shift_fps change the records and report it")
+def _():
+    s = fake_session()
+    assert M.swap_regions(s) == {"swapped": True, "regions": 2} and s.regions[1].key == (0, "full")
+    assert M.swap_regions(fake_session(1)) == {"swapped": False}
+    s = fake_session()
+    got = M.shift_fps(s)
+    assert got["changed"] and got["range_ok"] and s.regions[0].calls[0].output[0, 0].item() == 5
+    assert M.shift_fps(fake_session(first="three_nn"))["changed"] is False
+
+
+shutil.rmtree(TMP)
+failed = [c for c in CASES if not c[1]]
+for name, ok, why in CASES:
+    print(("PASS " if ok else "FAIL ") + name + (f"  -- {why}" if why else ""))
+print(f"{len(CASES)} cases, {len(failed)} failed")
+sys.exit(1 if failed else 0)
