@@ -26,7 +26,10 @@ and restored, checked). Stages of g1, in this order:
             N-M2a (one FPS index shifted in the record: all checks on, the value check of a later input expected
             to stop), N-M2b (same shift, value check 5 off for this pass only: G-R fail and G-P D_P1 expected).
 capacity: the R-3 maximum L (two videos of one K = 2 update group, 15 windows each) with the memo as in formal
-training; peak reserved and margin_effective = total - peak reserved - non-allocator use >= 10 % of total.
+training, through the whole update group (Z_G division, clip, AdamW step): group 1 creates the optimizer state, group 2
+runs with it held; the larger group peak is judged: margin_effective = total - peak reserved - non-allocator use >=
+10 % of total (report 326 MB-G1). The aggregate needs g1 AND capacity records of exactly the nine presets (MB-G2);
+G-R also needs identical R repeats and identical Q repeats (MB-G3).
 
 grads status ok / G-P pass means "comparable within the fixed contract", nothing more. needs_review is never pass.
 Run only through stage5_s5_19_memo_gpu_run.sh, after the approval; never while another GPU job runs.
@@ -57,6 +60,7 @@ PRESETS = ("C0", "C1-1", "C2-1", "C1-2", "C2-2", "C1-3", "C2-3", "C1-4", "C2-4")
 ORDER = ("R", "Q", "R", "Q", "R", "Q", "R", "R")
 H1_LIMIT = 1e-3
 CAPACITY_MARGIN = 0.10
+CAPACITY_GROUPS = 2             # group 1 creates the AdamW state at its step, group 2 runs with the state held
 VIDEO_SEED_OFFSET = 31          # synthetic video of g1: v2 fixtures S_INPUT + 31 (not used by V2)
 G1_STAGES = ("count", "u23", "gr", "gp", "h1", "replay", "production", "N-M1", "N-M2a", "N-M2b")
 NEGATIVES = ("N-M1", "N-M2a", "N-M2b")
@@ -137,6 +141,8 @@ def judge_preset(rows: list[dict[str, Any]], preset: str, sources: dict[str, Any
     gr = by.get("gr", {})
     if gr.get("config_restored") is not True or not gr.get("passes_ok"):
         problems.append("gr_setting_or_passes")
+    if gr.get("r_repeats_identical") is not True or gr.get("q_repeats_identical") is not True:
+        problems.append("gr_repeats_not_identical")      # report 326 MB-G3: R1/Q1 alone never decide
     if gr.get("status") == "needs_review":
         review = True
     elif gr.get("status") != "pass":
@@ -179,7 +185,9 @@ def judge_capacity(rows: list[dict[str, Any]], preset: str, sources: dict[str, A
     else:
         c = caps[0]
         if not (finite(c.get("margin_effective_fraction")) and c["margin_effective_fraction"] >= CAPACITY_MARGIN) \
-                or c.get("grads_complete") is not True or c.get("memo_finalized") != 2:
+                or c.get("grads_complete") is not True or c.get("memo_finalized") != 2 * CAPACITY_GROUPS \
+                or c.get("groups_completed") != CAPACITY_GROUPS or c.get("updates") != CAPACITY_GROUPS \
+                or c.get("optimizer_state_created") is not True:
             problems.append("capacity")
     return {"status": "not_pass" if problems else "pass", "problems": problems}
 
@@ -205,8 +213,8 @@ def aggregate(files: dict[str, Path], capacity: dict[str, Path], sources: dict[s
             caps[preset] = {"status": "not_pass", "problems": [f"unreadable:{type(error).__name__}"]}
             continue
         caps[preset] = judge_capacity(rows, preset, sources)
-    if not capacity:
-        problems.append("no_capacity_record")
+    if sorted(capacity) != sorted(PRESETS):
+        problems.append("capacity_presets_not_exactly_the_nine")       # report 326 MB-G2
     states = [v["status"] for v in [*per.values(), *caps.values()]]
     if problems or "not_pass" in states:
         status = "not_pass"
@@ -598,45 +606,74 @@ def run_g1(rec: Recorder, preset: str) -> None:
 
 # ----------------------------------------------------------------------------------------------- capacity
 def run_capacity(rec: Recorder, preset: str) -> None:
+    """Report 326 MB-G1: whole K = 2 update groups as in formal training -- both videos forward/backward with the memo
+    (finalized after each backward), then the Z_G division, the clip and the AdamW step of the fixed contract, then
+    zero_grad. Group 1 creates the optimizer state at its step; group 2 runs with that state held. The peak of each
+    group is taken from a reset at its start; the judged peak is the larger one (the measured interval: from the start
+    of a group's first forward to the end of its step)."""
     import torch
 
     import s5_19_v1_fixtures as fx
     import s5_19_v2_fixtures as gx
     from stage5.s519 import geometry_memo as gm
     from stage5.s519.loss import video_loss
+    from stage5.s519.trainer import GRAD_CLIP_NORM
 
     device = gx.require_cuda()
     production_setting()
     model = gx.build_gpu(preset, device).train()
+    optimizer = fx.make_optimizer(model)                  # the AdamW of the fixed training contract
     targets = gm.default_targets()
     videos = [gx.gpu_video(gx.L_VIDEO, seed, device) for seed in gx.L_SEEDS]
     fx.seed_verification_rng()
-    model.zero_grad(set_to_none=True)
-    torch.cuda.synchronize(device)
-    torch.cuda.reset_peak_memory_stats(device)
+    groups = []
     finalized = 0
+    state_created = False
     with gm.installed(model, targets):
-        for video in videos:                      # one K = 2 update group: both backwards accumulate
-            session = gm.GeometryMemoSession()
-            try:
-                loss = video_loss(model.forward_video(video, use_checkpoint=True, geometry_memo=session), video)
-                loss.s_v.backward()
-                session.finalize()
-                finalized += 1
-            except BaseException as error:
-                session.release()
-                session.reraise(error)
-                raise
-            del loss
-    boundary = gx.memory_boundary(device)
-    peak = torch.cuda.max_memory_reserved(device)
-    margin = boundary["total"] - peak - boundary["non_allocator"]
-    grads = [p.grad for p in model.parameters()]
+        for group in range(CAPACITY_GROUPS):
+            optimizer.zero_grad(set_to_none=True)
+            torch.cuda.synchronize(device)
+            torch.cuda.reset_peak_memory_stats(device)
+            had_state = bool(optimizer.state)
+            sum_z = 0.0
+            for video in videos:
+                session = gm.GeometryMemoSession()
+                try:
+                    loss = video_loss(model.forward_video(video, use_checkpoint=True, geometry_memo=session), video)
+                    loss.s_v.backward()
+                    session.finalize()
+                    finalized += 1
+                except BaseException as error:
+                    session.release()
+                    session.reraise(error)
+                    raise
+                sum_z += loss.z_v
+                del loss
+            for parameter in model.parameters():
+                if parameter.grad is not None:
+                    parameter.grad.div_(sum_z)
+            norm = float(torch.nn.utils.clip_grad_norm_(list(model.parameters()), GRAD_CLIP_NORM))
+            optimizer.step()
+            torch.cuda.synchronize(device)
+            boundary = gx.memory_boundary(device)
+            groups.append({"group": group, "optimizer_state_before": had_state, "sum_z_positive": sum_z > 0,
+                           "grad_norm_finite": math.isfinite(norm),
+                           "peak_reserved": torch.cuda.max_memory_reserved(device),
+                           "peak_allocated": torch.cuda.max_memory_allocated(device), **boundary})
+            state_created = state_created or (not had_state and bool(optimizer.state))
+    optimizer.zero_grad(set_to_none=True)
+    worst = max(groups, key=lambda g: g["peak_reserved"])
+    margin = worst["total"] - worst["peak_reserved"] - worst["non_allocator"]
+    complete = all(g["sum_z_positive"] and g["grad_norm_finite"] for g in groups) and all(
+        bool(torch.isfinite(p).all()) for p in model.parameters())
     rec.write({"kind": "stage", "stage": "capacity", "video_sizes": list(gx.L_VIDEO), "videos": len(videos),
-               "peak_reserved": peak, "peak_allocated": torch.cuda.max_memory_allocated(device), **boundary,
-               "margin_effective": margin, "margin_effective_fraction": margin / boundary["total"],
-               "memo_finalized": finalized,
-               "grads_complete": all(g is not None and bool(torch.isfinite(g).all()) for g in grads)})
+               "groups": groups, "groups_completed": len(groups), "updates": len(groups),
+               "optimizer_state_created": state_created and not groups[0]["optimizer_state_before"]
+               and groups[-1]["optimizer_state_before"],
+               "judged_group": worst["group"], "peak_reserved": worst["peak_reserved"], "total": worst["total"],
+               "non_allocator": worst["non_allocator"], "margin_effective": margin,
+               "margin_effective_fraction": margin / worst["total"], "memo_finalized": finalized,
+               "grads_complete": complete})
 
 
 # ----------------------------------------------------------------------------------------------- main
