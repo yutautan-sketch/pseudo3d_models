@@ -34,8 +34,8 @@ fi
 if [ -n "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null || echo query_failed)" ]; then
   echo "refused: a GPU compute process is present or nvidia-smi failed"; exit 3
 fi
-[ ! -e "$DIR" ] || { echo "refused: $DIR exists"; exit 3; }
-mkdir -p "$DIR"
+mkdir -p "$(dirname "$DIR")"
+mkdir "$DIR" 2>/dev/null || { echo "refused: $DIR exists"; exit 3; }    # atomic: a run never reuses a directory
 
 START="$(date -u +%s)"
 STATUS=0

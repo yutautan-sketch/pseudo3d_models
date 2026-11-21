@@ -16,7 +16,11 @@ cleanup() { [ -n "$EXTERNAL_PID" ] && kill "$EXTERNAL_PID" 2>/dev/null; chmod -R
 trap cleanup EXIT
 
 PASS=0; FAIL=0
-check() { local name="$1"; shift; if "$@"; then PASS=$((PASS + 1)); echo "PASS $name"; else FAIL=$((FAIL + 1)); echo "FAIL $name"; fi; }
+check() {  # on a failure the end of the launcher output is shown (relative paths only)
+  local name="$1"; shift
+  if "$@"; then PASS=$((PASS + 1)); echo "PASS $name"
+  else FAIL=$((FAIL + 1)); echo "FAIL $name"; tail -n 4 "$WORK/out.txt" 2>/dev/null | sed "s#$WORK#<work>#g; s#^#    | #"; fi
+}
 
 mkdir -p "$WORK/bin"
 cat > "$WORK/bin/nvidia-smi" <<'EOF'
@@ -68,9 +72,10 @@ make_repo() {  # name, TOTAL substitute
 }
 substituted() { [ "$(diff "$LAUNCHER" "$1/docs/stage5/s5-19/stage5_s5_19_memo_gpu_run.sh" | grep -c '^>')" = 3 ]; }
 
-run() {  # repo, env...
+run() {  # repo, env... (the run directory is named by the UTC second: wait so that every run gets a new one)
   local repo="$1"; shift
-  RC=0; : > "$WORK/calls.log"
+  sleep 1.1
+  RC=0; : > "$WORK/calls.log"; rm -f "$WORK/child.pid"
   (cd "$repo" && env "$@" PY="$PY" FAKE_CALLS="$WORK/calls.log" FAKE_PIDFILE="$WORK/child.pid" \
      bash docs/stage5/s5-19/stage5_s5_19_memo_gpu_run.sh) > "$WORK/out.txt" 2>&1 || RC=$?
 }
@@ -82,7 +87,11 @@ order_ok() {  # g1 x9, then g2 x9 (each with --work), then capacity x9, then the
   done; done
   [ "$(grep -v '^aggregate' "$WORK/calls.log")"$'\n' = "$want" ]
 }
-child_gone() { local p; p="$(cat "$WORK/child.pid")"; for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$p" 2>/dev/null || return 0; sleep 0.3; done; return 1; }
+child_gone() {  # the pid file must exist (a target that never started proves nothing)
+  [ -s "$WORK/child.pid" ] || return 1
+  local p; p="$(cat "$WORK/child.pid")"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$p" 2>/dev/null || return 0; sleep 0.3; done; return 1
+}
 run_dir() { ls -d "$1"/.tmp/s5_19_speed/vbg1/*/ 2>/dev/null | tail -1; }
 
 A="$(make_repo a 600)"
@@ -126,6 +135,12 @@ check "a dirty work tree refuses the run (exit 3)" bash -c "[ $RC = 3 ] && [ ! -
 rm -f "$A/untracked.txt"
 RC=0; (cd "$A" && env -u PY bash docs/stage5/s5-19/stage5_s5_19_memo_gpu_run.sh) > "$WORK/out.txt" 2>&1 || RC=$?
 check "PY unset refused (non-zero)" bash -c "[ $RC != 0 ]"
+mkdir -p "$A/.tmp/s5_19_speed/vbg1"
+for k in 1 2 3; do mkdir -p "$A/.tmp/s5_19_speed/vbg1/$(date -u -d "+$k seconds" +%Y%m%dT%H%M%SZ)"; done
+sleep 1.5; RC=0; : > "$WORK/calls.log"     # the launcher's second is one of the three directories made above
+(cd "$A" && env PY="$PY" FAKE_CALLS="$WORK/calls.log" FAKE_PIDFILE="$WORK/child.pid" \
+   bash docs/stage5/s5-19/stage5_s5_19_memo_gpu_run.sh) > "$WORK/out.txt" 2>&1 || RC=$?
+check "an existing run directory of the same second is refused (exit 3), nothing started" bash -c "[ $RC = 3 ] && grep -q 'exists' '$WORK/out.txt' && [ ! -s '$WORK/calls.log' ]"
 
 echo "$((PASS + FAIL)) cases, $FAIL failed"
 [ "$FAIL" = 0 ]
