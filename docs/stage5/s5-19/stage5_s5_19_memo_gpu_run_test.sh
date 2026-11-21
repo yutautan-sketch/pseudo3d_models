@@ -80,6 +80,7 @@ run() {  # repo, env... (the run directory is named by the UTC second: wait so t
      bash docs/stage5/s5-19/stage5_s5_19_memo_gpu_run.sh) > "$WORK/out.txt" 2>&1 || RC=$?
 }
 calls() { grep -c "^$1 " "$WORK/calls.log"; }
+export WORK; export -f calls    # the checks run in `bash -c`: the function and its variable must reach that shell
 order_ok() {  # g1 x9, then g2 x9 (each with --work), then capacity x9, then the aggregate over all three
   local want="" p
   for part in g1 g2 capacity; do for p in C0 C1-1 C2-1 C1-2 C2-2 C1-3 C2-3 C1-4 C2-4; do
