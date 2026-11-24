@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-24 JST |
-| 版 | 336（§336：§335の同期、VB-G3の修正、計画版8） |
+| 版 | 337（§337：VB-G3のlauncherの合成検査、R_Bの確定と門） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **§335でMB-G4・G5・MB-L1を受入、VB-G3にMB-V3-1〜4を依頼、2cをGPU検証の後に回すことを了承、ユーザーが実作業の上限を30時間へ（§335.6）。§336でMB-V3-1（VB-G1/G2の合格をhashと再集計で確認）・MB-V3-2（parentの停止で子のgroupを回収）・MB-V3-3（3時間は猶予込み、run idを先に固定）・MB-V3-4（時間は正式の経路だけ）とfixture・入力の扱いを修正、自己検査39件、計画版8。R_Bは未確定。** 予算は約23.45時間／30時間、GPU 0時間／8時間（推定）。GPU検証、memo方式の正式受入、段階III・IV（360epoch）の開始は未承認。性能値は全27 runの完了まで共有しない（K10-2）。既存の留保とinternal_testの封印を維持 |
+| 状態 | **§336の修正のCPU検査（75件、39件）pass。§337：VB-G3のlauncherの合成検査19件（ローカルでpass）、R_B＝commit `c5333b9`のStage5（pins承認値を含む）を確定、候補一覧104件、R_Bの門（`rb_candidates`・`rb_tree`・`rb_acmp_accepted`）と合成検査16件。R_Bでの正式のCPU検査（A-CMP、V1、4e4、memo・VB-G1〜G3の検査、門、launcherの検査）の手順を提示。** 予算は約24.95時間／30時間、GPU 0時間／8時間（推定）、30時間を超える見込みはP2で報告。GPU検証、memo方式の正式受入、段階III・IV（360epoch）の開始は未承認。性能値は全27 runの完了まで共有しない（K10-2）。既存の留保とinternal_testの封印を維持 |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -649,6 +649,7 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 334 | 2026-11-24 | §334に§333のCPU検査の実機結果（75件、32件pass）と、残りの作業の順の見直し（2a→P2→P3・P4→2c→P5）、予算の超過の見込み（約30時間）と実作業＋5時間の判断の依頼を記載 |
 | 335 | 2026-11-24 | S331〜S334を監査。修正とCPU結果を確認し、VB-G3の来歴・停止回収・時間測定等を補強依頼。2c延期を了承、§335.6に追加実作業5時間（累積上限30時間）のユーザー承認を追記 |
 | 336 | 2026-11-24 | §336に§335の同期を記載（MB-V3-1〜4の修正、検証用fixtureの記録、1動画ずつのGPUへの移動、VB-G3の自己検査39件（子・孫の回収のstubを含む）、計画版8：上限30時間・順の変更・R_Bは修正の後に確定） |
+| 337 | 2026-11-24 | §337に§336のCPU検査の実機結果（75件、39件pass）、VB-G3のlauncherの合成検査19件、R_Bの確定（`c5333b9`のStage5）、候補一覧104件、R_Bの門と合成検査16件、R_Bでの正式のCPU検査の手順を記載 |
 | 329.1 | 2026-11-20 | §329.6に外側の手順の合成検査の実機結果（19件中3件fail）を追記。原因は検査のrunが同じUTCの秒に重なりlauncherが既存のdirectoryを拒否したこと（launcherは仕様どおり）。検査に実行間隔・pid fileの必須・失敗時の出力表示・同秒の拒否の1件を加え（20件）、launcherのdirectory作成を原子的にした |
 | 329.2 | 2026-11-21 | §329.7に再実行の結果（20件中3件fail）と原因の訂正を追記。真の原因は検査の関数`calls`を`bash -c`の中で呼んでいたこと（launcherは期待どおり）。§329.6の「同じ秒」の説明は主因ではなかった。`export -f`で修正 |
 | 251.1 | 2026-11-10 | §251.4にJ8-4の時間予算へのユーザー了承を追記し、現行の了承待ち表記を更新。実行手順の確認と管理側の実行承認は引き続き必要 |
@@ -15748,3 +15749,35 @@ VB-G3の自己検査は32件→39件：MB-V3-1の4件（3つの要件の受理�
 ### 336.3 管理側への依頼
 
 MB-V3-1〜4、fixture、入力の扱いの修正を確認してほしい。CPU検査（VB-G1/G2の75件、VB-G3の39件）の実機結果はcommitの後に報告する。GPU実行は、R_B・P2の監査と承認の後に行う。K10-2、既存の留保、internal_testの封印を維持する。
+
+## 337. §336の実機結果、VB-G3のlauncherの合成検査、2a：R_Bの確定と門（2026-11-24 JST）
+
+commit `c5333b9`（§336、clean、exit 0、`.tmp/log_261124_s336_commit.log`）の後、CPU検査は **VB-G1/G2の検証器 75 cases、VB-G3の自己検査 39 cases、ともに0 failed、exit 0**（`.tmp/log_261124_s336_cpu_checks.log`）。MB-V3-1〜4の修正と、子・孫の回収のstubの検査を含む。
+
+### 337.1 VB-G3のlauncherの合成検査
+
+`docs/stage5/s5-19/stage5_s5_19_memo_v3_run_test.sh`（新規、19件、SHA-256 `5b56cf8b9b851ea7f81e5f6b67d694e4e3c44271dd7323b75c519c11f929b704`）。launcherは`stage5_s5_19_memo_v3_run.sh`（`376bf0e4098b033c9be3d503f3f69dc61b189c84d0099d2ed8af84cc03f722e6`、定数の移動だけ）。VB-G1/G2のlauncherの検査の仕組み（偽のparent、偽の環境のlibrary、偽のnvidia-smi、使い捨てのgit repository、上限を置換した写し）を再利用し、このlauncher固有の条件を検査する：置換が4行だけ（置換できるように、parentの余裕120秒と最小の期限1200秒をlauncherの冒頭の定数にした）、parentがrun id・承認されたaggregateのSHA-256・期限を受け取ること、launcherが表示したrun idと同じで、**そのrunのdirectoryだけ**を表示すること（古いrunのdirectoryを表示しない）、期限＝TERMの上限−余裕、TERMの上限＋猶予が全体の上限の中、相対pathだけ、作業ツリーのclean、parentの不合格の終了コード、TERM（rc 124）と全体の上限の中、TERMの無視からKILL（rc 137）、parentの子の回収とgroup外のprocessの保護、残り時間の不足・環境の違い・GPU・nvidia-smiの失敗・dirty・aggregateのSHA-256の欠け・PYの欠けで、parentを起動せず拒否。**ローカルで19件すべてpass**（一時ファイルはworkspaceの`.tmp/`の下）。parentの子processの回収そのもの（parentの中の処理）は、VB-G3の自己検査（MB-V3-2の2件）で確かめている。
+
+### 337.2 2a：R_Bの確定
+
+**R_B ＝ commit `c5333b9`のStage5の内容**とする（承認済みのpins `7cfaf437…4690`を含む）。§335.3の修正はこのcommitに含まれ、その後Stage5は変えていない（本節の変更はdocsだけ）。今後、P3・P4でStage5の修正が要れば、R_Bと依存する来歴を更新し、影響する検査を確かめ直す（§335.4）。
+
+| ファイル | SHA-256 | 内容 |
+| --- | --- | --- |
+| `docs/stage5/s5-19/stage5_s5_19_rb_source_candidate.sha256`（新規） | `ac7fdc45b51c69a5be202597300e79b0a983d00330f3b34bdfa5d418fa3e0fe1` | R_Bの候補一覧104件：V0の候補一覧の98件のpathと、新しいStage5のファイル6件（`stage5/s519/geometry_memo.py`、`checks/dummy/check_dummy_s5_19_geometry_memo.py`、`check_dummy_s5_19_memo_gpu.py`、`check_dummy_s5_19_memo_gpu_test.py`、`check_dummy_s5_19_memo_v3_test.py`、`checks/real_h5/check_stage5_s5_19_memo_v3.py`）。hashはR_Bの内容。pinsは承認値 |
+| `docs/stage5/s5-19/stage5_s5_19_rb_check.py`（新規） | `4e3d7dfee85ad539b9351b8cf87a60829827382d5f293627908b63343c1f9117` | 標準libraryだけ。`rb_candidates`（一覧の固定のhash、104件、各1回、現在のファイルがすべて一覧のhash、pinsが承認値）、`rb_tree`（R_Bとの`git diff`が空、かつ未追跡を含む`git status`が空：§324.3の4）、`rb_acmp_accepted`（R_BでのA-CMPのrunの固定のsummaryのhashとrun id、67件・12 IDの完全性と一意性、全pass、行ごとに同じsource、**その集合がR_Bで期待されるA-CMPのsourceの集合（受入済みの75件の集合＋`stage5/s519/geometry_memo.py`の76件）と一致**し、hashがR_Bの一覧と一致、§324.3の5。A-CMPの集合と一覧の全体は別の門）。A-CMPのrun idとhashは、run の後にこのscriptに書く（書くことと管理側の受入は別）。今は未記録で`rb_acmp_not_recorded_yet` |
+| `docs/stage5/s5-19/stage5_s5_19_rb_check_test.py`（新規、16件） | `7e4ce52a11a70701208ecc9c81601321b05e9e7e72044bb274a48e9753fa9893` | 一時ファイルでの合成検査：一覧の正常・ファイルの変更・欠け・重複・一覧のhash・件数・pinsの拒否、R_Bとの差・未追跡の拒否、A-CMPの未記録・正常・期待の集合の欠け・余分・hashの違い・summaryのhash・不合格の行・行ごとのsourceの違い・重複・行の不足。ローカルで16件すべてpass |
+
+実際のrepositoryで、`rb_candidates`はpass（104件すべて一致）、A-CMPのR_Bでの期待の集合は76件と計算された（本チャットが確認）。
+
+### 337.3 R_Bでの正式のCPU検査（VB-C3）の手順
+
+本節の文書をcommitした後に、実機でCPUだけで、次を各1回実行する：A-CMP（`checks/dummy/check_dummy_s5_19_acmp.sh`、67件）、V1（`check_dummy_s5_19_v1.sh`、229件）、4e4（input_checkとV3の自己検査）、memoのCPU検査（52件）、VB-G1/G2の検証器（75件）、VB-G3の自己検査（39件）、R_Bの門（`rb_candidates`、`rb_tree`）と門の合成検査（16件）、二つのlauncherの合成検査（21件、19件）。A-CMPのrun idとsummaryのhashをR_Bの門に書き、次の節で管理側の受入を求める。
+
+### 337.4 予算
+
+累計（推定）：実装側約22.2時間（本節約1.5時間を含む）、管理側約2.75時間、合計約24.95時間／30時間。GPU 0時間／8時間。残り：R_BでのCPU検査の解析とA-CMPの記録（約0.5時間）、P2の提出（約1時間）と監査、P3・P4の解析（約1.5時間）、2c（約3時間）、P5。**30時間を超える見込み**になるので、P2の提出の時点で、残りの見積りと追加の上限の要否を報告する。
+
+### 337.5 管理側への依頼
+
+R_Bの確定（commit `c5333b9`のStage5）、候補一覧、R_Bの門と合成検査、§337.3の手順を確認してほしい。GPU実行は、R_BでのCPU検査・P2の監査と承認の後に行う。K10-2、既存の留保、internal_testの封印を維持する。

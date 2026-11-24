@@ -14,6 +14,8 @@ set -euo pipefail
 
 TOTAL_SECONDS=10800
 GRACE_SECONDS=60
+PARENT_MARGIN_SECONDS=120   # the parent's deadline is this far before its TERM limit (room for the summary)
+MIN_DEADLINE_SECONDS=1200   # refuse when not even one condition's time is left
 APPROVED_PINS_SHA256="7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690"   # report 242.5
 V1_SUMMARY="../.tmp/s5_19_verify/v1_runs/20261108T153247Z/summary.json"
 V2_SUMMARY="../.tmp/s5_19_verify/v2_runs/20261109T015726Z/summary.json"
@@ -50,8 +52,8 @@ rb_env_gate "$ENV_DIR/$STAMP.txt" || { echo "refused: the environment differs fr
 
 SPENT=$(( $(date -u +%s) - LAUNCH_START ))
 LIMIT=$(( TOTAL_SECONDS - SPENT - GRACE_SECONDS ))          # TERM here, KILL GRACE later: the total holds
-DEADLINE=$(( LIMIT - 120 ))                                 # the parent's own deadline: room for the summary
-[ "$DEADLINE" -gt 1200 ] || { echo "refused: less than one condition's time is left"; exit 3; }
+DEADLINE=$(( LIMIT - PARENT_MARGIN_SECONDS ))
+[ "$DEADLINE" -gt "$MIN_DEADLINE_SECONDS" ] || { echo "refused: less than one condition's time is left"; exit 3; }
 echo "run $STAMP: spent ${SPENT}s, parent TERM limit ${LIMIT}s (+${GRACE_SECONDS}s), parent deadline ${DEADLINE}s"
 RC=0
 (cd Stage5 && timeout --kill-after="${GRACE_SECONDS}s" "${LIMIT}s" env CUDA_VISIBLE_DEVICES=0 "$PY" \
