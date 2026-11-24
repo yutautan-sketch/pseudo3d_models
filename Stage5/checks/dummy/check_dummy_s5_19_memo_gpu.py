@@ -873,6 +873,8 @@ def run_g2(rec: Recorder, preset: str, work: Path) -> None:
 
     device = gx.require_cuda()
     production_setting()
+    from stage5.models.pointnext_s_segmentor import _ensure_openpoints_importable
+    _ensure_openpoints_importable()   # report 345: no model is built before default_targets() here (unlike g1/capacity)
     targets = gm.default_targets()
     srun = memo_cli_run(work / "inputs")
     out = work / "out"

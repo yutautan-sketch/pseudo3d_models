@@ -510,6 +510,25 @@ def _():
     assert M.shift_fps(fake_session(first="three_nn"))["changed"] is False
 
 
+@case("report 345: every default_targets() in the GPU parts comes after the openpoints path is made (a model build or the explicit call)")
+def _():
+    import inspect
+    seen = 0
+    for name, fn in inspect.getmembers(M, inspect.isfunction) + [("Bench.__init__", M.Bench.__init__)]:
+        try:
+            src = inspect.getsource(fn)
+        except (OSError, TypeError):
+            continue
+        at = src.find("default_targets()")
+        if at < 0 or fn.__module__ != M.__name__ and name != "Bench.__init__":
+            continue
+        seen += 1
+        before = src[:at]
+        given = list(inspect.signature(fn).parameters)[:1] == ["model"]   # a model built by the caller (update_groups)
+        assert given or "build_gpu(" in before or "_ensure_openpoints_importable()" in before, name
+    assert seen >= 3, seen
+
+
 shutil.rmtree(TMP)
 failed = [c for c in CASES if not c[1]]
 for name, ok, why in CASES:
