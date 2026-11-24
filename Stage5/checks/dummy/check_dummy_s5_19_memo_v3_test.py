@@ -7,11 +7,16 @@ No GPU, no torch, no real data (the real-data child runs only in the approved VB
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import math
+import os
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -41,8 +46,11 @@ def good(preset="C0", ratio=0.55):
                    "verified_all": True, "truncated": 0, "logits_equal": True, "loss_equal": True, "records_total": 240},
             "r2": {"grads_complete": True, "videos": 3},
             "r3": {"min_margin_fraction": 0.6, "groups_completed": 2, "updates": 2, "state_created": True,
-                   "grads_complete": True, "peak_reserved": 8 * 2 ** 30},
-            "r4": {"m1_median_s": 7.0, "memo_median_s": 7.0 * ratio, "ratio": ratio},
+                   "grads_complete": True, "peak_reserved": 8 * 2 ** 30, "inputs": "one_video_at_a_time"},
+            "r4": {"m1_median_s": 7.0, "memo_median_s": 7.0 * ratio, "ratio": ratio,
+                   "timed": "forward_loss_backward_finalize"},
+            "fixture": {"g_fixture_applied": True, "state_sha256": "1" * 64, "init_artifact_sha256": "2" * 64,
+                        "applies_to": "u23_r1_r2_r3_r4_r5"},
             "r5": {"noise_state": "defined", "noise": 2e-5, "threshold": 1e-3, "normal": 3e-5, "d_p2": True,
                    "passes_ok": True}}
 
@@ -143,7 +151,8 @@ for _label, _make in (
 
 @case("shared_result: only the listed parts of the child's result reach the shared row, and it fits the schema")
 def _():
-    child_result = {k: v for k, v in good().items() if k in ("u23_met", "verified_ops", "r1", "r2", "r3", "r4", "r5")}
+    child_result = {k: v for k, v in good().items() if k in ("u23_met", "verified_ops", "r1", "r2", "r3", "r4", "r5",
+                                                                "fixture")}
     child_result["private_note"] = "never shared"
     row = G.shared_result("C1-1", rc.ChildResult(None, 12.5, child_result))
     assert "private_note" not in row and row["status"] == "pass" and G.RESULT_SCHEMA(row)
@@ -155,6 +164,117 @@ def _():
 def _():
     row = G.shared_result("C0", rc.ChildResult(None, 5.0, {"u23_met": True, "verified_ops": ["grouping"]}))
     assert row["status"] == "not_pass" and "r1" in row["problems"] and G.RESULT_SCHEMA(row)
+
+
+# ---- MB-V3-1: the VB-G1/G2 gate ---------------------------------------------------------------------------------
+def agg_file(status="pass"):
+    run = TMP / f"vbg12_{len(list(TMP.iterdir()))}"
+    run.mkdir()
+    path = run / "aggregate.json"
+    path.write_text(json.dumps({"status": status}))
+    return path, hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@case("MB-V3-1 vbg12 gate: the approved hash, a recomputed pass and a saved pass are all required")
+def _():
+    seen = {}
+
+    def fake_aggregate(files, caps, sources, seconds):
+        seen.update(files=sorted(files), caps=sorted(caps), seconds=sorted(seconds), sources=sources)
+        return {"status": "pass"}
+    path, sha = agg_file()
+    got = G.vbg12_gate(path, sha, sources_fn=lambda: {"s": "current"}, aggregate_fn=fake_aggregate)
+    assert got == {"vbg12_aggregate_sha256": True, "vbg12_recomputed_pass": True, "vbg12_saved_pass": True}
+    assert seen["files"] == sorted(G.PRESETS) == seen["caps"] == seen["seconds"] and seen["sources"] == {"s": "current"}
+
+
+for _label, _status, _hash_ok, _recomputed, _want_false in (
+        ("another run's aggregate (hash differs)", "pass", False, "pass", "vbg12_aggregate_sha256"),
+        ("a saved pass that does not recompute (old source / missing case)", "pass", True, "not_pass", "vbg12_recomputed_pass"),
+        ("a saved not_pass", "not_pass", True, "pass", "vbg12_saved_pass")):
+    def _gate_bad(status=_status, hash_ok=_hash_ok, recomputed=_recomputed, want=_want_false):
+        path, sha = agg_file(status)
+        got = G.vbg12_gate(path, sha if hash_ok else "0" * 64, sources_fn=dict,
+                           aggregate_fn=lambda *a: {"status": recomputed})
+        assert got[want] is False, got
+    case(f"MB-V3-1 vbg12 gate refuses: {_label}")(_gate_bad)
+
+
+@case("MB-V3-1 vbg12 gate: an unreadable aggregate refuses everything")
+def _():
+    got = G.vbg12_gate(TMP / "absent" / "aggregate.json", "0" * 64, sources_fn=dict, aggregate_fn=lambda *a: {})
+    assert not any(got.values())
+
+
+# ---- MB-V3-2: a stopped parent reaps its child group -------------------------------------------------------------
+CHILD = """
+import os, signal, subprocess, sys, time
+d = sys.argv[1]
+if sys.argv[2] == "ignore":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+g = subprocess.Popen(["sleep", "60"])
+open(os.path.join(d, "grandchild.pid"), "w").write(str(g.pid))
+open(os.path.join(d, "child.pid"), "w").write(str(os.getpid()))
+while True:
+    time.sleep(0.1)
+"""
+PARENT = """
+import os, sys
+sys.path.insert(0, sys.argv[1])
+import check_stage5_s5_19_memo_v3 as G
+import s5_19_real_common as rc
+d, mode = sys.argv[2], sys.argv[3]
+G.install_stop_handlers()
+try:
+    G.run_child_tracked([sys.executable, os.path.join(d, "child.py"), d, mode], env=dict(os.environ), cwd=d,
+                        private_dir=os.path.join(d, "priv"), limits=rc.Limits(60.0, 10 * 1024 * 1024, 0.2, 2.0))
+except G.ParentStopped:
+    G.reap_current(2.0)
+    sys.exit(6)
+sys.exit(0)
+"""
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+def reap_case(mode):
+    d = TMP / f"reap_{mode}"
+    d.mkdir()
+    (d / "child.py").write_text(CHILD)
+    (d / "parent.py").write_text(PARENT)
+    outside = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    parent = subprocess.Popen([sys.executable, str(d / "parent.py"), str(HERE.parent / "real_h5"), str(d), mode])
+    try:
+        for _ in range(100):
+            if (d / "child.pid").exists() and (d / "grandchild.pid").exists():
+                break
+            time.sleep(0.1)
+        child, grandchild = int((d / "child.pid").read_text()), int((d / "grandchild.pid").read_text())
+        parent.send_signal(signal.SIGTERM)
+        rc_ = parent.wait(timeout=30)
+        time.sleep(0.5)
+        return rc_, alive(child), alive(grandchild), alive(outside.pid)
+    finally:
+        outside.kill()
+        outside.wait()
+
+
+@case("MB-V3-2 a TERM to the parent reaps the child and the grandchild; a process outside is kept")
+def _():
+    rc_, child, grandchild, outside = reap_case("normal")
+    assert rc_ == 6 and not child and not grandchild and outside, (rc_, child, grandchild, outside)
+
+
+@case("MB-V3-2 a child that ignores TERM is KILLed after the grace, with its grandchild")
+def _():
+    rc_, child, grandchild, outside = reap_case("ignore")
+    assert rc_ == 6 and not child and not grandchild and outside, (rc_, child, grandchild, outside)
 
 
 shutil.rmtree(TMP)

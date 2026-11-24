@@ -483,6 +483,46 @@ def pass_on(model, snap, video, targets, *, memo: bool, verify: bool = False, mu
     return out
 
 
+def timed_step(model, snap, video, targets, device, *, memo: bool) -> float:
+    """Report 335 MB-V3-4: the seconds of the formal step only -- forward, video loss, backward and (memo) finalize, as
+    the trainer runs them. The snapshot restore, the verification seed, the install / restore of the entry points (once
+    per epoch in training) and every diagnostic copy to the CPU are outside the timed interval."""
+    import torch
+
+    import s5_19_v1_fixtures as fx
+    import s5_19_v2_fixtures as gx
+    from stage5.s519 import geometry_memo as gm
+    from stage5.s519.loss import video_loss
+
+    gx.restore(model, snap)
+    fx.seed_verification_rng()
+    model.zero_grad(set_to_none=True)
+    context = gm.installed(model, targets) if memo else contextlib.nullcontext()
+    with context:
+        torch.cuda.synchronize(device)
+        start = time.perf_counter()
+        session = gm.GeometryMemoSession() if memo else None
+        try:
+            if session is None:
+                logits = model.forward_video(video, use_checkpoint=True)
+            else:
+                logits = model.forward_video(video, use_checkpoint=True, geometry_memo=session)
+            loss = video_loss(logits, video)
+            loss.s_v.backward()
+            if session is not None:
+                session.finalize()
+        except BaseException as error:
+            if session is not None:
+                session.release()
+                session.reraise(error)
+            raise
+        torch.cuda.synchronize(device)
+        seconds = time.perf_counter() - start
+    del logits, loss
+    model.zero_grad(set_to_none=True)
+    return seconds
+
+
 def u23_check(model, window, reset, device) -> dict[str, Any]:
     """The reference backward of the ops this condition calls (reused from V2: forward_maintained, capture_calls,
     op_check); only accepted ops may be installed for G-R."""
@@ -751,12 +791,11 @@ def run_g1(rec: Recorder, preset: str) -> None:
     for side in ("R", "Q"):
         torch.cuda.synchronize(device)
         torch.cuda.reset_peak_memory_stats(device)
-        start = time.perf_counter()
-        out = bench.m1_pass() if side == "R" else bench.memo_pass()
-        torch.cuda.synchronize(device)
-        timing[side] = {"seconds": time.perf_counter() - start,
+        seconds = timed_step(bench.model, bench.snap, bench.video, bench.targets, device, memo=side == "Q")
+        timing[side] = {"step_seconds": seconds, "timed": "forward, loss, backward, finalize (MB-V3-4)",
                         "peak_reserved": torch.cuda.max_memory_reserved(device),
                         "peak_allocated": torch.cuda.max_memory_allocated(device)}
+    out = bench.memo_pass()
     grads = out["grads"]
     rec.write({"kind": "stage", "stage": "production", "timing": timing,
                "grads_complete": list(grads) == names and all(
@@ -1025,7 +1064,7 @@ def run_capacity(rec: Recorder, preset: str) -> None:
     rec.write({"kind": "stage", "stage": "capacity", "video_sizes": list(gx.L_VIDEO), "videos": len(videos), **record})
 
 
-def update_groups(model, group_videos: list[list], device) -> dict[str, Any]:
+def update_groups(model, group_videos: list[list], device, *, resident: bool = True) -> dict[str, Any]:
     """Whole update groups with the memo as in formal training (shared by capacity and VB-G3 r3): each group's videos
     forward/backward (finalized after each), the pre-step checks, the Z_G division, the clip, the AdamW step of the fixed
     contract; each group's peak from a reset at its start; the smallest margin of the groups decides (MB-G1, MB-G4)."""
@@ -1050,7 +1089,8 @@ def update_groups(model, group_videos: list[list], device) -> dict[str, Any]:
             torch.cuda.reset_peak_memory_stats(device)
             had_state = bool(optimizer.state)
             sum_z = 0.0
-            for video in videos:
+            for item in videos:
+                video = item() if callable(item) else item     # a loader moves one video to the GPU (as the trainer)
                 session = gm.GeometryMemoSession()
                 try:
                     loss = video_loss(model.forward_video(video, use_checkpoint=True, geometry_memo=session), video)
@@ -1063,6 +1103,8 @@ def update_groups(model, group_videos: list[list], device) -> dict[str, Any]:
                     raise
                 sum_z += loss.z_v
                 del loss
+                if callable(item):
+                    del video                                    # freed before the next video, as the trainer
             check_before_step({n: p.grad for n, p in model.named_parameters()}, names, sum_z)   # MB-G4
             for parameter in model.parameters():
                 parameter.grad.div_(sum_z)
@@ -1084,6 +1126,8 @@ def update_groups(model, group_videos: list[list], device) -> dict[str, Any]:
     complete = all(g["sum_z_positive"] and g["grad_norm_finite"] for g in groups) and all(
         bool(torch.isfinite(p).all()) for p in model.parameters())
     return {"groups": groups, "groups_completed": len(groups), "updates": len(groups),
+            "inputs": "all videos resident on the GPU (conservative)" if resident else
+            "one video on the GPU at a time (as the trainer)",
             "optimizer_state_created": state_created and not groups[0]["optimizer_state_before"]
             and groups[-1]["optimizer_state_before"],
             "group_margins": margins["rows"], "judged_group": worst["group"],

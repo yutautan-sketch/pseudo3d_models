@@ -24,9 +24,13 @@ directory. Exit 0 = every condition passed; 4 = collected but not all passed; 2 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
+import os
+import signal
 import statistics
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -51,7 +55,7 @@ PRIVATE_ROOT = Path("/mnt/data/3d_projects/stage5_private_work/s5_19_memo_vbg3")
 SHARED_ROOT = STAGE5.parent / ".tmp" / "s5_19_speed" / "vbg3"
 KB, MB = 1024, 1024 * 1024
 PRESET_LIMITS = rc.Limits(1100.0, 1 * MB)
-TOTAL_SECONDS = 10500.0        # within the 3 h of VB-G3 (memo plan 3.2), the stop grace included per child
+TOTAL_SECONDS = 10500.0        # default only; the launcher passes the deadline it computed (MB-V3-3)
 SHARED_LIMIT = 200 * KB
 CAPACITY_MARGIN = 0.10
 RATIO_REVIEW = 0.9
@@ -73,17 +77,24 @@ RESULT_SCHEMA = rc.fields({
                               "logits_equal": rc.boolean, "loss_equal": rc.boolean, "records_total": COUNT})),
     "r2": rc.maybe(rc.fields({"grads_complete": rc.boolean, "videos": COUNT})),
     "r3": rc.maybe(rc.fields({"min_margin_fraction": FRACTION, "groups_completed": COUNT, "updates": COUNT,
-                              "state_created": rc.boolean, "grads_complete": rc.boolean, "peak_reserved": BYTES})),
-    "r4": rc.maybe(rc.fields({"m1_median_s": NUM, "memo_median_s": NUM, "ratio": NUM})),
+                              "state_created": rc.boolean, "grads_complete": rc.boolean, "peak_reserved": BYTES,
+                              "inputs": rc.member("one_video_at_a_time")})),
+    "r4": rc.maybe(rc.fields({"m1_median_s": NUM, "memo_median_s": NUM, "ratio": NUM,
+                              "timed": rc.member("forward_loss_backward_finalize")})),
+    "fixture": rc.maybe(rc.fields({"g_fixture_applied": rc.boolean, "state_sha256": rc.sha256_value,
+                                   "init_artifact_sha256": rc.sha256_value,
+                                   "applies_to": rc.member("u23_r1_r2_r3_r4_r5")})),
     "r5": rc.maybe(rc.fields({"noise_state": rc.member("defined", "undefined", "error"), "noise": rc.maybe(NUM),
                               "threshold": rc.maybe(NUM), "normal": rc.maybe(NUM), "d_p2": rc.boolean,
                               "passes_ok": rc.boolean})),
 })
 GATE_SCHEMA = rc.fields({"schema": rc.member(SCHEMA), "kind": rc.member("gate"), "status": rc.member("pass", "fail"),
-                         "checks": rc.mapping_of(("pins", "selection_frozen", "vbg12_pass", "sources"), rc.boolean)})
+                         "checks": rc.mapping_of(("pins", "selection_frozen", "vbg12_aggregate_sha256",
+                                                  "vbg12_recomputed_pass", "vbg12_saved_pass", "sources"), rc.boolean),
+                         "vbg12_aggregate_sha256": rc.maybe(rc.sha256_value)})
 SUMMARY_SCHEMA = rc.fields({
     "schema": rc.member(SCHEMA), "kind": rc.member("summary"), "run_id": rc.UTC_RUN_ID,
-    "status": rc.member("pass", "not_pass", "not_run"), "presets_passed": COUNT, "presets_expected": COUNT,
+    "status": rc.member("pass", "not_pass", "not_run", "stopped"), "presets_passed": COUNT, "presets_expected": COUNT,
     "ratio_median": rc.maybe(NUM), "ratio_review": rc.boolean, "seconds": rc.number(0.0, 1e6),
     "sources_sha256": rc.mapping_of(("verifier", "vbg12_verifier", "geometry_memo", "model", "trainer", "real_common",
                                      "v3"), rc.sha256_value)})
@@ -135,6 +146,87 @@ def remaining_ok(spent: float, limit: rc.Limits, total: float = TOTAL_SECONDS) -
     return spent + limit.walltime_seconds + limit.term_grace_seconds <= total
 
 
+def vbg12_gate(aggregate_path: Path, expected_sha256: str, *, sources_fn=None, aggregate_fn=None) -> dict[str, bool]:
+    """Report 335 MB-V3-1: the VB-G1/G2 pass is the approved run's aggregate (its SHA-256 given by the approval), and
+    it is recomputed here from that run's own g1 / g2 / capacity records of the nine presets against the CURRENT
+    sources; a saved "pass" alone, another run, an old source or a missing case does not pass."""
+    import check_dummy_s5_19_memo_gpu as vbg
+
+    sources_fn = sources_fn or vbg.sources_sha256
+    aggregate_fn = aggregate_fn or vbg.aggregate
+    path = Path(aggregate_path)
+    try:
+        data = path.read_bytes()
+        saved = json.loads(data.decode("utf-8"))
+    except (OSError, ValueError):
+        return {"vbg12_aggregate_sha256": False, "vbg12_recomputed_pass": False, "vbg12_saved_pass": False}
+    run = path.parent
+    files = {p: run / f"g1_{p}.jsonl" for p in PRESETS}
+    caps = {p: run / f"capacity_{p}.jsonl" for p in PRESETS}
+    seconds = {p: run / f"g2_{p}.jsonl" for p in PRESETS}
+    recomputed = aggregate_fn(files, caps, sources_fn(), seconds)
+    return {"vbg12_aggregate_sha256": hashlib.sha256(data).hexdigest() == expected_sha256,
+            "vbg12_recomputed_pass": isinstance(recomputed, dict) and recomputed.get("status") == "pass",
+            "vbg12_saved_pass": isinstance(saved, dict) and saved.get("status") == "pass"}
+
+
+# ---- MB-V3-2: the running child is reaped when the parent stops --------------------------------------------------
+CURRENT: dict[str, Any] = {"process": None}
+
+
+class _TrackedPopen(subprocess.Popen):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        CURRENT["process"] = self
+
+
+class ParentStopped(Exception):
+    pass
+
+
+def run_child_tracked(*args, **kwargs) -> rc.ChildResult:
+    """rc.run_child with the child's Popen remembered, so that a stop of the parent can reach the child's own group
+    (rc.run_child starts it in a new session). The shared function itself is not changed."""
+    original = rc.subprocess.Popen
+    rc.subprocess.Popen = _TrackedPopen
+    try:
+        result = rc.run_child(*args, **kwargs)
+    finally:
+        rc.subprocess.Popen = original     # CURRENT is kept on an exception, so that the stop can still reap it
+    CURRENT["process"] = None
+    return result
+
+
+def reap_current(grace: float = rc.TERM_GRACE_SECONDS) -> bool:
+    """TERM to the running child's process group, the grace, KILL; True if a child was reaped."""
+    process = CURRENT.get("process")
+    if process is None or process.poll() is not None:
+        return False
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(process.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            process.wait(timeout=grace if sig == signal.SIGTERM else None)
+            if sig == signal.SIGTERM:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)          # anything left in its group
+                except (ProcessLookupError, PermissionError):
+                    pass
+            break
+        except subprocess.TimeoutExpired:
+            continue
+    return True
+
+
+def install_stop_handlers() -> None:
+    def stop(signum, _frame):
+        raise ParentStopped(signum)
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, stop)
+
+
 def frozen_selection_ok(path: Path = V3_SHARED_SELECTION) -> bool:
     """V3's SHARED selection record names the frozen hash and the expected M of the three roles."""
     try:
@@ -169,16 +261,18 @@ def stage_preset(preset: str, private_dir: Path) -> dict[str, Any]:
     try:
         data = make_s519_dataset([str(selected[role]) for role in ROLES])
         index = VideoIndex(data)
-        videos = {role: [move_window_batch(w.batch, device) for w in load_video(data, index.videos[i]).windows]
-                  for i, role in enumerate(ROLES)}
+        cpu = {role: [w.batch for w in load_video(data, index.videos[i]).windows] for i, role in enumerate(ROLES)}
     except (OSError, ValueError, KeyError):
         raise rc.RealCheckError("h5_unreadable") from None
-    if any(len(videos[role]) != EXPECTED_M[role] for role in ROLES):
+    if any(len(cpu[role]) != EXPECTED_M[role] for role in ROLES):
         raise rc.RealCheckError("selection_record_changed")
+
+    def on_device(role):     # one video moved to the GPU when it is used, as the trainer does (report 335.3)
+        return [move_window_batch(batch, device) for batch in cpu[role]]
     model = build_initial_model(preset, 42)
     load_initial_artifact(model, v3.INIT_ARTIFACT, expected_sha256=v3.INIT_SHA256)
     model = model.to(device).train()
-    gx.set_g_fixture(model)
+    gx.set_g_fixture(model)           # verification fixture (fusion.conv2 non-zero, as V2/VB-G1): not the formal init
     snap = gx.snapshot(model)
     targets = gm.default_targets()
     names = [n for n, _ in model.named_parameters()]
@@ -188,8 +282,11 @@ def stage_preset(preset: str, private_dir: Path) -> dict[str, Any]:
         import s5_19_v1_fixtures as fx
         fx.seed_verification_rng()
 
-    out: dict[str, Any] = {"preset": preset}
-    u23 = M.u23_check(model, videos["m_median"][0], reset, device)
+    out: dict[str, Any] = {"preset": preset,
+                           "fixture": {"g_fixture_applied": True, "state_sha256": snap["sha256"],
+                                       "init_artifact_sha256": v3.INIT_SHA256, "applies_to": "u23_r1_r2_r3_r4_r5"}}
+    median = on_device("m_median")
+    u23 = M.u23_check(model, median[0], reset, device)
     out.update(u23_met=u23["met"], verified_ops=list(u23["verified_ops"]))
     rc.write_outcome(private_dir, code=None, result=out)
 
@@ -199,7 +296,7 @@ def stage_preset(preset: str, private_dir: Path) -> dict[str, Any]:
     truncated = records = 0
     complete = True
     for role in ROLES:
-        video = videos[role]
+        video = median if role == "m_median" else on_device(role)
         reset()
         with M.counting(model, targets) as counted, torch.no_grad():
             model.forward_video(video, use_checkpoint=False)
@@ -222,16 +319,23 @@ def stage_preset(preset: str, private_dir: Path) -> dict[str, Any]:
         complete &= list(prod["grads"]) == names and all(
             g is not None and bool(torch.isfinite(g).all()) for g in prod["grads"].values())
         del ref, full, prod
+        if role != "m_median":
+            del video
     out["r1"] = {**flags, "all_ok": all(flags.values()), "truncated": truncated, "records_total": records}
     out["r2"] = {"grads_complete": bool(complete), "videos": len(ROLES)}
     rc.write_outcome(private_dir, code=None, result=out)
 
     # r3: two whole update groups of the largest and the median video
     reset()
-    cap = M.update_groups(model, [[videos["m_max"], videos["m_median"]]] * 2, device)
+    del median
+    torch.cuda.empty_cache()
+    cap = M.update_groups(model, [[lambda: on_device("m_max"), lambda: on_device("m_median")]] * 2, device,
+                          resident=False)
     out["r3"] = {"min_margin_fraction": cap["margin_effective_fraction"], "groups_completed": cap["groups_completed"],
                  "updates": cap["updates"], "state_created": cap["optimizer_state_created"],
-                 "grads_complete": cap["grads_complete"], "peak_reserved": cap["peak_reserved"]}
+                 "grads_complete": cap["grads_complete"], "peak_reserved": cap["peak_reserved"],
+                 "inputs": "one_video_at_a_time"}
+    median = on_device("m_median")
     gx.restore(model, snap)
     rc.write_outcome(private_dir, code=None, result=out)
 
@@ -239,18 +343,15 @@ def stage_preset(preset: str, private_dir: Path) -> dict[str, Any]:
     times: dict[str, list] = {"R": [], "Q": []}
     for _rep in range(4):
         for side in ("R", "Q"):
-            torch.cuda.synchronize(device)
-            start = time.perf_counter()
-            M.pass_on(model, snap, videos["m_median"], targets, memo=side == "Q")
-            torch.cuda.synchronize(device)
-            times[side].append(time.perf_counter() - start)
+            times[side].append(M.timed_step(model, snap, median, targets, device, memo=side == "Q"))
     m1, memo = statistics.median(times["R"][1:]), statistics.median(times["Q"][1:])
-    out["r4"] = {"m1_median_s": m1, "memo_median_s": memo, "ratio": memo / m1}
+    out["r4"] = {"m1_median_s": m1, "memo_median_s": memo, "ratio": memo / m1,
+                 "timed": "forward_loss_backward_finalize"}
     rc.write_outcome(private_dir, code=None, result=out)
 
     # r5: G-P on the median video only
-    gp_result, _, _ = M.gp_compare(lambda: M.pass_on(model, snap, videos["m_median"], targets, memo=False),
-                                   lambda: M.pass_on(model, snap, videos["m_median"], targets, memo=True), names)
+    gp_result, _, _ = M.gp_compare(lambda: M.pass_on(model, snap, median, targets, memo=False),
+                                   lambda: M.pass_on(model, snap, median, targets, memo=True), names)
     out["r5"] = {"noise_state": gp_result["noise_state"], "noise": gp_result["noise"],
                  "threshold": gp_result["threshold"], "normal": gp_result["normal"]["value"],
                  "d_p2": gp_result["d_p2"], "passes_ok": gp_result["passes_ok"]}
@@ -270,7 +371,7 @@ def sources() -> dict[str, str]:
 
 def shared_result(preset: str, child: rc.ChildResult) -> dict[str, Any]:
     result = dict(child.result or {})
-    keep = {k: result.get(k) for k in ("u23_met", "verified_ops", "r1", "r2", "r3", "r4", "r5")}
+    keep = {k: result.get(k) for k in ("u23_met", "verified_ops", "r1", "r2", "r3", "r4", "r5", "fixture")}
     row = {"schema": SCHEMA, "kind": "preset", "preset": preset, "failure_code": child.code,
            "seconds": round(child.seconds, 3), **keep}
     problems = judge(row)
@@ -279,48 +380,57 @@ def shared_result(preset: str, child: rc.ChildResult) -> dict[str, Any]:
 
 
 def supervise(*, run_id: str, approved_pins_sha256: str, v1_summary: Path, v2_summary: Path,
-              vbg12_aggregate: Path, python: str) -> int:
+              vbg12_aggregate: Path, vbg12_aggregate_sha256: str, deadline_seconds: float, python: str) -> int:
     import check_stage5_s5_19_v3 as v3
 
     start = time.monotonic()
-    shared = rc.SharedWriter(SHARED_ROOT / run_id, SHARED_LIMIT)
+    shared = rc.SharedWriter(SHARED_ROOT / run_id, SHARED_LIMIT)      # the launcher fixed run_id (MB-V3-3)
     private_run = PRIVATE_ROOT / run_id
     private_run.mkdir(parents=True, exist_ok=False, mode=0o700)
     srcs = sources()
-    cfg = v3.Config(approved_pins_sha256=approved_pins_sha256)
-    try:
-        aggregate = json.loads(Path(vbg12_aggregate).read_text(encoding="utf-8"))
-        vbg12 = aggregate.get("status") == "pass"
-    except (OSError, ValueError, AttributeError):
-        vbg12 = False
-    checks = {"pins": v3.gate_pins(cfg, v1_summary=v1_summary, v2_summary=v2_summary)["status"] == "pass",
-              "selection_frozen": frozen_selection_ok(), "vbg12_pass": vbg12, "sources": len(srcs) == 7}
-    gate = {"schema": SCHEMA, "kind": "gate", "status": "pass" if all(checks.values()) else "fail", "checks": checks}
-    shared.write_json("gate.json", gate, GATE_SCHEMA)
     results: list[dict[str, Any]] = []
-    if gate["status"] == "pass":
-        env = rc.child_environment()
-        for preset in PRESETS:
-            if not remaining_ok(time.monotonic() - start, PRESET_LIMITS):
-                break
-            rc.progress("vbg3", f"{preset} start")
-            child = rc.run_child([python, str(Path(__file__).resolve()), "--worker", preset, "--private",
-                                  str(private_run / preset)], env=env, cwd=STAGE5, private_dir=private_run / preset,
-                                 limits=PRESET_LIMITS)
-            row = shared_result(preset, child)
-            shared.append_line("results.jsonl", row, RESULT_SCHEMA)
-            results.append(row)
-            rc.progress("vbg3", f"{preset} {row['status']}")
-            if row["status"] != "pass":
-                break                         # no later condition after a failure (no retry, no skip)
+    stopped = False
+    install_stop_handlers()
+    try:
+        cfg = v3.Config(approved_pins_sha256=approved_pins_sha256)
+        vbg12 = vbg12_gate(vbg12_aggregate, vbg12_aggregate_sha256)
+        checks = {"pins": v3.gate_pins(cfg, v1_summary=v1_summary, v2_summary=v2_summary)["status"] == "pass",
+                  "selection_frozen": frozen_selection_ok(), **vbg12, "sources": len(srcs) == 7}
+        gate = {"schema": SCHEMA, "kind": "gate", "status": "pass" if all(checks.values()) else "fail",
+                "checks": checks, "vbg12_aggregate_sha256": vbg12_aggregate_sha256 if rc.sha256_value(
+                    vbg12_aggregate_sha256) else None}
+        shared.write_json("gate.json", gate, GATE_SCHEMA)
+        if gate["status"] == "pass":
+            env = rc.child_environment()
+            for preset in PRESETS:
+                if not remaining_ok(time.monotonic() - start, PRESET_LIMITS, deadline_seconds):
+                    break
+                rc.progress("vbg3", f"{preset} start")
+                child = run_child_tracked([python, str(Path(__file__).resolve()), "--worker", preset, "--private",
+                                           str(private_run / preset)], env=env, cwd=STAGE5,
+                                          private_dir=private_run / preset, limits=PRESET_LIMITS)
+                row = shared_result(preset, child)
+                shared.append_line("results.jsonl", row, RESULT_SCHEMA)
+                results.append(row)
+                rc.progress("vbg3", f"{preset} {row['status']}")
+                if row["status"] != "pass":
+                    break                     # no later condition after a failure (no retry, no skip)
+    except ParentStopped:
+        stopped = True
+        reap_current()
+        rc.progress("vbg3", "stopped")
+    finally:
+        reap_current()
     summary = {"schema": SCHEMA, "kind": "summary", "run_id": run_id, **summarize(results),
                "seconds": round(time.monotonic() - start, 3), "sources_sha256": srcs}
-    if gate["status"] != "pass":
+    if stopped:
+        summary["status"] = "stopped"
+    elif not results and summary["status"] == "not_run":
         summary["status"] = "not_run"
     shared.write_json("summary.json", summary, SUMMARY_SCHEMA)
     shared.seal()
     rc.progress("vbg3", f"summary {summary['status']}")
-    return 0 if summary["status"] == "pass" else (2 if summary["status"] == "not_run" else 4)
+    return {"pass": 0, "not_run": 2, "stopped": 6}.get(summary["status"], 4)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -331,16 +441,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--v1_summary")
     ap.add_argument("--v2_summary")
     ap.add_argument("--vbg12_aggregate")
+    ap.add_argument("--vbg12_aggregate_sha256")
+    ap.add_argument("--run_id")
+    ap.add_argument("--deadline_seconds", type=float)
     args = ap.parse_args(argv)
     if args.worker:
         private = Path(args.private)
         return rc.worker_guard(private, lambda: stage_preset(args.worker, private))
-    if not all((args.approved_pins_sha256, args.v1_summary, args.v2_summary, args.vbg12_aggregate)):
+    if not all((args.approved_pins_sha256, args.v1_summary, args.v2_summary, args.vbg12_aggregate,
+                args.vbg12_aggregate_sha256, args.run_id, args.deadline_seconds)) \
+            or not rc.UTC_RUN_ID(args.run_id) or not 0 < args.deadline_seconds <= 10800:
         rc.progress("vbg3", "usage")
         return 2
-    return supervise(run_id=rc.utc_stamp(), approved_pins_sha256=args.approved_pins_sha256,
+    return supervise(run_id=args.run_id, approved_pins_sha256=args.approved_pins_sha256,
                      v1_summary=Path(args.v1_summary), v2_summary=Path(args.v2_summary),
-                     vbg12_aggregate=Path(args.vbg12_aggregate), python=sys.executable)
+                     vbg12_aggregate=Path(args.vbg12_aggregate), vbg12_aggregate_sha256=args.vbg12_aggregate_sha256,
+                     deadline_seconds=args.deadline_seconds, python=sys.executable)
 
 
 if __name__ == "__main__":
