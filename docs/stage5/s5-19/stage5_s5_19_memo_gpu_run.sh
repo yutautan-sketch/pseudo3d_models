@@ -27,7 +27,9 @@ DIR=".tmp/s5_19_speed/vbg1/$STAMP"
 
 echo "== memo VB-G1/G2 $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "HEAD $(git rev-parse HEAD)"
-sha256sum "$VERIFIER" "$SELF" Stage5/stage5/s519/geometry_memo.py Stage5/stage5/s519/model.py Stage5/stage5/s519/trainer.py
+LIBRARY="$REL/stage5_s5_19_rb_lib.sh"
+sha256sum "$VERIFIER" "$SELF" "$LIBRARY" Stage5/stage5/s519/geometry_memo.py Stage5/stage5/s519/model.py \
+  Stage5/stage5/s519/trainer.py
 if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
   echo "refused: the work tree is not clean"; git status --short; exit 3
 fi
@@ -36,6 +38,9 @@ if [ -n "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null
 fi
 mkdir -p "$(dirname "$DIR")"
 mkdir "$DIR" 2>/dev/null || { echo "refused: $DIR exists"; exit 3; }    # atomic: a run never reuses a directory
+# shellcheck source=/dev/null
+source "$LIBRARY" || { echo "refused: cannot read $LIBRARY"; exit 3; }
+rb_env_gate "$DIR/env.txt" || { echo "refused: the environment differs from J-1 (report 330.2)"; exit 3; }
 
 START="$(date -u +%s)"
 STATUS=0

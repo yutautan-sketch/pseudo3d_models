@@ -65,6 +65,9 @@ make_repo() {  # name, TOTAL substitute
       -e "s/^TOTAL_SECONDS=6600 /TOTAL_SECONDS=$2 /" "$LAUNCHER" > "$d/stage5_s5_19_memo_gpu_run.sh"
   cp "$WORK/fake_verifier.py" "$repo/Stage5/checks/dummy/check_dummy_s5_19_memo_gpu.py"
   for f in geometry_memo model trainer; do echo x > "$repo/Stage5/stage5/s519/$f.py"; done
+  cat > "$d/stage5_s5_19_rb_lib.sh" <<'LIBEOF'
+rb_env_gate() { echo "fake environment" > "$1"; [ "${FAKE_ENV:-same}" = same ]; }
+LIBEOF
   echo ".tmp/" > "$repo/.gitignore"
   git -C "$repo" init -q && git -C "$repo" add -A
   git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m init
@@ -126,6 +129,8 @@ B="$(make_repo b 4)"
 run "$B"
 check "the total limit stops before a target would exceed it (exit 5), nothing started or aggregated" bash -c "[ $RC = 5 ] && grep -q 'would exceed the total' '$WORK/out.txt' && [ ! -s '$WORK/calls.log' ]"
 
+run "$A" FAKE_ENV=differs
+check "an environment different from J-1 refuses the run (exit 3), nothing started (report 330.2)" bash -c "[ $RC = 3 ] && grep -q 'differs from J-1' '$WORK/out.txt' && [ ! -s '$WORK/calls.log' ]"
 run "$A" FAKE_SMI=busy
 check "a GPU compute process refuses the run (exit 3), nothing started" bash -c "[ $RC = 3 ] && [ ! -s '$WORK/calls.log' ]"
 run "$A" FAKE_SMI=fail
