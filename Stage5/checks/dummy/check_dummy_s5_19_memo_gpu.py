@@ -27,8 +27,9 @@ and restored, checked). Stages of g1, in this order:
             to stop), N-M2b (same shift, value check 5 off for this pass only: G-R fail and G-P D_P1 expected).
 capacity: the R-3 maximum L (two videos of one K = 2 update group, 15 windows each) with the memo as in formal
 training, through the whole update group (Z_G division, clip, AdamW step): group 1 creates the optimizer state, group 2
-runs with it held; the larger group peak is judged: margin_effective = total - peak reserved - non-allocator use >=
-10 % of total (report 326 MB-G1). The aggregate needs g1 AND capacity records of exactly the nine presets (MB-G2);
+runs with it held; every group's margin_effective = total - peak reserved - non-allocator use is computed and the
+SMALLEST must be >= 10 % of total (report 326 MB-G1, 330 MB-G4); before each step every expected gradient must exist
+and be finite, Z_G > 0 and the clipped norm finite, or the run stops before the step (MB-G4). The aggregate needs g1 AND capacity records of exactly the nine presets (MB-G2);
 G-R also needs identical R repeats and identical Q repeats (MB-G3).
 
 grads status ok / G-P pass means "comparable within the fixed contract", nothing more. needs_review is never pass.
@@ -103,6 +104,45 @@ def sources_sha256() -> dict[str, str | None]:
 
 def finite(value: Any) -> bool:
     return type(value) in (int, float) and math.isfinite(value)
+
+
+# ----------------------------------------------------------------------------------------------- pure helpers
+def group_margins(groups: list[dict[str, Any]]) -> dict[str, Any]:
+    """Report 330 MB-G4: the margin of EVERY group, total - peak_reserved - non_allocator, and the smallest one (the
+    group with the largest peak need not be the one with the least room when the non-allocator use differs)."""
+    rows = []
+    for g in groups:
+        values = [g.get(k) for k in ("total", "peak_reserved", "non_allocator")]
+        if not all(type(v) is int for v in values) or values[0] <= 0:
+            return {"defined": False, "rows": rows}
+        margin = values[0] - values[1] - values[2]
+        rows.append({"group": g.get("group"), "margin": margin, "fraction": margin / values[0]})
+    if not rows:
+        return {"defined": False, "rows": rows}
+    worst = min(rows, key=lambda r: r["fraction"])
+    return {"defined": True, "rows": rows, "min_fraction": worst["fraction"], "min_group": worst["group"]}
+
+
+def check_before_step(grads: dict[str, Any], names: list[str], sum_z: float, norm: float | None = None) -> None:
+    """Report 330 MB-G4: before the AdamW step, every expected gradient exists and is finite and Z_G > 0; after the
+    clip, the norm is finite. Raises (the group is not stepped)."""
+    if list(grads) != list(names):
+        raise RuntimeError("capacity: gradient keys differ from the expected parameters")
+    missing = [n for n in names if grads[n] is None]
+    if missing:
+        raise RuntimeError(f"capacity: {len(missing)} expected gradients missing before the step")
+    if any(not bool(g.isfinite().all()) for g in grads.values()):
+        raise RuntimeError("capacity: a non-finite gradient before the step")
+    if not (type(sum_z) in (int, float) and math.isfinite(sum_z) and sum_z > 0):
+        raise RuntimeError("capacity: Z_G is not positive")
+    if norm is not None and not math.isfinite(norm):
+        raise RuntimeError("capacity: the clipped norm is not finite")
+
+
+def tree_hashes(root: Path) -> dict[str, str]:
+    """Report 330 MB-G5: relative path -> content SHA-256 of every file under root (an overwrite in place is seen)."""
+    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(root.rglob("*")) if p.is_file()}
 
 
 # ----------------------------------------------------------------------------------------------- judgement
@@ -186,7 +226,10 @@ def judge_capacity(rows: list[dict[str, Any]], preset: str, sources: dict[str, A
         problems.append("capacity_rows")
     else:
         c = caps[0]
-        if not (finite(c.get("margin_effective_fraction")) and c["margin_effective_fraction"] >= CAPACITY_MARGIN) \
+        margins = group_margins(c.get("groups") or [])
+        if not margins["defined"] or len(margins["rows"]) != CAPACITY_GROUPS \
+                or margins["min_fraction"] < CAPACITY_MARGIN \
+                or any(g.get("grads_complete_before_step") is not True for g in c.get("groups") or [{}]) \
                 or c.get("grads_complete") is not True or c.get("memo_finalized") != 2 * CAPACITY_GROUPS \
                 or c.get("groups_completed") != CAPACITY_GROUPS or c.get("updates") != CAPACITY_GROUPS \
                 or c.get("optimizer_state_created") is not True:
@@ -218,7 +261,7 @@ def judge_g2(rows: list[dict[str, Any]], preset: str, sources: dict[str, Any] | 
     if resume.get("exit") != 0 or not (type(resume.get("updates")) is int and resume["updates"] > 0) \
             or resume.get("recompute_recorded") is not True:
         problems.append("cli_resume")
-    if refused.get("refused") is not True:
+    if refused.get("refused") is not True or refused.get("files_unchanged") is not True:
         problems.append("cli_mode_refused")
     restore = by.get("restore", {}).get("state_checks")
     if not isinstance(restore, dict) or not restore or not all(v is True for v in restore.values()):
@@ -832,13 +875,13 @@ def run_g2(rec: Recorder, preset: str, work: Path) -> None:
 
     # cli_mode_refused: the epoch-1 copy resumed with m1 must stop before anything is written
     srun.recompute = "m1"
-    before = sorted(str(p.relative_to(refused_root)) for p in refused_root.rglob("*"))
+    before = tree_hashes(refused_root)
     try:
         srun.main(preset, SR2_SEED, "resume", 2, refused_root)
         refused, code_seen = False, None
     except S519Error as error:
         refused, code_seen = error.code in ("run_identity_mismatch", "resume_contract_mismatch"), error.code
-    after = sorted(str(p.relative_to(refused_root)) for p in refused_root.rglob("*"))
+    after = tree_hashes(refused_root)
     srun.recompute = "m1_geometry_memo"
     rec.write({"kind": "stage", "stage": "cli_mode_refused", "refused": refused, "code": code_seen,
                "files_unchanged": before == after})
@@ -950,8 +993,9 @@ def run_capacity(rec: Recorder, preset: str) -> None:
     """Report 326 MB-G1: whole K = 2 update groups as in formal training -- both videos forward/backward with the memo
     (finalized after each backward), then the Z_G division, the clip and the AdamW step of the fixed contract, then
     zero_grad. Group 1 creates the optimizer state at its step; group 2 runs with that state held. The peak of each
-    group is taken from a reset at its start; the judged peak is the larger one (the measured interval: from the start
-    of a group's first forward to the end of its step)."""
+    group is taken from a reset at its start (the measured interval: from the start of a group's first forward to the
+    end of its step); the judged margin is the smallest of the groups' margins (MB-G4), each with that group's own
+    non-allocator use. Before the step: every expected gradient present and finite, Z_G > 0, finite clipped norm."""
     import torch
 
     import s5_19_v1_fixtures as fx
@@ -990,20 +1034,24 @@ def run_capacity(rec: Recorder, preset: str) -> None:
                     raise
                 sum_z += loss.z_v
                 del loss
+            names = [n for n, _ in model.named_parameters()]
+            check_before_step({n: p.grad for n, p in model.named_parameters()}, names, sum_z)   # MB-G4
             for parameter in model.parameters():
-                if parameter.grad is not None:
-                    parameter.grad.div_(sum_z)
+                parameter.grad.div_(sum_z)
             norm = float(torch.nn.utils.clip_grad_norm_(list(model.parameters()), GRAD_CLIP_NORM))
+            check_before_step({n: p.grad for n, p in model.named_parameters()}, names, sum_z, norm)
             optimizer.step()
             torch.cuda.synchronize(device)
             boundary = gx.memory_boundary(device)
             groups.append({"group": group, "optimizer_state_before": had_state, "sum_z_positive": sum_z > 0,
+                           "grads_complete_before_step": True,
                            "grad_norm_finite": math.isfinite(norm),
                            "peak_reserved": torch.cuda.max_memory_reserved(device),
                            "peak_allocated": torch.cuda.max_memory_allocated(device), **boundary})
             state_created = state_created or (not had_state and bool(optimizer.state))
     optimizer.zero_grad(set_to_none=True)
-    worst = max(groups, key=lambda g: g["peak_reserved"])
+    margins = group_margins(groups)
+    worst = next(g for g in groups if g["group"] == margins["min_group"])
     margin = worst["total"] - worst["peak_reserved"] - worst["non_allocator"]
     complete = all(g["sum_z_positive"] and g["grad_norm_finite"] for g in groups) and all(
         bool(torch.isfinite(p).all()) for p in model.parameters())
@@ -1011,7 +1059,8 @@ def run_capacity(rec: Recorder, preset: str) -> None:
                "groups": groups, "groups_completed": len(groups), "updates": len(groups),
                "optimizer_state_created": state_created and not groups[0]["optimizer_state_before"]
                and groups[-1]["optimizer_state_before"],
-               "judged_group": worst["group"], "peak_reserved": worst["peak_reserved"], "total": worst["total"],
+               "group_margins": margins["rows"], "judged_group": worst["group"],
+               "peak_reserved": worst["peak_reserved"], "total": worst["total"],
                "non_allocator": worst["non_allocator"], "margin_effective": margin,
                "margin_effective_fraction": margin / worst["total"], "memo_finalized": finalized,
                "grads_complete": complete})

@@ -174,10 +174,19 @@ for _label, _rows, _problem in (
     case(f"cond2 judge refuses: {_label}")(_bad)
 
 
-def rows_cap(preset="C0", fraction=0.4, finalized=4, groups=2, updates=2, state=True):
+GIB = 2 ** 30
+
+
+def cap_groups(peaks=(10 * GIB, 9 * GIB), non_alloc=(GIB, GIB), total=32 * GIB, complete=(True, True)):
+    return [{"group": k, "total": total, "peak_reserved": p, "non_allocator": n, "grads_complete_before_step": c}
+            for k, (p, n, c) in enumerate(zip(peaks, non_alloc, complete))]
+
+
+def rows_cap(preset="C0", fraction=0.4, finalized=4, groups=2, updates=2, state=True, group_rows=None):
     return renumber([{"kind": "header", "schema": M.SCHEMA, "part": "capacity", "preset": preset,
                       "sources_sha256": dict(SOURCES)},
                      {"kind": "stage", "stage": "capacity", "margin_effective_fraction": fraction,
+                      "groups": cap_groups() if group_rows is None else group_rows,
                       "memo_finalized": finalized, "groups_completed": groups, "updates": updates,
                       "optimizer_state_created": state, "grads_complete": True},
                      {"kind": "end", "status": "completed"}])
@@ -186,9 +195,47 @@ def rows_cap(preset="C0", fraction=0.4, finalized=4, groups=2, updates=2, state=
 @case("cond2 capacity: whole update groups >= 10 % pass; below, missing videos / groups / updates / state do not")
 def _():
     assert M.judge_capacity(rows_cap(), "C0", SOURCES)["status"] == "pass"
-    for bad in ({"fraction": 0.05}, {"finalized": 3}, {"groups": 1}, {"updates": 0}, {"updates": 1},
-                {"state": False}):
+    for bad in ({"finalized": 3}, {"groups": 1}, {"updates": 0}, {"updates": 1}, {"state": False},
+                {"group_rows": cap_groups()[:1]}, {"group_rows": []}):
         assert M.judge_capacity(rows_cap(**bad), "C0", SOURCES)["status"] == "not_pass", bad
+
+
+@case("MB-G4 capacity: the smallest margin over the groups decides (non-allocator reversal)")
+def _():
+    # group 0 has the larger peak but little non-allocator use; group 1 a smaller peak and much more of it:
+    # 32 - 26 - 1 = 5 GiB (15.6 %) vs 32 - 24 - 5 = 3 GiB (9.4 %) -> group 1 decides, below 10 %
+    rows = cap_groups(peaks=(26 * GIB, 24 * GIB), non_alloc=(GIB, 5 * GIB))
+    m = M.group_margins(rows)
+    assert m["min_group"] == 1 and abs(m["min_fraction"] - 3 / 32) < 1e-12
+    assert M.judge_capacity(rows_cap(group_rows=rows), "C0", SOURCES)["status"] == "not_pass"
+    ok = cap_groups(peaks=(26 * GIB, 24 * GIB), non_alloc=(GIB, 2 * GIB))
+    assert M.judge_capacity(rows_cap(group_rows=ok), "C0", SOURCES)["status"] == "pass"
+
+
+@case("MB-G4 capacity: a group without complete gradients before its step, or undefined values, do not pass")
+def _():
+    assert M.judge_capacity(rows_cap(group_rows=cap_groups(complete=(True, False))), "C0", SOURCES)["status"] == "not_pass"
+    bad = cap_groups()
+    bad[0]["non_allocator"] = None
+    assert M.group_margins(bad)["defined"] is False
+    assert M.judge_capacity(rows_cap(group_rows=bad), "C0", SOURCES)["status"] == "not_pass"
+
+
+@case("MB-G4 check_before_step: complete finite gradients pass; missing, non-finite, Z_G <= 0, non-finite norm stop")
+def _():
+    names = ["a", "b"]
+    good = {"a": torch.ones(2), "b": torch.zeros(3)}
+    M.check_before_step(good, names, 2.0)
+    M.check_before_step(good, names, 2.0, 1.5)
+    for grads, sum_z, norm in (({"a": torch.ones(2), "b": None}, 2.0, None),
+                               ({"a": torch.tensor([float("nan"), 1.0]), "b": torch.zeros(3)}, 2.0, None),
+                               ({"a": torch.ones(2)}, 2.0, None),
+                               (good, 0.0, None), (good, float("nan"), None), (good, 2.0, float("inf"))):
+        try:
+            M.check_before_step(grads, names, sum_z, norm)
+        except RuntimeError:
+            continue
+        raise AssertionError((list(grads), sum_z, norm))
     rows = rows_cap()
     rows.insert(2, {"kind": "failure"})
     assert M.judge_capacity(renumber(rows), "C0", SOURCES)["status"] == "not_pass"
@@ -200,7 +247,7 @@ def rows_g2(preset="C0", **edits):
     stages = {
         "cli_new": {"exit": 0, "recompute_recorded": True, "entry_points_restored": True},
         "cli_resume": {"exit": 0, "updates": 1, "recompute_recorded": True},
-        "cli_mode_refused": {"refused": True},
+        "cli_mode_refused": {"refused": True, "files_unchanged": True},
         "restore": {"state_checks": {"model": True, "optimizer": True, "rng_resumed_equals_live_torch_cuda": True}},
         "next_fg": {"u23_met": True, "gr": gr, "gp": {"noise_state": "defined", "d_p2": True, "passes_ok": True},
                     "h1_max": 1e-6, "forward": {"status": "pass"}},
@@ -231,6 +278,7 @@ for _label, _edits, _problem in (
         ("recompute not recorded", {"cli_new__recompute_recorded": False}, "cli_new"),
         ("resume without updates", {"cli_resume__updates": 0}, "cli_resume"),
         ("mode change not refused", {"cli_mode_refused__refused": False}, "cli_mode_refused"),
+        ("refused but files changed (MB-G5)", {"cli_mode_refused__files_unchanged": False}, "cli_mode_refused"),
         ("restored optimizer differs", {"restore__state_checks": {"model": True, "optimizer": False}}, "restore"),
         ("restore checks empty", {"restore__state_checks": {}}, "restore"),
         ("next F/G u23 not met", {"next_fg__u23_met": False}, "next_fg:u23"),
@@ -247,6 +295,24 @@ for _label, _edits, _problem in (
         got = M.judge_g2(rows_g2(**edits), "C0", SOURCES)
         assert got["status"] == "not_pass" and problem in got["problems"], got
     case(f"g2 judge refuses: {_label}")(_g2bad)
+
+
+@case("MB-G5 tree_hashes: an addition, a removal and an overwrite with the same name are all seen")
+def _():
+    root = TMP / "tree"
+    (root / "a").mkdir(parents=True)
+    (root / "a" / "x.json").write_text("1")
+    (root / "y.txt").write_text("y")
+    before = M.tree_hashes(root)
+    (root / "a" / "x.json").write_text("2")                       # same name, other content
+    assert M.tree_hashes(root) != before and set(M.tree_hashes(root)) == set(before)
+    (root / "a" / "x.json").write_text("1")
+    assert M.tree_hashes(root) == before
+    (root / "z").write_text("new")
+    assert set(M.tree_hashes(root)) - set(before) == {"z"}
+    (root / "z").unlink()
+    (root / "y.txt").unlink()
+    assert set(before) - set(M.tree_hashes(root)) == {"y.txt"}
 
 
 @case("g2 judge refuses: a stage missing, a failure row, another preset")
