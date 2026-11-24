@@ -46,8 +46,8 @@ NEW_PACKAGE_FILES = ("stage5/s519/geometry_memo.py",)   # new files of the glob 
 OLD_ACMP_RESULTS = Path("../.tmp/s5_19_verify/acmp_runs/20261108T153030Z/results.jsonl")
 OLD_ACMP_SUMMARY = Path("../.tmp/s5_19_verify/acmp_runs/20261108T153030Z/summary.json")
 OLD_ACMP_SUMMARY_SHA256 = "9eb1659f06f71f37a9c9b20fa045f783033835a7718a9f053653f08db0956dfd"   # report 274.2
-RB_ACMP_RUN_ID: str | None = None            # written after the A-CMP run at R_B (report 337), before its acceptance
-RB_ACMP_SUMMARY_SHA256: str | None = None
+RB_ACMP_RUN_ID: str | None = "20261124T050828Z"   # the A-CMP run at R_B (report 338); written before its acceptance
+RB_ACMP_SUMMARY_SHA256: str | None = "cea5db8d895a6b9cdc3ed917a8d52820b66f62ef1c6beaa5977e9f7e55c5a0e3"
 ACMP_CASES, ACMP_IDS = 67, tuple(f"A-CMP-{i}" for i in range(1, 13))
 HEX64 = re.compile(r"[0-9a-f]{64}")
 
