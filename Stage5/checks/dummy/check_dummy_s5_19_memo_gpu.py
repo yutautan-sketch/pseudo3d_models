@@ -518,6 +518,24 @@ def g_compare(r_pass: Callable[[], dict], q_pass: Callable[[], dict], names, gro
             gr_out[side].append(out["grads"])
             records_r.append(pass_record(side, out))
     gr_cmp = vc.compare_exact(gr_out["R"][0], gr_out["Q"][0], names, groups)
+    gp_result, gp_out, first = gp_compare(r_pass, q_pass, names)
+    h1 = [vc.rel_pair(gr_out[side][0], gp_out[side][0], names)["value"] for side in ("R", "Q")]
+    return {"gr": {"status": gr_cmp["status"], "comparison": gr_cmp, "passes_ok": passes_ok(records_r, gp.D1_CONFIG),
+                   "config_restored": in_production_setting(),
+                   "r_repeats_identical": not gp.not_identical([grads_hash(g) for g in gr_out["R"]]),
+                   "q_repeats_identical": not gp.not_identical([grads_hash(g) for g in gr_out["Q"]])},
+            "gp": gp_result,
+            "h1_max": max(h1) if all(v is not None for v in h1) else None,
+            "forward": vc.compare_forward(first["R"]["logits"], first["Q"]["logits"], first["R"]["s"], first["Q"]["s"])}
+
+
+def gp_compare(r_pass: Callable[[], dict], q_pass: Callable[[], dict], names) -> tuple[dict, dict, dict]:
+    """G-P only (spec A2.3): the production setting (checked), fixed order, noise of both sides' first three,
+    threshold, normal comparison, D_P2. Returns (result, the gradients by side, the first pass of each side)."""
+    import s5_19_v2_g_path as gp
+    import s5_19_v2_reference_backward as rb
+    import s5_19_verify_common as vc
+
     gp_out: dict[str, list] = {"R": [], "Q": []}
     records_p = []
     first: dict[str, Any] = {}
@@ -534,18 +552,12 @@ def g_compare(r_pass: Callable[[], dict], q_pass: Callable[[], dict], names, gro
     noise = max(noise_r["value"], noise_q["value"]) if noise_state == "defined" else None
     threshold = vc.dp_threshold(noise) if noise is not None else None
     normal = vc.rel_pair(gp_out["R"][0], gp_out["Q"][0], names)
-    h1 = [vc.rel_pair(gr_out[side][0], gp_out[side][0], names)["value"] for side in ("R", "Q")]
-    return {"gr": {"status": gr_cmp["status"], "comparison": gr_cmp, "passes_ok": passes_ok(records_r, gp.D1_CONFIG),
-                   "config_restored": in_production_setting(),
-                   "r_repeats_identical": not gp.not_identical([grads_hash(g) for g in gr_out["R"]]),
-                   "q_repeats_identical": not gp.not_identical([grads_hash(g) for g in gr_out["Q"]])},
-            "gp": {"noise_state": noise_state, "noise": noise, "threshold": threshold, "normal": normal,
-                   "normal_defined": normal["value"] is not None,
-                   "d_p2": bool(normal["value"] is not None and threshold is not None
-                                and vc.d_p2_met(normal["value"], threshold)),
-                   "passes_ok": passes_ok(records_p, gp.DEFAULT_CONFIG)},
-            "h1_max": max(h1) if all(v is not None for v in h1) else None,
-            "forward": vc.compare_forward(first["R"]["logits"], first["Q"]["logits"], first["R"]["s"], first["Q"]["s"])}
+    result = {"noise_state": noise_state, "noise": noise, "threshold": threshold, "normal": normal,
+              "normal_defined": normal["value"] is not None,
+              "d_p2": bool(normal["value"] is not None and threshold is not None
+                           and vc.d_p2_met(normal["value"], threshold)),
+              "passes_ok": passes_ok(records_p, gp.DEFAULT_CONFIG)}
+    return result, gp_out, first
 
 
 class Bench:
@@ -1007,15 +1019,32 @@ def run_capacity(rec: Recorder, preset: str) -> None:
     device = gx.require_cuda()
     production_setting()
     model = gx.build_gpu(preset, device).train()
-    optimizer = fx.make_optimizer(model)                  # the AdamW of the fixed training contract
-    targets = gm.default_targets()
     videos = [gx.gpu_video(gx.L_VIDEO, seed, device) for seed in gx.L_SEEDS]
     fx.seed_verification_rng()
+    record = update_groups(model, [videos] * CAPACITY_GROUPS, device)
+    rec.write({"kind": "stage", "stage": "capacity", "video_sizes": list(gx.L_VIDEO), "videos": len(videos), **record})
+
+
+def update_groups(model, group_videos: list[list], device) -> dict[str, Any]:
+    """Whole update groups with the memo as in formal training (shared by capacity and VB-G3 r3): each group's videos
+    forward/backward (finalized after each), the pre-step checks, the Z_G division, the clip, the AdamW step of the fixed
+    contract; each group's peak from a reset at its start; the smallest margin of the groups decides (MB-G1, MB-G4)."""
+    import torch
+
+    import s5_19_v1_fixtures as fx
+    import s5_19_v2_fixtures as gx
+    from stage5.s519 import geometry_memo as gm
+    from stage5.s519.loss import video_loss
+    from stage5.s519.trainer import GRAD_CLIP_NORM
+
+    optimizer = fx.make_optimizer(model)                  # the AdamW of the fixed training contract
+    targets = gm.default_targets()
+    names = [n for n, _ in model.named_parameters()]
     groups = []
     finalized = 0
     state_created = False
     with gm.installed(model, targets):
-        for group in range(CAPACITY_GROUPS):
+        for group, videos in enumerate(group_videos):
             optimizer.zero_grad(set_to_none=True)
             torch.cuda.synchronize(device)
             torch.cuda.reset_peak_memory_stats(device)
@@ -1034,7 +1063,6 @@ def run_capacity(rec: Recorder, preset: str) -> None:
                     raise
                 sum_z += loss.z_v
                 del loss
-            names = [n for n, _ in model.named_parameters()]
             check_before_step({n: p.grad for n, p in model.named_parameters()}, names, sum_z)   # MB-G4
             for parameter in model.parameters():
                 parameter.grad.div_(sum_z)
@@ -1055,15 +1083,14 @@ def run_capacity(rec: Recorder, preset: str) -> None:
     margin = worst["total"] - worst["peak_reserved"] - worst["non_allocator"]
     complete = all(g["sum_z_positive"] and g["grad_norm_finite"] for g in groups) and all(
         bool(torch.isfinite(p).all()) for p in model.parameters())
-    rec.write({"kind": "stage", "stage": "capacity", "video_sizes": list(gx.L_VIDEO), "videos": len(videos),
-               "groups": groups, "groups_completed": len(groups), "updates": len(groups),
-               "optimizer_state_created": state_created and not groups[0]["optimizer_state_before"]
-               and groups[-1]["optimizer_state_before"],
-               "group_margins": margins["rows"], "judged_group": worst["group"],
-               "peak_reserved": worst["peak_reserved"], "total": worst["total"],
-               "non_allocator": worst["non_allocator"], "margin_effective": margin,
-               "margin_effective_fraction": margin / worst["total"], "memo_finalized": finalized,
-               "grads_complete": complete})
+    return {"groups": groups, "groups_completed": len(groups), "updates": len(groups),
+            "optimizer_state_created": state_created and not groups[0]["optimizer_state_before"]
+            and groups[-1]["optimizer_state_before"],
+            "group_margins": margins["rows"], "judged_group": worst["group"],
+            "peak_reserved": worst["peak_reserved"], "total": worst["total"],
+            "non_allocator": worst["non_allocator"], "margin_effective": margin,
+            "margin_effective_fraction": margin / worst["total"], "memo_finalized": finalized,
+            "grads_complete": complete}
 
 
 # ----------------------------------------------------------------------------------------------- main
