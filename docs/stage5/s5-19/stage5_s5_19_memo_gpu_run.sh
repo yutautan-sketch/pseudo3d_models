@@ -9,7 +9,10 @@
 # launcher time from its first line, KILL grace included: each step runs under `timeout` (TERM to its process group at
 # its budget, KILL GRACE_SECONDS later) and starts only when its budget + grace + what must follow (the aggregate and
 # the end record) fit before the deadline; otherwise the run stops there and keeps what it has. A gate or target that
-# does not exit 0 stops the run (no retry, no skip). The end record (seconds, stop reason, exit) is end.txt.
+# does not exit 0 stops the run (no retry, no skip). Report 341.3: the finalization (record hashes, read-only marks) is
+# a bounded step too, within the same deadline; if it does not finish, the run is not a success (exit 7 when it would
+# have been 0). The end record end.txt (stop reason, finalization result, seconds measured AFTER the finalization's
+# result is known, exit) is the last file written; only it and steps.txt are then made read-only.
 # Output: a NEW directory .tmp/s5_19_speed/vbg1/<UTC>/ (refused if it exists); only relative paths are printed.
 set -euo pipefail
 
@@ -19,7 +22,7 @@ TOTAL_SECONDS=6600        # 110 min: VB-G1 and VB-G2 within their 2 h (memo plan
 GATE_SECONDS=300          # the three R_B gates together
 ENV_SECONDS=600           # the J-1 environment gate
 AGGREGATE_SECONDS=300     # the aggregate judgement
-FINAL_SECONDS=30          # hashes, end record and read-only marks after the last bounded step
+FINAL_SECONDS=30          # the finalization: record hashes and read-only marks (bounded, report 341.3)
 PRESETS=(C0 C1-1 C2-1 C1-2 C2-2 C1-3 C2-3 C1-4 C2-4)
 
 LAUNCH_START="$(date -u +%s)"
@@ -50,15 +53,26 @@ mkdir -p "$(dirname "$DIR")"
 mkdir "$DIR" 2>/dev/null || { echo "refused: $DIR exists"; exit 3; }    # atomic: a run never reuses a directory
 
 STOP=""; STATUS=3; PHASE="library"
-finish() {  # the end record of this run, whatever ended it; the records are kept and made read-only
-  local rc=$?
+# the finalization (one bounded step): hashes of the records to records.sha256, then every file read-only except
+# steps.txt (its last line is written after this step) and end.txt (not written yet)
+FINALIZE='d="$1"; shopt -s nullglob; f=("$d"/*.jsonl); if [ -f "$d/aggregate.json" ]; then f+=("$d/aggregate.json"); fi
+if [ "${#f[@]}" -gt 0 ]; then sha256sum "${f[@]}" > "$d/records.sha256" || exit 1; cat "$d/records.sha256"; fi
+find "$d" -maxdepth 1 -type f ! -name steps.txt ! -name end.txt -exec chmod a-w {} +'
+finish() {  # the end record of this run, whatever ended it; the records are kept
+  local rc=$? fin="not_run" budget=0 frc=0 started seconds
   if [ -z "$STOP" ]; then STOP="unexpected_during:${PHASE}"; STATUS=$(( rc == 0 ? 3 : rc )); fi
-  local seconds=$(( $(date -u +%s) - LAUNCH_START ))
-  printf 'run=%s\nseconds=%s\ntotal_seconds=%s\nstop_reason=%s\nexit=%s\n' "$STAMP" "$seconds" "$TOTAL_SECONDS" \
-    "$STOP" "$STATUS" > "$DIR/end.txt"
-  sha256sum "$DIR"/*.jsonl 2>/dev/null || true
-  find "$DIR" -maxdepth 1 -type f -exec chmod a-w {} +
-  echo "launcher seconds ${seconds} of ${TOTAL_SECONDS} (grace included); stop: ${STOP}"
+  started=$(( $(date -u +%s) - LAUNCH_START ))
+  if declare -F rb_timed > /dev/null; then budget="$(rb_final_budget "$FINAL_SECONDS")"; fi
+  if [ "$budget" -ge 1 ]; then
+    rb_timed finalize "$budget" bash -uo pipefail -c "$FINALIZE" _ "$DIR" || frc=$?
+    if [ "$frc" -eq 0 ]; then fin="ok"; else fin="exit_${frc}"; fi
+  fi
+  if [ "$fin" != ok ] && [ "$STATUS" -eq 0 ]; then STATUS=7; fi    # not finished -> not a success
+  seconds=$(( $(date -u +%s) - LAUNCH_START ))                     # after the finalization's result is known
+  printf 'run=%s\nfinalization_started=%s\nfinalization=%s\nseconds=%s\ntotal_seconds=%s\nstop_reason=%s\nexit=%s\n' \
+    "$STAMP" "$started" "$fin" "$seconds" "$TOTAL_SECONDS" "$STOP" "$STATUS" > "$DIR/end.txt"
+  chmod a-w "$DIR/end.txt" "$DIR/steps.txt" 2>/dev/null || true
+  echo "launcher seconds ${seconds} of ${TOTAL_SECONDS} (grace and finalization included); stop: ${STOP}; finalization: ${fin}"
   echo "run directory: $DIR"
   echo "exit=$STATUS"
   exit "$STATUS"
@@ -69,7 +83,8 @@ stop() { STOP="$1"; STATUS="$2"; exit "$2"; }
 # shellcheck source=/dev/null
 source "$LIBRARY" || stop "refused:library" 3
 RB_DEADLINE=$(( LAUNCH_START + TOTAL_SECONDS )); RB_GRACE=$GRACE_SECONDS; RB_STEPS="$ROOT/$DIR/steps.txt"
-AFTER=$(( AGGREGATE_SECONDS + GRACE_SECONDS + FINAL_SECONDS ))     # kept for the aggregate and the end record
+FINAL_AFTER=$(( FINAL_SECONDS + GRACE_SECONDS ))                  # kept for the finalization
+AFTER=$(( AGGREGATE_SECONDS + GRACE_SECONDS + FINAL_AFTER ))       # kept for the aggregate and the finalization
 
 PHASE="rb_gates"
 rb_fits rb_gates "$GATE_SECONDS" "$AFTER" || stop "time_short:rb_gates" 5
@@ -96,7 +111,7 @@ for part in g1 g2 capacity; do
 done
 
 PHASE="aggregate"
-rb_fits aggregate "$AGGREGATE_SECONDS" "$FINAL_SECONDS" || stop "time_short:aggregate" 5
+rb_fits aggregate "$AGGREGATE_SECONDS" "$FINAL_AFTER" || stop "time_short:aggregate" 5
 args=(); caps=(); seconds=()
 for preset in "${PRESETS[@]}"; do
   args+=("$preset=../$DIR/g1_${preset}.jsonl"); caps+=("$preset=../$DIR/capacity_${preset}.jsonl")

@@ -4,7 +4,8 @@
 # rb_source_gate makes; rb_candidates / rb_acmp_accepted pass or fail on request) run in a throw-away git repository
 # under the system temp dir, whose commit is tagged c5333b9 (R_B). The library is the real one with only rb_env_gate
 # replaced. The launcher's limits are substituted (PER_TARGET 900->3, GRACE 60->1, TOTAL 6600->600, GATE 300->2,
-# ENV 600->2, AGGREGATE 300->2, FINAL 30->1; copies with TOTAL->20 and ->4). Run from the repository root on the real
+# ENV 600->2, AGGREGATE 300->2, FINAL 30->1; copies with TOTAL->20 and ->4). Report 341.3: a fake sha256sum makes the
+# finalization slow or TERM-ignoring on request (only when it hashes the records). Run from the repository root on the real
 # machine:
 #   PY=<env python> bash docs/stage5/s5-19/stage5_s5_19_memo_gpu_run_test.sh
 # Prints one line per case and "<n> cases, <f> failed"; exit 0 only when every case passes.
@@ -31,6 +32,17 @@ cat > "$WORK/bin/nvidia-smi" <<'EOF'
 case "${FAKE_SMI:-free}" in free) exit 0 ;; busy) echo "12345"; exit 0 ;; fail) exit 9 ;; esac
 EOF
 chmod +x "$WORK/bin/nvidia-smi"
+REAL_SHA="$(command -v sha256sum)"
+cat > "$WORK/bin/sha256sum" <<EOF
+#!/usr/bin/env bash
+# fake for report 341.3: slow / TERM-ignoring only when hashing the run's records (*.jsonl, the finalization)
+case " \$* " in *".jsonl "*) case "\${FAKE_SHA:-}" in
+  slow) sleep 60 ;;
+  ignore) trap '' TERM; sleep 60 & echo \$! > "\$FAKE_PIDFILE"; wait ;;
+esac ;; esac
+exec "$REAL_SHA" "\$@"
+EOF
+chmod +x "$WORK/bin/sha256sum"
 export PATH="$WORK/bin:$PATH"
 
 cat > "$WORK/fake_verifier.py" <<'PYEOF'
@@ -131,9 +143,13 @@ run() {  # repo, env... (the run directory is named by the UTC second: wait so t
 }
 calls() { grep -c "^$1 " "$WORK/calls.log"; }
 end_is() { grep -qx "$1" "$D/end.txt"; }                   # a line of this run's end record
+end_matches_wall() {  # the end record's seconds (taken after the finalization) against the wall clock of the run
+  local s f; s="$(sed -n 's/^seconds=//p' "$D/end.txt")"; f="$(sed -n 's/^finalization_started=//p' "$D/end.txt")"
+  [ -n "$s" ] && [ "$s" -ge "$f" ] && [ $((s - SECONDS_USED)) -le 1 ] && [ $((SECONDS_USED - s)) -le 1 ]
+}
 end_seconds_within() { local s; s="$(sed -n 's/^seconds=//p' "$D/end.txt")"; [ -n "$s" ] && [ "$s" -le "$1" ]; }
 nothing_started() { [ ! -s "$WORK/calls.log" ]; }
-export WORK D; export -f calls end_is end_seconds_within nothing_started
+export WORK D; export -f calls end_is end_seconds_within end_matches_wall nothing_started
 order_ok() {  # g1 x9, then g2 x9 (each with --work), then capacity x9, then the aggregate over all three
   local want="" p
   for part in g1 g2 capacity; do for p in C0 C1-1 C2-1 C1-2 C2-2 C1-3 C2-3 C1-4 C2-4; do
@@ -155,6 +171,7 @@ run "$A"; export D
 check "all ok: exit 0, end record completed / exit=0 within the total" bash -c "[ $RC = 0 ] && grep -q '^exit=0$' '$WORK/out.txt' && end_is stop_reason=completed && end_is exit=0 && end_seconds_within 600"
 check "order: 27 targets in the fixed order" order_ok
 check "aggregate called once with nine of each part (27 names)" bash -c "[ \$(grep -c '^aggregate' '$WORK/calls.log') = 1 ] && [ \$(grep '^aggregate' '$WORK/calls.log' | wc -w) = 28 ]"
+check "report 341.3: the finalization ran inside the run (records.sha256: 27 records + aggregate), end.txt after it and close to the wall clock" bash -c "end_is finalization=ok && [ \$(wc -l < '$D/records.sha256') = 28 ] && [ ! -w '$D/records.sha256' ] && SECONDS_USED=$SECONDS_USED end_matches_wall"
 check "27 records and the aggregate in a new run directory, made read-only" bash -c "[ \$(ls '$D'/*.jsonl | wc -l) = 27 ] && [ -f '$D/aggregate.json' ] && [ ! -w '$D/g1_C0.jsonl' ] && [ ! -w '$D/end.txt' ]"
 check "MB-P3-1: the three R_B gates ran before the environment gate and any target, their records in this run" bash -c "gate_records && [ -f '$D/env.txt' ] && [ \$(wc -l < '$WORK/gates.log') = 3 ] && grep -q 'rb_gates: exit=0' '$D/steps.txt' && [ \"\$(head -n 2 '$D/steps.txt' | cut -d: -f1 | tr '\n' ' ')\" = 'rb_gates env_gate ' ]"
 check "rb_tree got the diff/status made in this run and revision c5333b9; rb_acmp_accepted the accepted summary" bash -c "grep -q \"^rb_tree --diff ../${D#"$A"/}/rb_tree_diff.txt --status ../${D#"$A"/}/rb_tree_status.txt --revision c5333b9$\" '$WORK/gates.log' && grep -qx 'rb_acmp_accepted --summary ../.tmp/s5_19_verify/acmp_runs/20261124T050828Z/summary.json' '$WORK/gates.log'"
@@ -192,6 +209,12 @@ run "$A" FAKE_ENV=slow; export D
 check "MB-P3-2: an environment gate ignoring TERM is KILLed (rc 137), refused, no target" bash -c "[ $RC = 3 ] && grep -q 'env_gate: exit=137' '$WORK/out.txt' && nothing_started && end_is stop_reason=refused:env_gate:exit_137"
 check "env gate KILL: its child is gone" child_gone
 
+run "$A" FAKE_SHA=slow; export D
+check "report 341.3: a finalization over its budget ends on TERM (rc 124): not a success (exit 7), the records kept, recorded" bash -c "[ $RC = 7 ] && grep -q 'finalize: exit=124' '$WORK/out.txt' && end_is finalization=exit_124 && end_is stop_reason=completed && end_is exit=7 && [ \$(ls '$D'/*.jsonl | wc -l) = 27 ] && [ -f '$D/aggregate.json' ] && [ ! -w '$D/end.txt' ] && SECONDS_USED=$SECONDS_USED end_matches_wall"
+run "$A" FAKE_SHA=ignore; export D
+check "report 341.3: a TERM-ignoring process under the finalization's wrapper is reaped with its group (within budget + grace), exit 7" bash -c "[ $RC = 7 ] && grep -q 'finalize: the rest of its process group reaped' '$WORK/out.txt' && grep -q 'finalize: exit=124 seconds=[0-3]$' '$WORK/out.txt' && end_is finalization=exit_124"
+check "finalization KILL: its child is gone" child_gone
+
 C="$(make_repo c 600)"
 echo y >> "$C/Stage5/stage5/s519/model.py"
 git -C "$C" -c user.name=t -c user.email=t@example.invalid commit -q -am "another Stage5, committed: the tree is clean"
@@ -199,9 +222,9 @@ run "$C"; export D
 check "MB-P3-1: a clean tree whose Stage5 differs from R_B -> refused (exit 3), no target; the diff made now names the file" bash -c "[ $RC = 3 ] && nothing_started && grep -q 'differs_from_rb:1' '$D/rb_tree.json' && grep -qx 'stage5/s519/model.py' '$D/rb_tree_diff.txt'"
 
 E="$(make_repo e 20)"
-run "$E" FAKE_TARGET_SLEEP=2; export D
+run "$E" FAKE_TARGET_SLEEP=2 FAKE_SHA=ignore; export D
 check "MB-P3-2: slow targets: the run stops before a target that would pass the deadline (exit 5), no aggregate" bash -c "[ $RC = 5 ] && grep -q '^stop_reason=time_short:g1_' '$D/end.txt' && [ \$(calls g1) -ge 1 ] && [ \$(calls g1) -lt 9 ] && [ \$(grep -c '^aggregate' '$WORK/calls.log') = 0 ]"
-check "MB-P3-2: the whole run (end record and wall clock) within the total of 20 s" bash -c "end_seconds_within 20 && [ $SECONDS_USED -le 20 ]"
+check "MB-P3-2 / 341.3: with a TERM-ignoring finalization too, the whole run (end record and wall clock) within the total of 20 s; the stop reason kept (exit 5)" bash -c "end_is finalization=exit_124 && end_is exit=5 && end_seconds_within 20 && [ $SECONDS_USED -le 20 ] && SECONDS_USED=$SECONDS_USED end_matches_wall"
 
 B="$(make_repo b 4)"
 run "$B"; export D

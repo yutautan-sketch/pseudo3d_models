@@ -3,7 +3,8 @@
 # No GPU: a fake parent (in place of check_stage5_s5_19_memo_v3.py), the real library with only rb_env_gate replaced,
 # a fake rb_check.py (rb_tree is the REAL check_tree; the other two pass or fail on request) and a fake nvidia-smi run
 # in a throw-away git repository under the system temp dir, its commit tagged c5333b9 (R_B), with the limits
-# substituted (TOTAL 10800->12, GRACE 60->2, PARENT_MARGIN 120->1, MIN_DEADLINE 1200->2, GATE 300->2, ENV 600->2; one
+# substituted (TOTAL 10800->16, GRACE 60->2, PARENT_MARGIN 120->1, MIN_DEADLINE 1200->2, GATE 300->2, ENV 600->2,
+# FINAL 30->1; one
 # copy with TOTAL->5). The reaping of the parent's children is the parent's own and is
 # checked by check_dummy_s5_19_memo_v3_test.py (MB-V3-2). Run from the repository root on the real machine:
 #   PY=<env python> bash docs/stage5/s5-19/stage5_s5_19_memo_v3_run_test.sh
@@ -31,6 +32,17 @@ cat > "$WORK/bin/nvidia-smi" <<'EOF'
 case "${FAKE_SMI:-free}" in free) exit 0 ;; busy) echo "12345"; exit 0 ;; fail) exit 9 ;; esac
 EOF
 chmod +x "$WORK/bin/nvidia-smi"
+REAL_SHA="$(command -v sha256sum)"
+cat > "$WORK/bin/sha256sum" <<EOF
+#!/usr/bin/env bash
+# fake for report 341.3: slow / TERM-ignoring only when hashing this run's shared records (vbg3/<run id>/)
+case " \$* " in *"/vbg3/"*) case "\${FAKE_SHA:-}" in
+  slow) sleep 60 ;;
+  ignore) trap '' TERM; sleep 60 & echo \$! > "\$FAKE_PIDFILE"; wait ;;
+esac ;; esac
+exec "$REAL_SHA" "\$@"
+EOF
+chmod +x "$WORK/bin/sha256sum"
 export PATH="$WORK/bin:$PATH"
 
 cat > "$WORK/fake_parent.py" <<'PYEOF'
@@ -79,7 +91,7 @@ make_repo() {  # name, TOTAL substitute
   mkdir -p "$d" "$repo/Stage5/checks/real_h5" "$repo/Stage5/checks/dummy" "$repo/Stage5/stage5/s519"
   sed -e "s/^TOTAL_SECONDS=10800$/TOTAL_SECONDS=$2/" -e 's/^GRACE_SECONDS=60$/GRACE_SECONDS=2/' \
       -e 's/^PARENT_MARGIN_SECONDS=120 /PARENT_MARGIN_SECONDS=1 /' -e 's/^MIN_DEADLINE_SECONDS=1200 /MIN_DEADLINE_SECONDS=2 /' \
-      -e 's/^GATE_SECONDS=300 /GATE_SECONDS=2 /' -e 's/^ENV_SECONDS=600 /ENV_SECONDS=2 /' \
+      -e 's/^GATE_SECONDS=300 /GATE_SECONDS=2 /' -e 's/^ENV_SECONDS=600 /ENV_SECONDS=2 /' -e 's/^FINAL_SECONDS=30 /FINAL_SECONDS=1 /' \
       "$LAUNCHER" > "$d/stage5_s5_19_memo_v3_run.sh"
   cp "$WORK/fake_rb_check.py" "$d/stage5_s5_19_rb_check.py"
   cp "$WORK/fake_parent.py" "$repo/Stage5/checks/real_h5/check_stage5_s5_19_memo_v3.py"
@@ -104,7 +116,7 @@ LIBEOF
   git -C "$repo" tag c5333b9
   echo "$repo"
 }
-substituted() { [ "$(diff "$LAUNCHER" "$1/docs/stage5/s5-19/stage5_s5_19_memo_v3_run.sh" | grep -c '^>')" = 6 ]; }
+substituted() { [ "$(diff "$LAUNCHER" "$1/docs/stage5/s5-19/stage5_s5_19_memo_v3_run.sh" | grep -c '^>')" = 7 ]; }
 
 run() {  # repo, env...
   local repo="$1"; shift
@@ -125,15 +137,16 @@ child_gone() {
   for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$p" 2>/dev/null || return 0; sleep 0.3; done; return 1
 }
 
-A="$(make_repo a 12)"
-check "launcher copy differs only in the six limit lines" substituted "$A"
+A="$(make_repo a 16)"
+check "launcher copy differs only in the seven limit lines" substituted "$A"
 run "$A"
 RUN_ID="$(arg --run_id)"
 check "ok: exit 0; the parent got a run id, the approved aggregate SHA-256 and a deadline" bash -c "[ $RC = 0 ] && [ -n '$RUN_ID' ] && [ \"\$(arg --vbg12_aggregate_sha256)\" = \"$(printf 'a%.0s' {1..64})\" ] && [ -n \"\$(arg --deadline_seconds)\" ]"
 check "the run id is the one the launcher printed, and only that run's directory is shown (not an older one)" bash -c "grep -q 'run $RUN_ID:' '$WORK/out.txt' && grep -q 'shared directory: .tmp/s5_19_speed/vbg3/$RUN_ID' '$WORK/out.txt' && ! grep -q '20000101T000000Z' '$WORK/out.txt'"
-check "deadline = TERM limit - margin, and TERM limit + grace stays within the total" bash -c "L=\$(sed -n 's/.*parent TERM limit \([0-9]*\)s.*/\1/p' '$WORK/out.txt'); D=\$(arg --deadline_seconds); [ \"\$D\" = \$((L - 1)) ] && [ \$((L + 2)) -le 12 ]"
+check "deadline = TERM limit - margin, and TERM limit + grace + finalization (1 + 2) stays within the total" bash -c "L=\$(sed -n 's/.*parent TERM limit \([0-9]*\)s.*/\1/p' '$WORK/out.txt'); D=\$(arg --deadline_seconds); [ \"\$D\" = \$((L - 1)) ] && [ \$((L + 2 + 3)) -le 16 ]"
 G="$A/.tmp/s5_19_speed/vbg3_env/$RUN_ID"
 check "P4 R_B gates: the three ran before the parent, their records (diff/status made now, env) in this run's gate directory" bash -c "for f in rb_tree_diff.txt rb_tree_status.txt rb_tree.json rb_candidates.json rb_acmp_accepted.json env.txt; do [ -f '$G/'\$f ] || exit 1; done; [ \$(wc -l < '$WORK/gates.log') = 3 ] && grep -q -- '--revision c5333b9$' '$WORK/gates.log' && grep -qx 'rb_acmp_accepted --summary ../.tmp/s5_19_verify/acmp_runs/20261124T050828Z/summary.json' '$WORK/gates.log'"
+check "report 341.3: the finalization ran (shared hashes recorded); end.txt measured after it, close to the wall clock" bash -c "grep -qx finalization=ok '$G/end.txt' && grep -qx exit=0 '$G/end.txt' && grep -q summary.json '$G/shared.sha256' && S=\$(sed -n 's/^seconds=//p' '$G/end.txt') && F=\$(sed -n 's/^finalization_started=//p' '$G/end.txt') && [ \$S -ge \$F ] && [ \$S -le 16 ] && [ \$((S - $SECONDS_USED)) -le 1 ] && [ \$(($SECONDS_USED - S)) -le 1 ]"
 check "only relative paths printed" bash -c "! grep -q -- '$WORK' '$WORK/out.txt'"
 check "the work tree stays clean (.tmp ignored)" bash -c "[ -z \"\$(git -C '$A' status --porcelain --untracked-files=all)\" ]"
 
@@ -141,14 +154,21 @@ run "$A" FAKE_PARENT=fail
 check "a parent that does not pass -> its exit code (4)" bash -c "[ $RC = 4 ]"
 
 run "$A" FAKE_PARENT=hang
-check "a parent over its limit ends on TERM (rc 124) within the total (grace included)" bash -c "[ $RC = 124 ] && [ $SECONDS_USED -le 14 ]"
+check "a parent over its limit ends on TERM (rc 124) within the total (grace included)" bash -c "[ $RC = 124 ] && [ $SECONDS_USED -le 16 ]"
 check "TERM: the parent's child in its group is gone" child_gone
 
 setsid sleep 60 & EXTERNAL_PID=$!
 run "$A" FAKE_PARENT=ignore
-check "a parent ignoring TERM is KILLed after the grace (rc 137), within the total" bash -c "[ $RC = 137 ] && [ $SECONDS_USED -le 15 ]"
+check "a parent ignoring TERM is KILLed after the grace (rc 137), within the total" bash -c "[ $RC = 137 ] && [ $SECONDS_USED -le 16 ]"
 check "KILL: the parent's child in its group is gone" child_gone
 check "KILL: a process outside the parent's group is not signalled" kill -0 "$EXTERNAL_PID"
+
+run "$A" FAKE_SHA=ignore
+G="$A/.tmp/s5_19_speed/vbg3_env/$(arg --run_id)"
+check "report 341.3: a TERM-ignoring process under the finalization's wrapper is reaped with its group: not a success (exit 7), recorded, within the total" bash -c "[ $RC = 7 ] && grep -q 'finalize: the rest of its process group reaped' '$WORK/out.txt' && grep -qx finalization=exit_124 '$G/end.txt' && grep -qx exit=7 '$G/end.txt' && [ $SECONDS_USED -le 16 ]"
+check "finalization KILL: its child is gone" child_gone
+run "$A" FAKE_SHA=slow FAKE_PARENT=fail
+check "a slow finalization after a failing parent: TERM (rc 124), the parent's exit code (4) kept" bash -c "[ $RC = 4 ] && grep -q 'finalize: exit=124' '$WORK/out.txt'"
 
 B="$(make_repo b 5)"
 run "$B"
@@ -159,9 +179,9 @@ check "P4: candidate list / pins not matching -> refused before the parent (exit
 run "$A" FAKE_RB_FAIL=rb_acmp_accepted
 check "P4: the accepted A-CMP record not matching -> refused before the parent (exit 3)" bash -c "[ $RC = 3 ] && ! started"
 run "$A" FAKE_ENV=slow
-check "an environment gate ignoring TERM is KILLed (rc 137) and refuses before the parent, within the total" bash -c "[ $RC = 3 ] && grep -q 'env_gate: exit=137' '$WORK/out.txt' && ! started && [ $SECONDS_USED -le 12 ]"
+check "an environment gate ignoring TERM is KILLed (rc 137) and refuses before the parent, within the total" bash -c "[ $RC = 3 ] && grep -q 'env_gate: exit=137' '$WORK/out.txt' && ! started && [ $SECONDS_USED -le 16 ]"
 check "env gate KILL: its child is gone" child_gone
-C="$(make_repo c 12)"
+C="$(make_repo c 16)"
 echo y >> "$C/Stage5/stage5/s519/geometry_memo.py"
 git -C "$C" -c user.name=t -c user.email=t@example.invalid commit -q -am "another Stage5, committed: the tree is clean"
 run "$C"

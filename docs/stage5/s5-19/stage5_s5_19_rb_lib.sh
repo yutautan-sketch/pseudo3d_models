@@ -76,7 +76,11 @@ rb_source_gate() {
 #   rb_fits STEP BUDGET AFTER   0 when BUDGET + RB_GRACE + AFTER seconds are left before RB_DEADLINE (AFTER: what the
 #                               launcher keeps for the steps that must follow); else prints why and returns 1
 #   rb_timed STEP BUDGET CMD... runs CMD under timeout (TERM to its process group at BUDGET, KILL RB_GRACE later) and
-#                               returns its exit code (124 / 137 on time); a step started after rb_fits ends in time
+#                               returns its exit code (124 / 137 on time; 125 when it exited 0 but left processes in
+#                               its group). What remains of the group is reaped by BUDGET + RB_GRACE (report 341.3);
+#                               a step started after rb_fits ends in time
+#   rb_final_budget CAP         the finalization's budget: CAP, or less when the deadline is nearer (left - RB_GRACE);
+#                               0 when it cannot start in time (report 341.3: the finalization is bounded too)
 rb_note() { echo "$*" >&2; if [ -n "${RB_STEPS:-}" ]; then echo "$*" >> "${RB_STEPS}"; fi; }
 rb_fits() {
   local left need=$(( $2 + RB_GRACE + $3 ))
@@ -84,10 +88,27 @@ rb_fits() {
   [ "${left}" -ge "${need}" ] && return 0
   rb_note "stop: $1 needs ${need}s, ${left}s left before the deadline"; return 1
 }
+rb_final_budget() {
+  local b=$(( RB_DEADLINE - $(date -u +%s) - RB_GRACE ))
+  [ "${b}" -gt "$1" ] && b="$1"
+  [ "${b}" -lt 0 ] && b=0
+  echo "${b}"
+}
 rb_timed() {
-  local step="$1" budget="$2" t0 rc=0; shift 2
-  t0="$(date -u +%s)"
-  timeout --kill-after="${RB_GRACE}s" "${budget}s" "$@" || rc=$?
+  local step="$1" budget="$2" t0 rc=0 tp end; shift 2
+  t0="$(date -u +%s)"; end=$(( t0 + budget + RB_GRACE ))
+  timeout --kill-after="${RB_GRACE}s" "${budget}s" "$@" &   # timeout leads its own process group (pgid = tp)
+  tp=$!
+  wait "${tp}" || rc=$?
+  # report 341.3: timeout KILLs only while its direct child lives; whatever is left of the step's group (e.g. a
+  # TERM-ignoring grandchild of a wrapper) gets TERM, then KILL no later than the step's budget + grace
+  if kill -0 -- "-${tp}" 2>/dev/null; then
+    kill -TERM -- "-${tp}" 2>/dev/null || true
+    while kill -0 -- "-${tp}" 2>/dev/null && [ "$(date -u +%s)" -lt "${end}" ]; do sleep 0.2; done
+    kill -KILL -- "-${tp}" 2>/dev/null || true
+    rb_note "${step}: the rest of its process group reaped"
+    [ "${rc}" -ne 0 ] || rc=125
+  fi
   rb_note "${step}: exit=${rc} seconds=$(( $(date -u +%s) - t0 ))"
   return "${rc}"
 }
