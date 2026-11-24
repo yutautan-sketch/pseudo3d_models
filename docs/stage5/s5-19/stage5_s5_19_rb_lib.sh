@@ -45,3 +45,49 @@ rb_env_gate() {
   (cd Stage5 && rb_env_record) > "${record}" 2>&1 || { echo "rb_env_gate: environment record failed"; return 1; }
   (cd Stage5 && "${PY}" -I "../${RB_CHECK8}" env --record "../${record}" --baseline "../${RB_BASELINE}")
 }
+
+# Report 339 MB-P3-1: the R_B source gates at launch, before any GPU target or parent.
+RB_REVISION="c5333b9"     # report 337: R_B is the Stage5 content of this commit (rb_check.py refuses another)
+RB_ACMP_SUMMARY=".tmp/s5_19_verify/acmp_runs/20261124T050828Z/summary.json"   # the accepted A-CMP run at R_B (339.1)
+RB_CHECK="docs/stage5/s5-19/stage5_s5_19_rb_check.py"
+
+#   rb_source_gate OUT   OUT is this run's new directory (relative to the repository root). The diff against
+#                        RB_REVISION and the status of the whole work tree are made NOW into OUT (never an earlier
+#                        file), then rb_tree, rb_candidates and rb_acmp_accepted each write their JSON line to OUT;
+#                        all three run (complete record) and any failure returns non-zero.
+rb_source_gate() {
+  local out="$1" rc=0
+  (cd Stage5 && git --no-optional-locks diff --relative --name-only "${RB_REVISION}" HEAD -- .) \
+    > "${out}/rb_tree_diff.txt" || { echo "rb_source_gate: git diff against ${RB_REVISION} failed"; return 1; }
+  git --no-optional-locks status --porcelain --untracked-files=all > "${out}/rb_tree_status.txt" \
+    || { echo "rb_source_gate: git status failed"; return 1; }
+  (cd Stage5 && "${PY}" "../${RB_CHECK}" rb_tree --diff "../${out}/rb_tree_diff.txt" \
+     --status "../${out}/rb_tree_status.txt" --revision "${RB_REVISION}") > "${out}/rb_tree.json" || rc=1
+  (cd Stage5 && "${PY}" "../${RB_CHECK}" rb_candidates) > "${out}/rb_candidates.json" || rc=1
+  (cd Stage5 && "${PY}" "../${RB_CHECK}" rb_acmp_accepted --summary "../${RB_ACMP_SUMMARY}") \
+    > "${out}/rb_acmp_accepted.json" || rc=1
+  cat "${out}/rb_tree.json" "${out}/rb_candidates.json" "${out}/rb_acmp_accepted.json"
+  return "${rc}"
+}
+
+# Report 339 MB-P3-2: one deadline for the whole launcher. The launcher sets RB_DEADLINE (epoch seconds: its start +
+# its total), RB_GRACE (the KILL grace) and, once its run directory exists, RB_STEPS (an absolute path: one line per
+# step is appended there too).
+#   rb_fits STEP BUDGET AFTER   0 when BUDGET + RB_GRACE + AFTER seconds are left before RB_DEADLINE (AFTER: what the
+#                               launcher keeps for the steps that must follow); else prints why and returns 1
+#   rb_timed STEP BUDGET CMD... runs CMD under timeout (TERM to its process group at BUDGET, KILL RB_GRACE later) and
+#                               returns its exit code (124 / 137 on time); a step started after rb_fits ends in time
+rb_note() { echo "$*" >&2; if [ -n "${RB_STEPS:-}" ]; then echo "$*" >> "${RB_STEPS}"; fi; }
+rb_fits() {
+  local left need=$(( $2 + RB_GRACE + $3 ))
+  left=$(( RB_DEADLINE - $(date -u +%s) ))
+  [ "${left}" -ge "${need}" ] && return 0
+  rb_note "stop: $1 needs ${need}s, ${left}s left before the deadline"; return 1
+}
+rb_timed() {
+  local step="$1" budget="$2" t0 rc=0; shift 2
+  t0="$(date -u +%s)"
+  timeout --kill-after="${RB_GRACE}s" "${budget}s" "$@" || rc=$?
+  rb_note "${step}: exit=${rc} seconds=$(( $(date -u +%s) - t0 ))"
+  return "${rc}"
+}

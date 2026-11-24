@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# CPU synthetic checks of stage5_s5_19_memo_v3_run.sh (VB-G3 launcher; report 335 MB-V3-3). No GPU: a fake parent
-# (in place of check_stage5_s5_19_memo_v3.py), a fake environment library and a fake nvidia-smi run in a throw-away git
-# repository under the system temp dir, with the limits substituted (TOTAL 10800->12, GRACE 60->2, PARENT_MARGIN
-# 120->1, MIN_DEADLINE 1200->2; one copy with TOTAL->5). The reaping of the parent's children is the parent's own and is
+# CPU synthetic checks of stage5_s5_19_memo_v3_run.sh (VB-G3 launcher; report 335 MB-V3-3, report 339 P4 R_B gates).
+# No GPU: a fake parent (in place of check_stage5_s5_19_memo_v3.py), the real library with only rb_env_gate replaced,
+# a fake rb_check.py (rb_tree is the REAL check_tree; the other two pass or fail on request) and a fake nvidia-smi run
+# in a throw-away git repository under the system temp dir, its commit tagged c5333b9 (R_B), with the limits
+# substituted (TOTAL 10800->12, GRACE 60->2, PARENT_MARGIN 120->1, MIN_DEADLINE 1200->2, GATE 300->2, ENV 600->2; one
+# copy with TOTAL->5). The reaping of the parent's children is the parent's own and is
 # checked by check_dummy_s5_19_memo_v3_test.py (MB-V3-2). Run from the repository root on the real machine:
 #   PY=<env python> bash docs/stage5/s5-19/stage5_s5_19_memo_v3_run_test.sh
 # Prints one line per case and "<n> cases, <f> failed"; exit 0 only when every case passes.
@@ -53,35 +55,64 @@ while True:
     time.sleep(0.1)
 PYEOF
 
+cat > "$WORK/fake_rb_check.py" <<'PYEOF'
+import importlib.util, json, os, sys
+argv = sys.argv[1:]
+cmd = argv[0]
+open(os.environ["FAKE_GATES"], "a").write(" ".join(argv) + "\n")
+if cmd == "rb_tree":   # the real check on the files the real rb_source_gate made
+    spec = importlib.util.spec_from_file_location("rb", os.environ["REAL_RB"])
+    rb = importlib.util.module_from_spec(spec); spec.loader.exec_module(rb)
+    value = lambda k: argv[argv.index(k) + 1]
+    out = rb.check_tree(value("--diff"), value("--status"), value("--revision"))
+else:
+    out = {"check": cmd, "problems": ["fake_mismatch"] if os.environ.get("FAKE_RB_FAIL") == cmd else []}
+out["ok"] = not out["problems"]
+print(json.dumps(out))
+sys.exit(0 if out["ok"] else 1)
+PYEOF
+export REAL_RB="$SRC_DIR/stage5_s5_19_rb_check.py"
+
 make_repo() {  # name, TOTAL substitute
   local repo="$WORK/$1" d
   d="$repo/docs/stage5/s5-19"
   mkdir -p "$d" "$repo/Stage5/checks/real_h5" "$repo/Stage5/checks/dummy" "$repo/Stage5/stage5/s519"
   sed -e "s/^TOTAL_SECONDS=10800$/TOTAL_SECONDS=$2/" -e 's/^GRACE_SECONDS=60$/GRACE_SECONDS=2/' \
       -e 's/^PARENT_MARGIN_SECONDS=120 /PARENT_MARGIN_SECONDS=1 /' -e 's/^MIN_DEADLINE_SECONDS=1200 /MIN_DEADLINE_SECONDS=2 /' \
+      -e 's/^GATE_SECONDS=300 /GATE_SECONDS=2 /' -e 's/^ENV_SECONDS=600 /ENV_SECONDS=2 /' \
       "$LAUNCHER" > "$d/stage5_s5_19_memo_v3_run.sh"
+  cp "$WORK/fake_rb_check.py" "$d/stage5_s5_19_rb_check.py"
   cp "$WORK/fake_parent.py" "$repo/Stage5/checks/real_h5/check_stage5_s5_19_memo_v3.py"
   echo x > "$repo/Stage5/checks/dummy/check_dummy_s5_19_memo_gpu.py"
   echo x > "$repo/Stage5/stage5/s519/geometry_memo.py"
-  cat > "$d/stage5_s5_19_rb_lib.sh" <<'LIBEOF'
-rb_env_gate() { echo "fake environment" > "$1"; [ "${FAKE_ENV:-same}" = same ]; }
+  { cat "$SRC_DIR/stage5_s5_19_rb_lib.sh"; cat <<'LIBEOF'
+rb_env_gate() {  # fake: replaces the real one only
+  echo "fake environment" > "$1"
+  case "${FAKE_ENV:-same}" in
+    same) return 0 ;;
+    slow) trap '' TERM; sleep 60 & echo $! > "$FAKE_PIDFILE"; wait ;;
+    *) return 1 ;;
+  esac
+}
 LIBEOF
+  } > "$d/stage5_s5_19_rb_lib.sh"
   mkdir -p "$repo/.tmp/s5_19_speed/vbg1/old"; echo '{"status": "pass"}' > "$repo/.tmp/s5_19_speed/vbg1/old/aggregate.json"
   mkdir -p "$repo/.tmp/s5_19_speed/vbg3/20000101T000000Z"; echo old > "$repo/.tmp/s5_19_speed/vbg3/20000101T000000Z/old.json"
   echo ".tmp/" > "$repo/.gitignore"
   git -C "$repo" init -q && git -C "$repo" add -A
   git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m init
+  git -C "$repo" tag c5333b9
   echo "$repo"
 }
-substituted() { [ "$(diff "$LAUNCHER" "$1/docs/stage5/s5-19/stage5_s5_19_memo_v3_run.sh" | grep -c '^>')" = 4 ]; }
+substituted() { [ "$(diff "$LAUNCHER" "$1/docs/stage5/s5-19/stage5_s5_19_memo_v3_run.sh" | grep -c '^>')" = 6 ]; }
 
 run() {  # repo, env...
   local repo="$1"; shift
   sleep 1.1
-  RC=0; rm -f "$WORK/args.txt" "$WORK/child.pid"
+  RC=0; rm -f "$WORK/args.txt" "$WORK/child.pid"; : > "$WORK/gates.log"
   local start; start="$(date +%s)"
   (cd "$repo" && env VBG12_AGGREGATE=.tmp/s5_19_speed/vbg1/old/aggregate.json VBG12_AGGREGATE_SHA256="$(printf 'a%.0s' {1..64})" \
-     "$@" PY="$PY" FAKE_ARGS="$WORK/args.txt" FAKE_PIDFILE="$WORK/child.pid" \
+     "$@" PY="$PY" FAKE_ARGS="$WORK/args.txt" FAKE_PIDFILE="$WORK/child.pid" FAKE_GATES="$WORK/gates.log" \
      bash docs/stage5/s5-19/stage5_s5_19_memo_v3_run.sh) > "$WORK/out.txt" 2>&1 || RC=$?
   SECONDS_USED=$(( $(date +%s) - start ))
 }
@@ -95,12 +126,14 @@ child_gone() {
 }
 
 A="$(make_repo a 12)"
-check "launcher copy differs only in the four limit lines" substituted "$A"
+check "launcher copy differs only in the six limit lines" substituted "$A"
 run "$A"
 RUN_ID="$(arg --run_id)"
 check "ok: exit 0; the parent got a run id, the approved aggregate SHA-256 and a deadline" bash -c "[ $RC = 0 ] && [ -n '$RUN_ID' ] && [ \"\$(arg --vbg12_aggregate_sha256)\" = \"$(printf 'a%.0s' {1..64})\" ] && [ -n \"\$(arg --deadline_seconds)\" ]"
 check "the run id is the one the launcher printed, and only that run's directory is shown (not an older one)" bash -c "grep -q 'run $RUN_ID:' '$WORK/out.txt' && grep -q 'shared directory: .tmp/s5_19_speed/vbg3/$RUN_ID' '$WORK/out.txt' && ! grep -q '20000101T000000Z' '$WORK/out.txt'"
 check "deadline = TERM limit - margin, and TERM limit + grace stays within the total" bash -c "L=\$(sed -n 's/.*parent TERM limit \([0-9]*\)s.*/\1/p' '$WORK/out.txt'); D=\$(arg --deadline_seconds); [ \"\$D\" = \$((L - 1)) ] && [ \$((L + 2)) -le 12 ]"
+G="$A/.tmp/s5_19_speed/vbg3_env/$RUN_ID"
+check "P4 R_B gates: the three ran before the parent, their records (diff/status made now, env) in this run's gate directory" bash -c "for f in rb_tree_diff.txt rb_tree_status.txt rb_tree.json rb_candidates.json rb_acmp_accepted.json env.txt; do [ -f '$G/'\$f ] || exit 1; done; [ \$(wc -l < '$WORK/gates.log') = 3 ] && grep -q -- '--revision c5333b9$' '$WORK/gates.log' && grep -qx 'rb_acmp_accepted --summary ../.tmp/s5_19_verify/acmp_runs/20261124T050828Z/summary.json' '$WORK/gates.log'"
 check "only relative paths printed" bash -c "! grep -q -- '$WORK' '$WORK/out.txt'"
 check "the work tree stays clean (.tmp ignored)" bash -c "[ -z \"\$(git -C '$A' status --porcelain --untracked-files=all)\" ]"
 
@@ -120,6 +153,19 @@ check "KILL: a process outside the parent's group is not signalled" kill -0 "$EX
 B="$(make_repo b 5)"
 run "$B"
 check "less than one condition's time left -> refused before the parent (exit 3)" bash -c "[ $RC = 3 ] && grep -q 'less than one' '$WORK/out.txt' && ! started"
+
+run "$A" FAKE_RB_FAIL=rb_candidates
+check "P4: candidate list / pins not matching -> refused before the parent (exit 3)" bash -c "[ $RC = 3 ] && grep -q 'not the accepted R_B' '$WORK/out.txt' && ! started"
+run "$A" FAKE_RB_FAIL=rb_acmp_accepted
+check "P4: the accepted A-CMP record not matching -> refused before the parent (exit 3)" bash -c "[ $RC = 3 ] && ! started"
+run "$A" FAKE_ENV=slow
+check "an environment gate ignoring TERM is KILLed (rc 137) and refuses before the parent, within the total" bash -c "[ $RC = 3 ] && grep -q 'env_gate: exit=137' '$WORK/out.txt' && ! started && [ $SECONDS_USED -le 12 ]"
+check "env gate KILL: its child is gone" child_gone
+C="$(make_repo c 12)"
+echo y >> "$C/Stage5/stage5/s519/geometry_memo.py"
+git -C "$C" -c user.name=t -c user.email=t@example.invalid commit -q -am "another Stage5, committed: the tree is clean"
+run "$C"
+check "P4: a clean tree whose Stage5 differs from R_B -> refused before the parent (exit 3)" bash -c "[ $RC = 3 ] && ! started && grep -q differs_from_rb:1 \$(ls -d '$C'/.tmp/s5_19_speed/vbg3_env/*/ | tail -1)rb_tree.json"
 
 run "$A" FAKE_ENV=differs
 check "an environment different from J-1 refuses before the parent (exit 3)" bash -c "[ $RC = 3 ] && grep -q 'differs from J-1' '$WORK/out.txt' && ! started"

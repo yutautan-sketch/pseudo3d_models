@@ -7,7 +7,9 @@ R_B is the Stage5 content of RB_REVISION (the approved pins included: no pins ex
 
   rb_candidates                 the R_B candidate list (its fixed SHA-256, RB_CANDIDATE_COUNT paths, each once) and
                                 every listed file equal to its listed hash now; the pins file is the approved digest
-  rb_tree --diff F --status F   `git diff --relative --name-only RB_REVISION HEAD -- .` (F) is empty and
+  rb_tree --diff F --status F --revision R
+                                R is RB_REVISION (the launcher made F against it, report 339 MB-P3-1);
+                                `git diff --relative --name-only RB_REVISION HEAD -- .` (F) is empty and
                                 `git status --porcelain --untracked-files=all` (F) is empty: no committed, staged,
                                 unstaged or untracked difference
   rb_acmp_accepted --summary F  the A-CMP run at R_B: its fixed summary hash and run id (written here after the run;
@@ -92,10 +94,11 @@ def check_candidates(list_path: Path = RB_LIST, *, list_sha256: str = RB_LIST_SH
     return {"check": "rb_candidates", "listed": len(cand), "unchanged": same, "problems": problems}
 
 
-def check_tree(diff_record: Path, status_record: Path) -> dict:
+def check_tree(diff_record: Path, status_record: Path, revision: str = RB_REVISION) -> dict:
     diff = [x for x in Path(diff_record).read_text().splitlines() if x.strip()]
     status = [x for x in Path(status_record).read_text().splitlines() if x.strip()]
-    problems = [f"differs_from_rb:{len(diff)}"] if diff else []
+    problems = [] if revision == RB_REVISION else ["diff_not_against_rb_revision"]
+    problems += [f"differs_from_rb:{len(diff)}"] if diff else []
     problems += [f"not_clean:{len(status)}"] if status else []
     return {"check": "rb_tree", "diff_paths": len(diff), "status_lines": len(status), "problems": problems}
 
@@ -169,13 +172,14 @@ def main() -> int:
     t = sub.add_parser("rb_tree")
     t.add_argument("--diff", required=True)
     t.add_argument("--status", required=True)
+    t.add_argument("--revision", required=True)
     sub.add_parser("rb_acmp_accepted").add_argument("--summary", required=True)
     a = p.parse_args()
     try:
         if a.cmd == "rb_candidates":
             out = check_candidates()
         elif a.cmd == "rb_tree":
-            out = check_tree(Path(a.diff), Path(a.status))
+            out = check_tree(Path(a.diff), Path(a.status), a.revision)
         else:
             s9 = _load("s19_9_check", "stage5_s5_19_s19_9_check.py")
             cases, catalog_problems = s9.acmp_expected_cases()

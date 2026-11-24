@@ -92,6 +92,8 @@ def _():
     assert rb.check_tree(d, s)["problems"] == ["differs_from_rb:1"]
     d.write_text(""), s.write_text("?? new.txt\n")
     assert rb.check_tree(d, s)["problems"] == ["not_clean:1"]
+    s.write_text("")
+    assert rb.check_tree(d, s, "0000000")["problems"] == ["diff_not_against_rb_revision"]
 
 
 def acmp_run(sources, *, rows=67, run_id="20991231T000000Z", tamper=None):
