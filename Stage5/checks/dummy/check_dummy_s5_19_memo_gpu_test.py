@@ -92,6 +92,33 @@ def _():
     assert not M.passes_ok(records(q_during=M.ORIGINAL), PROD)
 
 
+@case("report 349: next F/G -- two memo passes in the R/Q slots are recorded and accepted with MEMO_MEMO, refused as M1_MEMO")
+def _():
+    from types import SimpleNamespace as NS
+    saved = M.pass_record.__globals__.get("grads_hash")
+    M.pass_record.__globals__["grads_hash"] = lambda grads: {}
+    real_gp = sys.modules.get("s5_19_v2_g_path")
+    sys.modules["s5_19_v2_g_path"] = NS(actual_config=lambda: dict(PROD))
+    try:
+        memo_out = {"grads": {}, "memo": {"ok": True, "per_region": []}, "entry_points_during": dict(WRAP),
+                    "entry_points_after": dict(M.ORIGINAL)}
+        m1_out = {"grads": {}, "entry_points": dict(M.ORIGINAL)}
+        both = [M.pass_record("R", memo_out), M.pass_record("Q", memo_out)]     # the slot no longer decides the kind
+        assert [r["mode"] for r in both] == ["memo", "memo"]
+        assert M.passes_ok(both, PROD, M.MEMO_MEMO)
+        assert not M.passes_ok(both, PROD)                                       # g1's slots stay m1 / memo
+        normal = [M.pass_record("R", m1_out), M.pass_record("Q", memo_out)]
+        assert M.passes_ok(normal, PROD) and not M.passes_ok(normal, PROD, M.MEMO_MEMO)
+        bad = dict(memo_out, entry_points_during=dict(M.ORIGINAL))
+        assert not M.passes_ok([M.pass_record("R", bad), M.pass_record("Q", memo_out)], PROD, M.MEMO_MEMO)
+    finally:
+        M.pass_record.__globals__["grads_hash"] = saved
+        if real_gp is None:
+            sys.modules.pop("s5_19_v2_g_path", None)
+        else:
+            sys.modules["s5_19_v2_g_path"] = real_gp
+
+
 # ------------------------------------------------------------------------------------- condition 2
 SOURCES = {rel: "1" * 64 for rel in M.SOURCES}
 PER_WINDOW = [{"fps": 4, "ball_query": 4, "three_nn": 4}] * 3

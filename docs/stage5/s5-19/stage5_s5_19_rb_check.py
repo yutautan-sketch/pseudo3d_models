@@ -40,7 +40,7 @@ def _load(name: str, file: str):
 
 RB_REVISION = "18200c6"   # report 346: the commit whose Stage5 content is R_B (before: c5333b9, report 337)
 RB_LIST = Path("../docs/stage5/s5-19/stage5_s5_19_rb_source_candidate.sha256")
-RB_LIST_SHA256 = "bf8c1e2a59cffa4fdb57b8772469aa3efea825c8d2340bd24232609e6cb1ccf5"   # report 346 (before: ac7fdc45…e0fe1)
+RB_LIST_SHA256 = "d91264ba5a829e8ef22ada10671aaf1bbf65ef33b43ac7b4d71f4f29411084c4"   # report 349 (before: bf8c1e2a…ccf5, ac7fdc45…e0fe1)
 RB_CANDIDATE_COUNT = 104                     # the V0 list's 98 paths + 6 new Stage5 files
 PINS = "checks/real_h5/s5_19_real_pins.json"
 APPROVED_PINS_SHA256 = "7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690"   # report 242.5

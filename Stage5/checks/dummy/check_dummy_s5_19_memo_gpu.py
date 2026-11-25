@@ -439,6 +439,8 @@ def clean_points(model, targets) -> dict[str, str]:
 
 
 ORIGINAL = {"fps": "original", "ball_query": "original", "three_nn": "original"}
+M1_MEMO = {"R": "m1", "Q": "memo"}      # g1 / G-P of the pre-update: R is the original path, Q the memo
+MEMO_MEMO = {"R": "memo", "Q": "memo"}  # next F/G (report 349): unsaved vs resumed, both with the memo
 
 
 def pass_on(model, snap, video, targets, *, memo: bool, verify: bool = False, mutate: Callable | None = None,
@@ -544,7 +546,8 @@ def u23_check(model, window, reset, device) -> dict[str, Any]:
             "not_accepted_ops": rejected, "met": bool(maintained.get("met")) and not rejected and bool(verified)}
 
 
-def g_compare(r_pass: Callable[[], dict], q_pass: Callable[[], dict], names, groups, verified) -> dict[str, Any]:
+def g_compare(r_pass: Callable[[], dict], q_pass: Callable[[], dict], names, groups, verified,
+              modes: dict[str, str] = M1_MEMO) -> dict[str, Any]:
     """G-R (D1 + reference backward) then G-P (production) with the fixed order, as spec A2.2 / A2.3; H1 included."""
     import s5_19_v2_g_path as gp
     import s5_19_v2_reference_backward as rb
@@ -558,9 +561,9 @@ def g_compare(r_pass: Callable[[], dict], q_pass: Callable[[], dict], names, gro
             gr_out[side].append(out["grads"])
             records_r.append(pass_record(side, out))
     gr_cmp = vc.compare_exact(gr_out["R"][0], gr_out["Q"][0], names, groups)
-    gp_result, gp_out, first = gp_compare(r_pass, q_pass, names)
+    gp_result, gp_out, first = gp_compare(r_pass, q_pass, names, modes)
     h1 = [vc.rel_pair(gr_out[side][0], gp_out[side][0], names)["value"] for side in ("R", "Q")]
-    return {"gr": {"status": gr_cmp["status"], "comparison": gr_cmp, "passes_ok": passes_ok(records_r, gp.D1_CONFIG),
+    return {"gr": {"status": gr_cmp["status"], "comparison": gr_cmp, "passes_ok": passes_ok(records_r, gp.D1_CONFIG, modes),
                    "config_restored": in_production_setting(),
                    "r_repeats_identical": not gp.not_identical([grads_hash(g) for g in gr_out["R"]]),
                    "q_repeats_identical": not gp.not_identical([grads_hash(g) for g in gr_out["Q"]])},
@@ -569,7 +572,8 @@ def g_compare(r_pass: Callable[[], dict], q_pass: Callable[[], dict], names, gro
             "forward": vc.compare_forward(first["R"]["logits"], first["Q"]["logits"], first["R"]["s"], first["Q"]["s"])}
 
 
-def gp_compare(r_pass: Callable[[], dict], q_pass: Callable[[], dict], names) -> tuple[dict, dict, dict]:
+def gp_compare(r_pass: Callable[[], dict], q_pass: Callable[[], dict], names,
+               modes: dict[str, str] = M1_MEMO) -> tuple[dict, dict, dict]:
     """G-P only (spec A2.3): the production setting (checked), fixed order, noise of both sides' first three,
     threshold, normal comparison, D_P2. Returns (result, the gradients by side, the first pass of each side)."""
     import s5_19_v2_g_path as gp
@@ -596,7 +600,7 @@ def gp_compare(r_pass: Callable[[], dict], q_pass: Callable[[], dict], names) ->
               "normal_defined": normal["value"] is not None,
               "d_p2": bool(normal["value"] is not None and threshold is not None
                            and vc.d_p2_met(normal["value"], threshold)),
-              "passes_ok": passes_ok(records_p, gp.DEFAULT_CONFIG)}
+              "passes_ok": passes_ok(records_p, gp.DEFAULT_CONFIG, modes)}
     return result, gp_out, first
 
 
@@ -643,8 +647,10 @@ def grads_hash(grads) -> dict[str, str | None]:
 def pass_record(side: str, out: dict[str, Any]) -> dict[str, Any]:
     import s5_19_v2_g_path as gp
 
-    rec = {"side": side, "config": gp.actual_config(), "grads_sha256": grads_hash(out["grads"])}
-    if side == "R":
+    # report 349: the kind of pass is read from the pass itself (next F/G compares two memo passes in the R/Q slots)
+    mode = "memo" if "entry_points_during" in out else "m1"
+    rec = {"side": side, "mode": mode, "config": gp.actual_config(), "grads_sha256": grads_hash(out["grads"])}
+    if mode == "m1":
         rec["entry_points"] = out["entry_points"]
     else:
         rec.update(entry_points_during=out["entry_points_during"], entry_points_after=out["entry_points_after"],
@@ -652,14 +658,18 @@ def pass_record(side: str, out: dict[str, Any]) -> dict[str, Any]:
     return rec
 
 
-def passes_ok(records: list[dict[str, Any]], want_config: dict[str, Any]) -> bool:
+def passes_ok(records: list[dict[str, Any]], want_config: dict[str, Any],
+              modes: dict[str, str] = M1_MEMO) -> bool:
     for rec in records:
         if any(rec["config"].get(k) != v for k, v in want_config.items()):
             return False
-        if rec["side"] == "R" and rec["entry_points"] != ORIGINAL:
+        mode = rec.get("mode", "memo" if "entry_points_during" in rec else "m1")
+        if mode != modes[rec["side"]]:
+            return False                  # a pass of the other kind in this slot
+        if mode == "m1" and rec["entry_points"] != ORIGINAL:
             return False
-        if rec["side"] == "Q" and (rec["entry_points_after"] != ORIGINAL
-                                   or set(rec["entry_points_during"].values()) != {"memo_wrapper"}):
+        if mode == "memo" and (rec["entry_points_after"] != ORIGINAL
+                               or set(rec["entry_points_during"].values()) != {"memo_wrapper"}):
             return False
     return True
 
@@ -982,7 +992,7 @@ def run_g2(rec: Recorder, preset: str, work: Path) -> None:
     u23 = u23_check(unsaved, batch[0], ureset, device)
     fg = g_compare(lambda: pass_on(unsaved, usnap, batch, targets, memo=True),
                    lambda: pass_on(resumed.model, rsnap, batch, targets, memo=True), names, groups,
-                   u23["verified_ops"]) if u23["met"] else {}
+                   u23["verified_ops"], MEMO_MEMO) if u23["met"] else {}
     rec.write({"kind": "stage", "stage": "next_fg", "u23_met": u23["met"], "verified_ops": u23["verified_ops"], **fg})
 
     # pre_update: train_epoch's first group, m1 (R) vs memo (Q), gradients captured at the step and stopped there
