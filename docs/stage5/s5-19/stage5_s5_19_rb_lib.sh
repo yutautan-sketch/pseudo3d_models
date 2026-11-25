@@ -47,7 +47,7 @@ rb_env_gate() {
 }
 
 # Report 339 MB-P3-1: the R_B source gates at launch, before any GPU target or parent.
-RB_REVISION="c5333b9"     # report 337: R_B is the Stage5 content of this commit (rb_check.py refuses another)
+RB_REVISION="18200c6"     # report 346: R_B is the Stage5 content of this commit (rb_check.py refuses another)
 RB_ACMP_SUMMARY=".tmp/s5_19_verify/acmp_runs/20261124T050828Z/summary.json"   # the accepted A-CMP run at R_B (339.1)
 RB_CHECK="docs/stage5/s5-19/stage5_s5_19_rb_check.py"
 

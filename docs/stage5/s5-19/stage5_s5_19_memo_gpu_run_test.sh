@@ -2,7 +2,7 @@
 # CPU synthetic checks of stage5_s5_19_memo_gpu_run.sh (report 326.3 (b); report 339 MB-P3-1 / MB-P3-2). No GPU: a
 # fake verifier, a fake nvidia-smi and a fake rb_check.py (rb_tree is the REAL check_tree on the diff/status the real
 # rb_source_gate makes; rb_candidates / rb_acmp_accepted pass or fail on request) run in a throw-away git repository
-# under the system temp dir, whose commit is tagged c5333b9 (R_B). The library is the real one with only rb_env_gate
+# under the system temp dir, whose commit is tagged with RB_REVISION of the real library (R_B). The library is the real one with only rb_env_gate
 # replaced. The launcher's limits are substituted (PER_TARGET 900->3, GRACE 60->1, TOTAL 6600->600, GATE 300->2,
 # ENV 600->2, AGGREGATE 300->2, FINAL 30->1; copies with TOTAL->20 and ->4). Report 341.3: a fake sha256sum makes the
 # finalization slow or TERM-ignoring on request (only when it hashes the records). Run from the repository root on the real
@@ -100,6 +100,8 @@ print(json.dumps(out))
 sys.exit(0 if out["ok"] else 1)
 PYEOF
 export REAL_RB="$SRC_DIR/stage5_s5_19_rb_check.py"
+RB_REV="$(sed -n 's/^RB_REVISION="\([0-9a-f]*\)".*/\1/p' "$SRC_DIR/stage5_s5_19_rb_lib.sh")"   # report 346: the current R_B
+[ -n "$RB_REV" ] || { echo "no RB_REVISION in the library"; exit 1; }
 
 make_repo() {  # name, TOTAL substitute
   local repo="$WORK/$1" d
@@ -126,7 +128,7 @@ LIBEOF
   echo ".tmp/" > "$repo/.gitignore"
   git -C "$repo" init -q && git -C "$repo" add -A
   git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m init
-  git -C "$repo" tag c5333b9
+  git -C "$repo" tag "$RB_REV"
   echo "$repo"
 }
 substituted() { [ "$(diff "$LAUNCHER" "$1/docs/stage5/s5-19/stage5_s5_19_memo_gpu_run.sh" | grep -c '^>')" = 7 ]; }
@@ -174,7 +176,7 @@ check "aggregate called once with nine of each part (27 names)" bash -c "[ \$(gr
 check "report 341.3: the finalization ran inside the run (records.sha256: 27 records + aggregate), end.txt after it and close to the wall clock" bash -c "end_is finalization=ok && [ \$(wc -l < '$D/records.sha256') = 28 ] && [ ! -w '$D/records.sha256' ] && SECONDS_USED=$SECONDS_USED end_matches_wall"
 check "27 records and the aggregate in a new run directory, made read-only" bash -c "[ \$(ls '$D'/*.jsonl | wc -l) = 27 ] && [ -f '$D/aggregate.json' ] && [ ! -w '$D/g1_C0.jsonl' ] && [ ! -w '$D/end.txt' ]"
 check "MB-P3-1: the three R_B gates ran before the environment gate and any target, their records in this run" bash -c "gate_records && [ -f '$D/env.txt' ] && [ \$(wc -l < '$WORK/gates.log') = 3 ] && grep -q 'rb_gates: exit=0' '$D/steps.txt' && [ \"\$(head -n 2 '$D/steps.txt' | cut -d: -f1 | tr '\n' ' ')\" = 'rb_gates env_gate ' ]"
-check "rb_tree got the diff/status made in this run and revision c5333b9; rb_acmp_accepted the accepted summary" bash -c "grep -q \"^rb_tree --diff ../${D#"$A"/}/rb_tree_diff.txt --status ../${D#"$A"/}/rb_tree_status.txt --revision c5333b9$\" '$WORK/gates.log' && grep -qx 'rb_acmp_accepted --summary ../.tmp/s5_19_verify/acmp_runs/20261124T050828Z/summary.json' '$WORK/gates.log'"
+check "rb_tree got the diff/status made in this run and the library's revision; rb_acmp_accepted the accepted summary" bash -c "grep -q \"^rb_tree --diff ../${D#"$A"/}/rb_tree_diff.txt --status ../${D#"$A"/}/rb_tree_status.txt --revision $RB_REV$\" '$WORK/gates.log' && grep -qx 'rb_acmp_accepted --summary ../.tmp/s5_19_verify/acmp_runs/20261124T050828Z/summary.json' '$WORK/gates.log'"
 check "only relative paths printed" bash -c "! grep -q -- '$WORK' '$WORK/out.txt'"
 check "the work tree stays clean (.tmp ignored)" bash -c "[ -z \"\$(git -C '$A' status --porcelain --untracked-files=all)\" ]"
 

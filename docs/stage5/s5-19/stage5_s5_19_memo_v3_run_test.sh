@@ -2,7 +2,7 @@
 # CPU synthetic checks of stage5_s5_19_memo_v3_run.sh (VB-G3 launcher; report 335 MB-V3-3, report 339 P4 R_B gates).
 # No GPU: a fake parent (in place of check_stage5_s5_19_memo_v3.py), the real library with only rb_env_gate replaced,
 # a fake rb_check.py (rb_tree is the REAL check_tree; the other two pass or fail on request) and a fake nvidia-smi run
-# in a throw-away git repository under the system temp dir, its commit tagged c5333b9 (R_B), with the limits
+# in a throw-away git repository under the system temp dir, its commit tagged with RB_REVISION of the real library (R_B), with the limits
 # substituted (TOTAL 10800->16, GRACE 60->2, PARENT_MARGIN 120->1, MIN_DEADLINE 1200->2, GATE 300->2, ENV 600->2,
 # FINAL 30->1; one
 # copy with TOTAL->5). The reaping of the parent's children is the parent's own and is
@@ -84,6 +84,8 @@ print(json.dumps(out))
 sys.exit(0 if out["ok"] else 1)
 PYEOF
 export REAL_RB="$SRC_DIR/stage5_s5_19_rb_check.py"
+RB_REV="$(sed -n 's/^RB_REVISION="\([0-9a-f]*\)".*/\1/p' "$SRC_DIR/stage5_s5_19_rb_lib.sh")"   # report 346: the current R_B
+[ -n "$RB_REV" ] || { echo "no RB_REVISION in the library"; exit 1; }
 
 make_repo() {  # name, TOTAL substitute
   local repo="$WORK/$1" d
@@ -113,7 +115,7 @@ LIBEOF
   echo ".tmp/" > "$repo/.gitignore"
   git -C "$repo" init -q && git -C "$repo" add -A
   git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m init
-  git -C "$repo" tag c5333b9
+  git -C "$repo" tag "$RB_REV"
   echo "$repo"
 }
 substituted() { [ "$(diff "$LAUNCHER" "$1/docs/stage5/s5-19/stage5_s5_19_memo_v3_run.sh" | grep -c '^>')" = 7 ]; }
@@ -145,7 +147,7 @@ check "ok: exit 0; the parent got a run id, the approved aggregate SHA-256 and a
 check "the run id is the one the launcher printed, and only that run's directory is shown (not an older one)" bash -c "grep -q 'run $RUN_ID:' '$WORK/out.txt' && grep -q 'shared directory: .tmp/s5_19_speed/vbg3/$RUN_ID' '$WORK/out.txt' && ! grep -q '20000101T000000Z' '$WORK/out.txt'"
 check "deadline = TERM limit - margin, and TERM limit + grace + finalization (1 + 2) stays within the total" bash -c "L=\$(sed -n 's/.*parent TERM limit \([0-9]*\)s.*/\1/p' '$WORK/out.txt'); D=\$(arg --deadline_seconds); [ \"\$D\" = \$((L - 1)) ] && [ \$((L + 2 + 3)) -le 16 ]"
 G="$A/.tmp/s5_19_speed/vbg3_env/$RUN_ID"
-check "P4 R_B gates: the three ran before the parent, their records (diff/status made now, env) in this run's gate directory" bash -c "for f in rb_tree_diff.txt rb_tree_status.txt rb_tree.json rb_candidates.json rb_acmp_accepted.json env.txt; do [ -f '$G/'\$f ] || exit 1; done; [ \$(wc -l < '$WORK/gates.log') = 3 ] && grep -q -- '--revision c5333b9$' '$WORK/gates.log' && grep -qx 'rb_acmp_accepted --summary ../.tmp/s5_19_verify/acmp_runs/20261124T050828Z/summary.json' '$WORK/gates.log'"
+check "P4 R_B gates: the three ran before the parent, their records (diff/status made now, env) in this run's gate directory" bash -c "for f in rb_tree_diff.txt rb_tree_status.txt rb_tree.json rb_candidates.json rb_acmp_accepted.json env.txt; do [ -f '$G/'\$f ] || exit 1; done; [ \$(wc -l < '$WORK/gates.log') = 3 ] && grep -q -- '--revision $RB_REV$' '$WORK/gates.log' && grep -qx 'rb_acmp_accepted --summary ../.tmp/s5_19_verify/acmp_runs/20261124T050828Z/summary.json' '$WORK/gates.log'"
 check "report 341.3: the finalization ran (shared hashes recorded); end.txt measured after it, close to the wall clock" bash -c "grep -qx finalization=ok '$G/end.txt' && grep -qx exit=0 '$G/end.txt' && grep -q summary.json '$G/shared.sha256' && S=\$(sed -n 's/^seconds=//p' '$G/end.txt') && F=\$(sed -n 's/^finalization_started=//p' '$G/end.txt') && [ \$S -ge \$F ] && [ \$S -le 16 ] && [ \$((S - $SECONDS_USED)) -le 1 ] && [ \$(($SECONDS_USED - S)) -le 1 ]"
 check "only relative paths printed" bash -c "! grep -q -- '$WORK' '$WORK/out.txt'"
 check "the work tree stays clean (.tmp ignored)" bash -c "[ -z \"\$(git -C '$A' status --porcelain --untracked-files=all)\" ]"
