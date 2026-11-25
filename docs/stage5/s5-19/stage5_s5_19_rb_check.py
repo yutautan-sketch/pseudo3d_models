@@ -38,7 +38,7 @@ def _load(name: str, file: str):
     return module
 
 
-RB_REVISION = "18200c6"   # report 346: the commit whose Stage5 content is R_B (before: c5333b9, report 337)
+RB_REVISION = "1279ceb"   # report 349: the commit whose Stage5 content is R_B (before: 18200c6, c5333b9)
 RB_LIST = Path("../docs/stage5/s5-19/stage5_s5_19_rb_source_candidate.sha256")
 RB_LIST_SHA256 = "d91264ba5a829e8ef22ada10671aaf1bbf65ef33b43ac7b4d71f4f29411084c4"   # report 349 (before: bf8c1e2a…ccf5, ac7fdc45…e0fe1)
 RB_CANDIDATE_COUNT = 104                     # the V0 list's 98 paths + 6 new Stage5 files
