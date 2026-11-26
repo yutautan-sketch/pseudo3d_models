@@ -253,6 +253,22 @@ case("seed100_accepted:eight_rows_refused", "not_nine_seed100_rows_of_this_branc
 write(rmap, {"rows": rows["rows"], "x": 1})
 r = fc.cmd_seed100_accepted(argparse.Namespace(branch="memo", sessions_root=str(TMP)), fixed)
 case("seed100_accepted:changed_run_map_refused", "run_map_not_the_accepted_one" in r["problems"], r)
+# report 357.2 FORMAL-R2: the saved run map is exactly what run_map gives
+args = dict(branch="memo", seed=100, revision="a" * 40, done=["C0", "C1-1"])
+good = call(fc.cmd_run_map, **args)
+saved = write(TMP / "saved_run_map.json", json.dumps(good, sort_keys=True) + "\n")
+r = call(fc.cmd_run_map_ok, record=str(saved), **args)
+case("run_map_ok:as_written", r["ok"] is True, r)
+for name, text in (("empty", ""), ("two_lines", json.dumps(good) + "\n" + json.dumps(good) + "\n"),
+                   ("not_json", "{\n"), ("not_ok", json.dumps(dict(good, ok=False)) + "\n"),
+                   ("a_row_less", json.dumps(dict(good, rows=good["rows"][:1])) + "\n"),
+                   ("other_revision", json.dumps(dict(good, rows=[dict(x, source_revision="b" * 40) for x in good["rows"]])) + "\n")):
+    write(saved, text)
+    r = call(fc.cmd_run_map_ok, record=str(saved), **args)
+    case(f"run_map_ok:{name}_refused", r["ok"] is False, r)
+write(saved, json.dumps(good) + "\n")
+r = call(fc.cmd_run_map_ok, record=str(saved), **dict(args, done=["C0", "C1-1", "C2-1"]))
+case("run_map_ok:other_done_list_refused", r["ok"] is False, r)
 r = call(fc.cmd_budget, used=10, remaining_runs=2, estimate=5, budget=20)
 case("budget:fits", r["ok"] is True, r)
 r = call(fc.cmd_budget, used=11, remaining_runs=2, estimate=5, budget=20)

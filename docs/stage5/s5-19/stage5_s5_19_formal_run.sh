@@ -32,6 +32,12 @@
 #              after     disk and RAM again
 #   gate     end; the run correspondence rows (run_map.json, memo plan 4.3) of the runs that passed; no automatic move
 #            to the next seed
+# BUDGET_SECONDS is the budget of the START rule (the launcher time used plus the remaining runs at the largest run time
+# seen fits it, else a run is held): not a deadline of the whole session (the extracts, checks and the finalization are
+# measured apart; each segment has its own limit and grace). Report 357.3.
+# The finalization (report 357.2 FORMAL-R2): the run map is made and checked, the session made read-only and hashed,
+# the private logs made read-only; any of these failing turns the exit into non-zero (1 when it was 0) and is printed
+# with the original exit.
 #
 # Shared: a NEW session directory ../.tmp/s5_19_formal/<UTC>_<branch>_seed<seed>/ (read-only and hashed on every exit).
 # Private: the training output under the branch's run root and the launcher logs under its log root. No automatic
@@ -59,7 +65,7 @@ PRIVATE_BASE="/mnt/data/3d_projects/stage5_private_work"
 SEG1_LIMIT_SECONDS=5400    # epoch 1, as seed 42's phase 1 (report 275.5)
 SEG2_LIMIT_SECONDS=37800   # epochs 2..20, as seed 42's phase 2 (report 284.6)
 GRACE_SECONDS=60
-BUDGET_SECONDS=388800      # 108 hours per seed: seed 42's 13.5 + 94.5 (reports 275.5, 284.6); to be fixed at P5
+BUDGET_SECONDS=388800      # 108 hours per seed (seed 100 memo approved, report 357.5): launcher time, a start rule
 FIRST_ESTIMATE_SECONDS=31500   # 20 epochs x 1575 s, the largest M-1 epoch of seed 42 (report 283.2)
 DISK_MIN_BYTES=20000000000   # decimal, report 275.2 P4
 RAM_MIN_PERCENT=20
@@ -125,18 +131,31 @@ check9() { "${P}" -I "${CHECK9}" "$@"; }
 formal() { "${P}" -I "${FORMAL}" "$@"; }
 
 finish() {
-  local rc=$?
+  local rc=$? failed=()
   trap - EXIT INT TERM HUP
   if [[ -n "${S7_PID}" ]]; then echo "stopping the launcher group ${S7_PID}: left $(s7_stop "${S7_PID}" "${GRACE_SECONDS}")"; fi
   if [[ -n "${SAMPLER}" ]]; then s7_stop "${SAMPLER}" 2 > /dev/null; wait "${SAMPLER}" 2> /dev/null; fi
-  if [[ -n "${PRIVATE_LOGS}" && -d "${PRIVATE_LOGS}" ]]; then chmod -R a-w "${PRIVATE_LOGS}" 2>/dev/null; fi
+  if [[ -n "${PRIVATE_LOGS}" && -d "${PRIVATE_LOGS}" ]]; then
+    chmod -R a-w "${PRIVATE_LOGS}" 2>/dev/null || failed+=("private_logs_read_only")
+  fi
   if [[ -n "${SESSION}" && -d "${SESSION}" ]]; then
-    # the run correspondence rows of the runs that passed both segments (memo plan 4.3), also on a stop
-    formal run_map --branch "${BRANCH}" --seed "${SEED}" --revision "${RUN_HEAD:-unknown}" --done "${DONE[@]}" \
-      > "${SESSION}/run_map.json" || echo "WARNING: the run map was not written"
-    chmod -R a-w "${SESSION}" || echo "WARNING: the session could not be made read-only"
+    # the run correspondence rows of the runs that passed both segments (memo plan 4.3), also on a stop; checked
+    if ! formal run_map --branch "${BRANCH}" --seed "${SEED}" --revision "${RUN_HEAD:-unknown}" --done "${DONE[@]}" \
+        > "${SESSION}/run_map.json"; then
+      failed+=("run_map_written")
+    elif ! [[ -s "${SESSION}/run_map.json" ]] || ! formal run_map_ok --record "${SESSION}/run_map.json" \
+        --branch "${BRANCH}" --seed "${SEED}" --revision "${RUN_HEAD:-unknown}" --done "${DONE[@]}"; then
+      failed+=("run_map_checked")
+    fi
+    chmod -R a-w "${SESSION}" || failed+=("session_read_only")
     echo "== session files ($(date -u +%Y-%m-%dT%H:%M:%SZ), exit ${rc})"
-    find "${SESSION}" -type f | sort | xargs -r sha256sum || echo "WARNING: hashing the session failed"
+    find "${SESSION}" -type f | sort | xargs -r sha256sum || failed+=("session_hashed")
+  fi
+  if (( ${#failed[@]} > 0 )); then
+    echo "STOP: finalization failed: ${failed[*]}; the exit before it was ${rc}; the records are kept as they are"
+    (( rc == 0 )) && rc=1
+  else
+    echo "finalization: ok (exit ${rc})"
   fi
   exit "${rc}"
 }
@@ -333,7 +352,14 @@ run_stage() {  # STAGE_FN of s8_in_order
 }
 
 gate start
-ls -A "${RUN_ROOT}" > "${SESSION}/root_listing.txt" 2>> "${PRIVATE_ERR}" || : > "${SESSION}/root_listing.txt"
+# report 357.2 FORMAL-R1: only an absent root is empty; an existing one must be a directory and be listed
+if [[ -e "${RUN_ROOT}" || -L "${RUN_ROOT}" ]]; then
+  [[ -d "${RUN_ROOT}" ]] || fail "the run root is not a directory; nothing was started"
+  ls -A "${RUN_ROOT}" > "${SESSION}/root_listing.txt" 2>> "${PRIVATE_ERR}" \
+    || fail "the run root could not be listed; nothing was started"
+else
+  : > "${SESSION}/root_listing.txt"
+fi
 formal root --listing "${SESSION}/root_listing.txt" --seed "${SEED}" --branch "${BRANCH}" \
   || fail "the run root holds a run of this seed or something not allowed; nothing was started"
 if [[ ! -e "${RUN_ROOT}" ]]; then   # as seed 42's phase 1: an absent root is made after the parent's resources

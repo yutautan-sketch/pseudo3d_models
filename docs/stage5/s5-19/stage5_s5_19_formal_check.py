@@ -35,6 +35,8 @@ Branches (memo plan 4.2):
   phase2_run --extract F --preset P --seed S --approved D --head H --limit-seconds N --baseline F
                                              the seed-42 phase2_run with SEED = S and this session's segment-1 extract
   budget --used N --remaining-runs N --estimate N --budget N
+  run_map_ok --record F --branch B --seed S --revision H --done P...
+                                             the saved run map is one ok line with exactly these rows (FORMAL-R2)
   run_map --branch B --seed S --revision H --done P...
                                              the run correspondence rows (memo plan 4.3): seed, condition, branch, mode,
                                              source revision, run root label, run name
@@ -227,6 +229,18 @@ def cmd_run_map(a) -> dict:
     return {"check": "run_map", "rows": rows, "problems": problems}
 
 
+def cmd_run_map_ok(a) -> dict:
+    lines = [x for x in Path(a.record).read_text(encoding="utf-8").splitlines() if x.strip()]
+    try:
+        saved = json.loads(lines[0]) if len(lines) == 1 else None
+    except ValueError:
+        saved = None
+    want = cmd_run_map(a)
+    ok = isinstance(saved, dict) and saved.get("ok") is True and saved.get("problems") == [] and not want["problems"] \
+        and saved.get("rows") == want["rows"] and saved.get("check") == "run_map"
+    return {"check": "run_map_ok", "rows": len(want["rows"]), "problems": [] if ok else ["run_map_not_as_expected"]}
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -266,11 +280,14 @@ def main() -> int:
     b = sub.add_parser("budget")
     for name in ("--used", "--remaining-runs", "--estimate", "--budget"):
         b.add_argument(name, required=True, type=int)
-    j = sub.add_parser("run_map")
-    j.add_argument("--branch", required=True)
-    j.add_argument("--seed", required=True, type=int)
-    j.add_argument("--revision", required=True)
-    j.add_argument("--done", nargs="*", default=[])
+    for name in ("run_map", "run_map_ok"):
+        j = sub.add_parser(name)
+        if name == "run_map_ok":
+            j.add_argument("--record", required=True)
+        j.add_argument("--branch", required=True)
+        j.add_argument("--seed", required=True, type=int)
+        j.add_argument("--revision", required=True)
+        j.add_argument("--done", nargs="*", default=[])
     a = p.parse_args()
     if a.cmd in ("extract1", "extract2"):
         seed = int(a.seed) if a.seed.isdigit() else -1
@@ -278,7 +295,7 @@ def main() -> int:
         return extract(p1 if a.cmd == "extract1" else p2, a)
     run = {"memo_records": cmd_memo_records, "seed100_accepted": cmd_seed100_accepted, "root": cmd_root, "recompute": cmd_recompute,
            "recompute_ok": cmd_recompute_ok, "phase1_run": cmd_phase1_run, "untouched": cmd_untouched,
-           "phase2_run": cmd_phase2_run, "budget": cmd_budget, "run_map": cmd_run_map}
+           "phase2_run": cmd_phase2_run, "budget": cmd_budget, "run_map": cmd_run_map, "run_map_ok": cmd_run_map_ok}
     try:
         with redirect_stdout(io.StringIO()):   # nothing of a loaded module is printed but the one result line
             out = run[a.cmd](a)

@@ -72,11 +72,27 @@ case "\${script}" in
   *) echo "\${script} \$*" >> "${W}/unexpected_python.txt"; exit 3 ;;
 esac
 case "\${sub}" in extract1|extract2|recompute) echo "\${sub}: error at ${PRIV}" >&2 ;; esac
+if [[ "\${sub}" == "run_map" ]] && grep -qx run_map_empty "${W}/fail.txt" 2>/dev/null; then exit 0; fi   # writes nothing
 echo "\${sub} \$*" >> "${W}/calls.txt"
 n="\$(grep -c "^\${sub} " "${W}/calls.txt")"
 if grep -qx -e "\${sub}" -e "\${sub}@\${n}" "${W}/fail.txt" 2>/dev/null; then echo '{"ok": false}'; exit 1; fi
 echo '{"ok": true}'; exit 0
 EOF
+REAL_LS="$(command -v ls)"
+REAL_CHMOD="$(command -v chmod)"
+cat > "${T}/bin/ls" <<EOF
+#!/usr/bin/env bash
+# fake ls: fails on a run root when the case says so (report 357.2 FORMAL-R1)
+if [[ -e "${W}/ls_fail.txt" && "\${@: -1}" == *PRIVATEMARK* ]]; then echo "ls: cannot open (${PRIV})" >&2; exit 2; fi
+exec "${REAL_LS}" "\$@"
+EOF
+cat > "${T}/bin/chmod" <<EOF
+#!/usr/bin/env bash
+# fake chmod: fails on the session when the case says so (report 357.2 FORMAL-R2)
+if [[ -e "${W}/chmod_fail.txt" && "\${@: -1}" == *s5_19_formal/* ]]; then exit 1; fi
+exec "${REAL_CHMOD}" "\$@"
+EOF
+chmod +x "${T}/bin/ls" "${T}/bin/chmod"
 cat > "${T}/bin/nvidia-smi" <<EOF
 #!/usr/bin/env bash
 echo "NVIDIA GeForce RTX 5090, 32607 MiB, 1 MiB, 0 %"
@@ -219,6 +235,8 @@ result memo:no_private_path_in_shared shared_clean
 result memo:launcher_output_private_only bash -c "grep -qF 'leak_video' '${PRIV}/s5_19_formal_memo_logs/$(basename "${SESSION_DIR}")/C0.1.log'"
 result memo:session_and_private_logs_read_only bash -c "[[ -n '${SESSION_DIR}' && -z \"\$(find '${S}/${SESSION_DIR}' '${PRIV}/s5_19_formal_memo_logs' -perm -u+w -type f)\" ]]"
 result memo:no_unexpected_call test ! -e "${W}/unexpected_python.txt"
+result memo:finalization_ok_and_the_run_map_checked bash -c "grep -qx 'finalization: ok (exit 0)' '${W}/out.txt' \
+  && grep -qx -- 'run_map_ok --record ${SESSION_DIR}/run_map.json --branch memo --seed 100 --revision ${HEAD_T} --done ${ORDER}' '${W}/calls.txt'"
 result memo:absent_root_made_700_after_the_parent_resources bash -c "[[ \$(stat -c %a '${MEMO_ROOT}') == 700 ]] \
   && [[ -f '${S}/${SESSION_DIR}/resources_parent.txt' ]]"
 
@@ -299,7 +317,45 @@ go formal --branch m1_legacy --seed 100 --approved "${APPROVED}"
 result dirty_tree:nothing_started bash -c "[[ ${RC} == 1 && ! -e '${W}/launched.txt' ]] && grep -q '^STOP: gate start: not clean' '${W}/out.txt'"
 rm -f "${M}/untracked.txt"
 
-# 8 the production values
+# 8 report 357.2: FORMAL-R1 the run root, FORMAL-R2 the finalization
+fresh ""
+mkdir -p "${MEMO_ROOT}"
+touch "${W}/ls_fail.txt"
+go formal --branch memo --seed 100 --approved "${APPROVED}"
+rm -f "${W}/ls_fail.txt"
+result r1:existing_root_not_listed_nothing_started bash -c "[[ ${RC} == 1 && ! -e '${W}/launched.txt' ]] \
+  && grep -q '^STOP: the run root could not be listed; nothing was started' '${W}/out.txt' && ! grep -q '^root ' '${W}/calls.txt'"
+result r1:no_private_path_in_shared shared_clean
+fresh ""
+mkdir -p "${PRIV}" && echo "a file" > "${MEMO_ROOT}"
+go formal --branch memo --seed 100 --approved "${APPROVED}"
+result r1:root_not_a_directory_nothing_started bash -c "[[ ${RC} == 1 && ! -e '${W}/launched.txt' ]] \
+  && grep -q '^STOP: the run root is not a directory; nothing was started' '${W}/out.txt'"
+rm -f "${MEMO_ROOT}"
+fresh ""
+mkdir -p "${MEMO_ROOT}"
+go formal --branch memo --seed 100 --approved "${APPROVED}"
+result r1:existing_empty_root_listed_and_runs test "${RC}" == 0 -a "$(launched)" == "$(all18)"
+for how in run_map run_map_empty run_map_ok; do
+  fresh "" "${how}"
+  go formal --branch memo --seed 100 --approved "${APPROVED}"
+  want="run_map_checked"; [[ "${how}" == "run_map" ]] && want="run_map_written"
+  result "r2:${how}_fails_after_every_run_passed:exit_1" bash -c "[[ ${RC} == 1 && '$(launched)' == '$(all18)' ]] \
+    && grep -q '^STOP: finalization failed: ${want}; the exit before it was 0;' '${W}/out.txt'"
+done
+fresh ""
+touch "${W}/chmod_fail.txt"
+go formal --branch memo --seed 100 --approved "${APPROVED}"
+rm -f "${W}/chmod_fail.txt"
+result r2:session_not_read_only:exit_1 bash -c "[[ ${RC} == 1 && '$(launched)' == '$(all18)' ]] \
+  && grep -q '^STOP: finalization failed: session_read_only; the exit before it was 0;' '${W}/out.txt' \
+  && [[ -f '${S}/${SESSION_DIR}/run_map.json' ]]"
+fresh "fail:C0:new" "run_map"
+go formal --branch memo --seed 100 --approved "${APPROVED}"
+result r2:both_failures_recorded_exit_kept bash -c "[[ ${RC} == 1 && '$(launched)' == 'C0 new' ]] \
+  && grep -q '^STOP: C0: exit_1' '${W}/out.txt' && grep -q '^STOP: finalization failed: run_map_written; the exit before it was 1;' '${W}/out.txt'"
+
+# 9 the production values
 result production:values bash -c "grep -qx 'SEG1_LIMIT_SECONDS=5400    # epoch 1, as seed 42'\"'\"'s phase 1 (report 275.5)' '${RUN}' \
   && grep -qx 'SEG2_LIMIT_SECONDS=37800   # epochs 2..20, as seed 42'\"'\"'s phase 2 (report 284.6)' '${RUN}' \
   && grep -q '^BUDGET_SECONDS=388800 ' '${RUN}' && grep -q '^FIRST_ESTIMATE_SECONDS=31500 ' '${RUN}' \
