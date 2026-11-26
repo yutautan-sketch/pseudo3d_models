@@ -47,6 +47,7 @@ PHASE1_EXTRACTS = {   # report 283.1 / 284.1: the session files as accepted
     "C1-4": "ce6b25568a84f19dd8f7d488aa37d2a693b8de4f2de53db8fbb98d01b7032034",
     "C2-4": "6809ef07194b0d0285d9e70db1c830f4483c491809531aa8b5bc1738c82b85d8",
 }
+SEED = 42   # report 356: seed 42 here; stage5_s5_19_formal_check.py sets 100 or 200 on its own loaded copy
 TOTAL, FIXED = 20, (5, 10, 20)
 EXTRACT_SCHEMA = "s5_19_phase2_extract_v1"
 KEYS = {"schema", "logical_run_id", "preset", "seed", "output_dir_is_the_run_root", "init_artifact_sha256", "attempts",
@@ -137,8 +138,8 @@ def cmd_phase2_run(a) -> dict:
     problems += more
     if base is None:
         return {"check": where, "problems": problems}
-    run_id = f"s519_{a.preset}_seed42"
-    if (x["schema"], x["logical_run_id"], x["preset"], x["seed"]) != (EXTRACT_SCHEMA, run_id, a.preset, 42) \
+    run_id = f"s519_{a.preset}_seed{SEED}"
+    if (x["schema"], x["logical_run_id"], x["preset"], x["seed"]) != (EXTRACT_SCHEMA, run_id, a.preset, SEED) \
             or type(x["seed"]) is not int:
         problems.append("identity")
     if x["output_dir_is_the_run_root"] is not True or x["init_artifact_sha256"] != s8.INIT_SHA256:

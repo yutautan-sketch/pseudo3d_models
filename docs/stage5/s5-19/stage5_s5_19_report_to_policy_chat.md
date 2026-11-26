@@ -4,10 +4,10 @@
 | --- | --- |
 | 作成日 | 2026-10-20 JST |
 | 最終更新日 | 2026-11-26 JST |
-| 版 | 354（§354：P4（VB-G3）の結果、9条件pass） |
+| 版 | 356（§356：P5の提出、2c・VB-C4） |
 | 担当 | S5-19実装チャット |
 | 対象依頼 | [実装引継ぎv2](stage5_s5_19_implementation_handoff.md) §10のS19-0、および2026-10-20の実装チャット開始依頼 |
-| 状態 | **§353：P3 run `20261125T151300Z`の27記録を現在sourceで再集計してpass・保存集計との一致を確認し、P3全体を受入。aggregate hashを確定。文書同期・コミットと起動時の門を条件にP4（凍結3動画、9条件、全体10800秒）を一回実行してよい。P3試行枠は成功により終了。** memo正式受入・seed 100/200正式学習開始は未承認。実作業累積50時間・GPU合計8時間、K10-2・internal_test封印を維持。**§354：P4（VB-G3）を1回実行し、9条件すべてpass、summary pass、時間の比の中央値0.522、exit 0。P4の受入の判断を依頼。次は2c。** |
+| 状態 | **§355：P4 run `20261125T160308Z`の9条件を共有記録から再判定し全pass、source・hash・終了状態を確認して受入。時間比中央値0.5223、ratio_review=false。2c（memo／m1_legacyの外側手順）とVB-C4の実装・CPU合成検査への着手を承認。** memo正式受入・seed 100/200正式学習開始はP5以降の判断であり未承認。実作業累積50時間・GPU合計8時間、K10-2・internal_test封印を維持。**§356：2c（seed 100・200の外側の手順の2分岐）とVB-C4を実装し、合成検査60件・58件とseed 42の検査107件・96件がpass（ローカル）。Stage5は不変。P5の監査、memo方式の受入とseed 100の実行、1 seedの予算の判断を依頼。** |
 | 現行方針の正本 | [実装・検証管理書](stage5_s5_19_implementation_management.md)（現行状態）、[Policy](stage5_s5_19_policy.md)（確定仕様） |
 
 本書は提案、判断依頼、管理回答、修正の経緯、実行結果を時系列で追記する報告書である。現行の方針と進捗だけを保持する管理書とは分ける。§3〜4は提出時点の提案として保持する。Q1〜Q5の採用内容・補足条件は§8を参照し、管理回答で採用された内容だけを管理書へ同期する。計画全体の受入・着手状態と個別判断の採用を区別する。
@@ -667,6 +667,8 @@ S19-1〜3の各差分ごとに静的確認を受け、S19-4で全体を接続し
 | 352 | 2026-11-26 | §352にP3の成功を記載（第3run `20261125T151300Z`、27 targetすべてpass、aggregate pass `f2ec17e6…8858`、911秒、記録28件のhashを照合）。§351.2の試行記録を更新。P3の全体の受入、aggregate hashの確定、P4の判断を依頼 |
 | 353 | 2026-11-26 | §351〜352のP3結果を監査。27記録のsource照合・再集計・28件hashと終了状態を確認し受入。aggregate hash確定、P4一回実行承認。追加ユーザー判断なし |
 | 354 | 2026-11-26 | §354にP4の結果を記載（run `20261125T160308Z`：門・parentの門ok、9条件すべてpass、summary pass、時間の比の中央値0.522、2094秒、`finalization=ok`）。P4の受入の判断と、2cへの着手を依頼 |
+| 355 | 2026-11-26 | §354のP4記録・source・hashと9条件の判定を監査し受入。時間比の適用範囲を確認、2c・VB-C4の実装/CPU検査を承認。正式学習は未承認、追加ユーザー判断なし |
+| 356 | 2026-11-26 | §356にP5の提出を記載（2c：`stage5_s5_19_formal_run.sh`の`memo`／`m1_legacy`の2分岐、`stage5_s5_19_formal_check.py`、seed 42の道具のseedの定数化、VB-C4 60件・58件、seed 42の検査107件・96件、時間の見積りと上限、実行と復帰の手順、来歴、予算約36.65時間／50時間） |
 | 350追記 | 2026-11-26 | §350.6に実作業上限38.5時間の承認、§350.7に都度承認を減らす実作業50時間・P3最大5回の運用案を記録。§350.8で50時間・最大5回の運用をユーザー承認 |
 | 329.1 | 2026-11-20 | §329.6に外側の手順の合成検査の実機結果（19件中3件fail）を追記。原因は検査のrunが同じUTCの秒に重なりlauncherが既存のdirectoryを拒否したこと（launcherは仕様どおり）。検査に実行間隔・pid fileの必須・失敗時の出力表示・同秒の拒否の1件を加え（20件）、launcherのdirectory作成を原子的にした |
 | 329.2 | 2026-11-21 | §329.7に再実行の結果（20件中3件fail）と原因の訂正を追記。真の原因は検査の関数`calls`を`bash -c`の中で呼んでいたこと（launcherは期待どおり）。§329.6の「同じ秒」の説明は主因ではなかった。`export -f`で修正 |
@@ -16850,4 +16852,260 @@ seed 100問題時のmemo中断とM-1の360epoch復帰優先、seed 100受入前�
 2. 受け入れる場合は、既に承認済みの順序に従い、本チャットは2c（seed 100・200の外側の手順のmemo／M-1の2分岐、VB-C4）の実装に入る。2cはCPUの作業で、GPUの実行は含まない。
 
 K10-2、既存の留保、internal_testの封印を維持する。
+
+## 355. 管理回答：§354の監査、P4受入と2c・VB-C4着手承認（2026-11-26 JST）
+
+### 355.1 確認した根拠とP4の判定
+
+**P4（VB-G3）の結果を、既定の限定実データ検証の範囲で受け入れる。** 対象runは`20261125T160308Z`、実行HEADは`2b81be028ef0e418d763466e730e6ff333ea32f7`。監査開始時はHEAD `fc55acf`、work treeはcleanで、R_B `1279ceb`からStage5の差はない。
+
+起動ログ、共有`gate.json`・`results.jsonl`・`summary.json`、門側directoryの`shared.sha256`・`end.txt`を照合した。確認結果は次のとおり。
+
+- 起動時のR_Bの3つの門・J-1環境照合がok。parentのpins・凍結選定・受入P3 aggregateのhash／保存pass／再集計passの門もすべてtrueである。
+- 現行コードのTorchを使わない判定・集計関数を共有記録へ適用し直し、9条件すべて問題なし、`status=pass`・9/9・`ratio_review=false`を確認した。再計算値は保存summaryと一致する。summaryの7 source hashも現在のファイルと一致する。
+- 共有3ファイルは`shared.sha256`とすべて一致。起動ログのhashも§354.1と一致。launcher exit 0、`finalization=ok`、2094秒で、10800秒の枠内で終了している。
+- r1の記録数・再生・値照合・logits/loss一致、r2の3動画の勾配完全性、r3の2更新groupと勾配完全性、r5のG-P判定を確認した。r5のnormalは各条件のthreshold以下である。r3のpeak reservedは約5.88〜7.30 GiBで報告と整合する。
+
+受入記録のSHA-256を以下に固定する。
+
+| ファイル | SHA-256 |
+| --- | --- |
+| `gate.json` | `960cfd4f196cee69e38a54a0cc99e85e4f3e31043c3454f26bb88bcd32b933dc` |
+| `results.jsonl` | `968270db16fffe923d01b3643f91a59f26ebe5efdb2601d97f9b38518f8c8c47` |
+| `summary.json` | `9bd5853dbbe0672adafeb49686991d890b7631f5c0296d4402777075559d4b8c` |
+
+本監査は共有記録とコードによる照合であり、privateデータ・private作業記録を再読していない。GPU再実行やTorchのimportも行っていない。データ選定・private側の検査は承認済み検証器とその共有gate／結果に基づいて評価している。
+
+### 355.2 時間比と適用範囲
+
+9条件のr4比をM-1とmemoの記録秒数から再計算し、条件間中央値**0.5223343985360329**がsummaryと一致した。既定の0.9以上の再判断条件には該当しない。memo継続を妨げる時間面の指摘はない。
+
+これは検証用fusion fixtureを適用した**中央値動画におけるforward/loss/backward/finalize区間**の測定であり、同区間では約47.8%短いという結果である。3動画それぞれの速度改善や、正式学習のepoch全体・360epoch全体の短縮率を示すものではない。r5のG-Pも中央値動画のみであり、§354.3の「3動画でG-Pが成立」はこの既定の範囲で解釈する。r1/r2の3動画検査とr4/r5の代表1動画検査を区別して今後の要約へ記載する。
+
+計時区間の比をepoch時間へ機械的に掛けて上限を半減せず、2c/P5ではI/O・評価・保存等を含む見積りと停止上限を分けて提示する。今回は追加のGPU測定を要求しない。
+
+### 355.3 2c・VB-C4への着手承認
+
+**既承認の順序に従い、2cの実装とVB-C4のCPU合成検査に進んでよい。** 実装チャットは管理書・計画へ本回答を同期し、次の範囲をまとめて実装・確認してP5へ提出する。通常の実装修正ごとの管理承認は不要とする。
+
+- seed 100・200向けの外側手順をdocs側に作成し、`memo`と旧sourceの`m1_legacy`復帰経路を明示する。Stage5の受入済みR_Bを維持し、seed 42の既存runを変更しない。
+- 両分岐のsource・pins・環境・入口引数・記録schema・run対応・新規directory・停止回収をVB-C4で確認する。合成入力・stubで確認し、この着手承認でGPUやprivate実データを実行しない。
+- seed 100の9条件を固定順で実行した後に停止し、受入前にseed 200へ自動進行しない。seed 100で問題があればmemoを中断し、M-1でseed 100/200の360epochを固定初期化から新規runとして行う復帰手順を完成させる。memo checkpointからM-1へresumeしない。
+- P5へ、両分岐の実装差分・CPU検査・来歴継承の対応・時間見積りと各runの停止上限・実行コマンド・復帰手順を提出する。Stage5に変更が必要となる場合は、影響範囲と既存P3/P4結果の継承可否を明示する。
+
+**P4の受入はmemo方式の最終受入・正式学習開始の承認ではない。** 2c/VB-C4とP5を経て判断する。正式学習の既存予算・承認履歴を引き継ぎ、必要な変更点だけを次の判断事項とする。余っているGPU検証時間を理由に追加実行は行わない。
+
+### 355.4 予算とユーザー判断
+
+**現時点で追加のユーザー判断は不要。** 実作業累積50時間・GPU検証合計8時間の承認枠を維持する。GPU枠の累計はP3の1041秒＋P4の2094秒＝3135秒、約0.871時間である（launcher時間を保守的に計上）。
+
+本監査・追記を管理側約0.5時間の概算（実測ではない）として計上し、管理側累計約6.75時間、全体は§354.4の約33.65時間から**約34.15時間／50時間**となる。残見込みには本監査が含まれるため二重加算せず、2c/P5の進捗に応じ更新する。
+
+K10-2、internal_test封印、凍結3動画の既承認用途、seed 100問題時のM-1復帰条件を維持する。
+
+## 356. P5の提出：2c（seed 100・200の外側の手順の2分岐）とVB-C4、時間の見積りと上限、実行の手順、復帰の手順（2026-11-26 JST）
+
+§355（P4の受入、2c・VB-C4の着手承認）を管理書（版243）と計画（版16）へ同期した。§355.2のとおり、今後の要約では、r1・r2（3動画）とr4・r5（中央値の1動画）を区別して書く。
+
+本節の変更はdocs側だけで、**Stage5は変えていない**（R_B `1279ceb`のまま）。GPUとprivateの実データは使っていない。
+
+### 356.1 実装
+
+**新しいファイル**
+
+| ファイル | 内容 |
+| --- | --- |
+| `stage5_s5_19_formal_run.sh` | 外側の手順。`formal --branch memo\|m1_legacy --seed 100\|200 --approved <pins>`の形で起動する（下に詳細） |
+| `stage5_s5_19_formal_check.py` | 照合（標準libraryだけ、Stage5/から実行する）。サブコマンドは下の表のとおり |
+
+外側の手順（`stage5_s5_19_formal_run.sh`）の内容は次のとおり。
+
+- seed 42の段階I・IIの外側の手順（受入済み）の形をそのまま使う。新しいsession、private log、process groupでの起動と上限、資源とGPUの専有の確認、9 runの固定の順、最初の不通過での停止、終了時の読み取り専用化とhashである。
+- 1 runを、seed 42と同じ2つの区間で作る。
+  - 区間1：`MODE=new`、epoch 1まで、上限5400秒。
+  - 区間2：その前に、runを読み直した結果が区間1の抽出とbyte単位で同じであることを確かめる（untouched）。そのうえで`MODE=resume`、epoch 20まで、上限37800秒。
+- 開始と終了の門、runごとの照合、run対応表の内容は、下の表と§356.2にまとめた。
+
+`stage5_s5_19_formal_check.py`のサブコマンドは次のとおり。
+
+| サブコマンド | 内容 |
+| --- | --- |
+| `memo_records` | R_Bの受入記録（V1 at R_B、P3のaggregate、P4のsummary）を、固定のhashと内容で照合する |
+| `seed100_accepted` | seed 200の前の門。§356.5で説明する |
+| `root` | 開始前のrun root。このseedのrunが無く、許されたrunのほかに何も無いこと |
+| `extract1`・`extract2`・`phase1_run`・`phase2_run`・`untouched` | seed 42の読取り規則と検査を、`SEED`を変えて使う。§356.2で説明する |
+| `recompute`・`recompute_ok` | 記録された`requested.recompute`を列挙した値として読み、分岐の値と照合する。pathは出さない |
+| `budget` | 予算の見通し（seed 42と同じ計算） |
+| `run_map` | run対応表の行（計画§4.3） |
+
+**分岐ごとの違い（計画§4.2）**
+
+| 項目 | memo | m1_legacy（復帰） |
+| --- | --- | --- |
+| sourceの門 | `rb_source_gate`（R_Bとのdiffとstatusをその起動で作成、`rb_tree`・`rb_candidates`・`rb_acmp_accepted`）、`memo_records` | seed 42の門（`stage5_diff` e4、`candidates_pins`、V1・V2・A-CMP `20261108T153030Z`） |
+| 共通の門 | HEADの不変、clean、pins、J-1、V3・E4とその記録 | 同左 |
+| 入口の引数 | `RECOMPUTE=m1_geometry_memo` | なし（`75b794d`の入口には無い） |
+| 記録の照合 | `requested.recompute` = `m1_geometry_memo` | `requested.recompute`が無い（旧schema） |
+| run root・log | `s5_19_formal_memo`、`s5_19_formal_memo_logs` | `s5_19_formal`（seed 42と同じroot）、`s5_19_formal_logs` |
+| rootの許容 | seed 100：空。seed 200：seed 100の9 runだけ | seed 100：seed 42の9 runだけ。seed 200：それにseed 100の9 runを加えたものだけ |
+
+### 356.2 seed 42の道具の扱い
+
+seed 42の4つの道具は、seedだけを定数にした。それ以外の判定は変えていない。
+
+| ファイル | 変更 |
+| --- | --- |
+| `stage5_s5_19_s19_9_extract.py` | `is_int(seed, 42)` → `is_int(seed, SEED)` |
+| `stage5_s5_19_s19_9_phase2_extract.py` | 同上 |
+| `stage5_s5_19_s19_9_phase2_check.py` | 2行の`42` → `SEED` |
+| 上の3ファイル共通 | `SEED = 42`の行を加えた |
+| `stage5_s5_19_s19_9_check.py` | もともと`SEED`があったので、変更なし |
+
+- seed 42での動作は同じである。本チャットで変更前と同じ検査を実行し、`stage5_s5_19_s19_9_check_test.py`の107件、`stage5_s5_19_s19_9_phase2_check_test.py`の96件が、すべてpassした。
+- seed 42のsessionには、開始時の道具のhashが記録されている。それは過去の記録として、そのまま有効である。
+- `formal_check`は、この4つを読み込んだ自分のcopyにだけ`SEED`＝100または200を設定する。ファイルは書き換えない。
+- 区間2の基準だけは差し替える。seed 42では受入済みのphase 1 sessionだったが、ここでは同じsessionの区間1の抽出を基準にする。
+
+### 356.3 VB-C4（CPU合成検査。本チャットでローカルに実行、標準libraryとbashだけ）
+
+| 検査 | 結果 | 内容 |
+| --- | --- | --- |
+| `stage5_s5_19_formal_check_test.py` | 60件、0 failed | 下に説明 |
+| `stage5_s5_19_formal_run_test.sh` | 58件、0 failed | 下に説明 |
+| seed 42の検査（変更なし） | 107件・96件、0 failed | 4つの道具の変更でseed 42の動作が変わらないこと |
+
+`stage5_s5_19_formal_check_test.py`の内容は次のとおり。
+
+- **seed 42の検査一式を、seed 100で`formal_check`経由でもう一度実行した。**
+  - 検査の写しは、名前を付けた置換だけで作った。置換ごとに期待の件数を確かめるので、元の検査が変われば分かる。
+  - phase 1の検査は101件、phase 2の検査は105件で、すべてpassした。
+  - phase 1からは6件、phase 2からは2件を除いた。どれもseed 42自身の受入記録の照合で、seed 42の検査に残っている。
+  - phase 2の写しには、`formal_check`自身の検査を11件加えた。区間1を基準とする`phase2_run`、基準の違い・未完了・別条件の拒否、`untouched`、`recompute`の4つの値と`requested`の欠けである。
+- そのほか、次のものを直接に確かめた。
+  - `memo_records`：本物の受入記録はok、別のファイルは拒否
+  - `root`：13通り
+  - `recompute_ok`：7通り
+  - `seed100_accepted`：未記録のときの拒否、記録した後の受入、別の分岐・8行・内容の変更の拒否
+  - `run_map`、`budget`
+
+`stage5_s5_19_formal_run_test.sh`の内容は次のとおり。手順の写しは6行だけを変えて作り、偽のinterpreterと偽の学習launcherで動かした。R_Bのlibraryは本物で、合成のrepositoryにtagを付けて本物のdiffを作った。
+
+- 引数の拒否：10通り
+- memoのseed 100が全pass：18区間が固定の順で動き、`RECOMPUTE`が渡り、区間の値が正しく、環境はJ-1とrunの値だけになる。門はR_Bと記録のもので、seed 42の門は呼ばれない。`rb_tree`はその起動で作ったdiffとstatusを使う。runごとの照合の回数、区間2の基準がこのsessionであること、予算の最初と最後の値、run対応表、共有側にprivateな値がないこと、出力がprivateのlogだけに出ること、読み取り専用化、rootが無ければ700で作ること、を確かめた。
+- m1_legacyのseed 100：`RECOMPUTE`が渡らず、seed 42の門だけが呼ばれ、分岐のrootとlogを使う。
+- seed 200：受入の記録が無ければ拒否される。記録があれば動く。
+- 次の場合には、そこで止まり、後のrunを開始しない。
+  - rootの不通過
+  - 既にあるrun directory（そこで止まり、run対応表には通ったrunだけが載る）
+  - 区間1の照合
+  - recomputeの不一致（区間1・区間2）
+  - untouched（区間2を開始しない）
+  - 区間2の照合
+  - 予算（保留）
+  - launcherの失敗
+  - 区間2の上限（process groupも残らない）
+  - 終了の門
+  - R_Bの門
+  - dirtyな作業ツリー
+- 本番の値（上限・予算・順など）が手順の中にそのとおりあること。
+- 合成検査の途中で、本番でも起きる問題を1件見つけて直した。memoのrun root（`s5_19_formal_memo`）はseed 100の前には無いので、`df`による資源の確認が失敗していた。seed 42の段階Iと同じく、親の資源を確かめてから、rootを700で作るようにした。
+
+### 356.4 時間の見積りと上限（計画§4.4、§355.2の解釈どおり）
+
+seed 42の段階IIの共有記録から求めた値は次のとおり。
+
+- 1 epochの中央値は約1552〜1575秒である。内訳は、train約1440〜1463秒、validation約109〜110秒、save約0〜3秒。
+- 9 runのepochの合計は約78.0時間である（trainが約72.4時間、validationが約5.5時間）。
+
+VB-G3の比（約0.52）は、forward・loss・backward・finalizeの区間だけに当てはまる。trainのうち、データの読込みやoptimizerのstepなどがどれだけを占めるかは測っていない。そこで、両端の場合を示す。
+
+| 場合 | 1 run | 1 seed（9 run） | 2 seed |
+| --- | --- | --- | --- |
+| trainがすべて0.52倍 | 約4.9時間 | 約44時間 | 約88時間 |
+| trainが変わらない（M-1と同じ） | 約8.75時間 | 約79時間 | 約158時間 |
+
+**上限の案**は次のとおり。両分岐に同じ値を使い、M-1でも収まるようにした。
+
+| 項目 | 案 | 根拠 |
+| --- | --- | --- |
+| 区間1 | 5400秒 | seed 42の段階I |
+| 区間2 | 37800秒 | seed 42の段階II |
+| 1 seedの予算 | 388800秒（108時間） | seed 42の13.5＋94.5時間 |
+| 最初の見積り | 31500秒 | 20 epoch × 1575秒。以後は見た最大のrunの時間に置き換わる |
+
+memoは上限の中で余裕がある。§5.2の確認（seed 100の後）で、epochの時間が上限の中にあることを見る。**予算の値はユーザーが決める**（P5）。
+
+### 356.5 実行の手順（P6、承認の後）
+
+```
+cd /mnt/data/3d_projects/models/Stage5
+bash ../docs/stage5/s5-19/stage5_s5_19_formal_run.sh formal --branch memo --seed 100 \
+  --approved 7cfaf437af7787038eedeb6f7f5f9ef649cf5c9bd6a338874a118a6ca6524690 > ../.tmp/<log> 2>&1; echo "exit=$?" >> ../.tmp/<log>
+```
+
+- seed 100の9 runが終わったら、自動では先へ進まない。
+- 計画§5.2の確認（構造と時間だけで、性能値は見ない）を受ける。
+- 受け入れられたら、そのsession名とrun_map.jsonのSHA-256を、`formal_check.py`の`SEED100_ACCEPTED["memo"]`に書いてcommitする。そのうえで、seed 200を同じ形で起動する。書かれるまで、seed 200は門で拒否される。
+
+### 356.6 復帰の手順（計画§5.3、m1_legacy）
+
+seed 100で問題が出た場合の手順は次のとおり。
+
+1. memoのrunは`s5_19_formal_memo`にそのまま残し、正式比較には使わない。memoのcheckpointからresumeしない（rootも分岐も別である）。
+2. Stage5の内容を`75b794d`と同じにするcommitを作る。R_Bで加えた・変えたStage5のファイルを、`75b794d`の内容へ戻す。docsと記録は戻さない。`git diff --name-only 75b794d 1279ceb -- Stage5`の18件が対象で、pinsは承認済みの値のまま残す。
+3. `formal --branch m1_legacy --seed 100 --approved <pins>`を起動する。門（`stage5_diff` e4）が、Stage5と`75b794d`の差がpinsだけであることを確かめる。
+4. seed 100が受け入れられたら、`SEED100_ACCEPTED["m1_legacy"]`に書いてcommitし、seed 200を起動する。
+
+- m1_legacyは、seed 42と同じroot `s5_19_formal`に、別のrun名（`s519_<条件>_seed100`・`_seed200`）で作る。
+- 合成検査では、旧schema（recomputeが無い）と旧入口（`RECOMPUTE`を渡さない）への接続を確かめた（§356.3）。
+- 本物の`75b794d`の入口での動作は、m1_legacyの門と初回のrunで確かめることになる。2の戻しのcommitは、必要になったときに作り、監査を受ける。
+
+### 356.7 来歴と継承
+
+- **memo**：A-CMPとV1はR_Bでの受入済みのrunを使う。V2はVB-G1/G2（P3）で置き換える。V3・E4・J-1は継承する（§338.2、§355）。
+- **m1_legacy**：seed 42と同じ受入済みのrunを使う（A-CMP `20261108T153030Z`、V1・V2・V3・E4）。
+- E4の入力検査の記録（`input_check`）は、4つの検査scriptと`train_stage5.sh`の教師の規則の固定hashに結び付いている。R_Bはそれらを変えていないので、memoでも同じ記録が通る。これはコードで確認した（`stage5/s519/input_check.py`の`CHECK_SCRIPTS`）。
+
+### 356.8 ファイル
+
+| ファイル | SHA-256 |
+| --- | --- |
+| `stage5_s5_19_formal_run.sh` | `11e9c42fc8867296c96134a6912ef4a3cea8f0f5d4d859aca8d938e33153ec81` |
+| `stage5_s5_19_formal_run_test.sh` | `550c6d93d9d040f27db66415766c3d76bea11f4d1c29d527fb0815286ac6be2d` |
+| `stage5_s5_19_formal_check.py` | `b6e840c2a1ad921aa58395c598812e380be900bdc0a9ace9c3756771ed501897` |
+| `stage5_s5_19_formal_check_test.py` | `f858428296eb474eae85d1b5d80614b1af9ade1e305bc6f443ddfbb11f79747e` |
+| `stage5_s5_19_s19_9_extract.py` | `0360ba417f92938a1dff05f3bbcaf7db019ea9e416fd07d95047e81cc2983c4d` |
+| `stage5_s5_19_s19_9_phase2_extract.py` | `923ebe44b3c8dd20e801433f74ccb5021a30b0c4f2b8cedde4b14dce5096b16e` |
+| `stage5_s5_19_s19_9_phase2_check.py` | `4009dcbae3f8f9402428f1e384beef46c8e7d5a47c43b3139be92a203aae67f9` |
+| `stage5_s5_19_s19_9_memo_plan.md` | `884476c4bec9727658b2ecdea9fa5aaed05edd8a71f807fee30b5c47762a1014` |
+
+commitの後、実機で次を実行し、提出する。
+
+- `stage5_s5_19_formal_check_test.py`
+- `stage5_s5_19_formal_run_test.sh`
+- seed 42の検査2つ（`s19_9_check_test`・`phase2_check_test`）
+
+### 356.9 予算
+
+累計（推定）は約36.65時間／50時間である。内訳は、§355.4の約34.15時間に、本節（2c・VB-C4・文書）の約2.5時間を加えたもの。GPUは約0.87時間／8時間。
+
+残りの見込みは約3〜3.5時間である。50時間の枠に収まる。
+
+| 残りの作業 | 見込み |
+| --- | --- |
+| P5の監査 | 約1時間 |
+| seed 100の後の§5.2の確認 | 約0.7時間 |
+| seed 200の後の報告 | 約0.5時間 |
+| 文書 | 約0.5時間 |
+| 修正の往復 | 約0.5〜1時間 |
+
+正式学習の時間は別枠である。
+
+### 356.10 管理側への依頼
+
+1. P5として、§356.1〜356.7を監査してほしい。対象は、両分岐の外側の手順、照合、seed 42の道具の変更、VB-C4、見積りと上限、実行と復帰の手順、来歴である。
+2. memo方式の受入と、seed 100（memo）の9 runの実行（P6）を判断してほしい。
+3. 1 seedの予算（案：108時間）について、ユーザーの判断を仲介してほしい。
+
+K10-2、既存の留保、internal_testの封印を維持する。seed 100の受入の前にseed 200を始めない。
 

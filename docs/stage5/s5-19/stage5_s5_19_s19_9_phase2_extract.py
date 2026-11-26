@@ -51,6 +51,7 @@ _spec.loader.exec_module(p1)
 Stop, Run = p1.Stop, p1.Run
 is_int, is_bool, is_number, is_hex, word, int_or_none = p1.is_int, p1.is_bool, p1.is_number, p1.is_hex, p1.word, p1.int_or_none
 
+SEED = 42   # report 356: seed 42 here; stage5_s5_19_formal_check.py sets 100 or 200 on its own loaded copy
 EXTRACT_SCHEMA = "s5_19_phase2_extract_v1"
 TOTAL, FIXED = 20, (5, 10, 20)
 EVENTS = ("attempt_start", "epoch_complete", "attempt_end", "run_complete")
@@ -211,7 +212,7 @@ def _finite(ap) -> bool:
 
 
 def extract(run_root: Path, preset: str, seed: int) -> dict:
-    if preset not in p1.PRESETS or not is_int(seed, 42):
+    if preset not in p1.PRESETS or not is_int(seed, SEED):
         raise Stop("preset_or_seed_not_phase1")
     run_id = f"s519_{preset}_seed{seed}"
     run = Run(Path(run_root), run_id)

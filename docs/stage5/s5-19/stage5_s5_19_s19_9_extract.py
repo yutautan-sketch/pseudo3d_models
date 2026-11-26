@@ -39,6 +39,7 @@ from pathlib import Path
 
 RUN_SCHEMA = "s519-run-v1"
 MANIFEST_SCHEMA = "s519-epoch-manifest-v1"
+SEED = 42   # report 356: seed 42 here; stage5_s5_19_formal_check.py sets 100 or 200 on its own loaded copy
 EXTRACT_SCHEMA = "s5_19_phase1_extract_v1"
 PRESETS = ("C0", "C1-1", "C2-1", "C1-2", "C2-2", "C1-3", "C2-3", "C1-4", "C2-4")
 CHECKPOINT = "epochs/epoch_0001/checkpoint.pt"
@@ -171,7 +172,7 @@ def _attempt_end(end: dict) -> dict:
 
 
 def extract(run_root: Path, preset: str, seed: int) -> dict:
-    if preset not in PRESETS or not is_int(seed, 42):
+    if preset not in PRESETS or not is_int(seed, SEED):
         raise Stop("preset_or_seed_not_phase1")
     run_id = f"s519_{preset}_seed{seed}"
     run = Run(Path(run_root), run_id)
