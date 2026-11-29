@@ -75,7 +75,9 @@ P4_RUN_ID = "20261125T160308Z"      # report 355: the accepted VB-G3 run and sum
 P4_SUMMARY_SHA256 = "9bd5853dbbe0672adafeb49686991d890b7631f5c0296d4402777075559d4b8c"
 # memo plan 4.1 / 5.2: seed 200 only after seed 100 is accepted. Written here, per branch, after that acceptance (the
 # session name of seed 100 and the SHA-256 of its run_map.json); until then None and seed 200 is refused.
-SEED100_ACCEPTED: dict[str, tuple[str, str] | None] = {"memo": None, "m1_legacy": None}
+SEED100_ACCEPTED: dict[str, tuple[str, str] | None] = {
+    "memo": ("20261126T155841Z_memo_seed100", "96e523a549552e2ff78cd3bfbdea23b12a20f4ef45181b12532669d7d8fe48ca"),   # 361
+    "m1_legacy": None}
 
 
 def sha256(path: Path) -> str:

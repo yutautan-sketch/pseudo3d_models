@@ -236,9 +236,19 @@ case("run_map:legacy", r["ok"] is True and r["rows"][0]["recompute"] == "absent"
      and r["rows"][0]["run_root"] == "s5_19_formal", r)
 r = call(fc.cmd_run_map, branch="memo", seed=100, revision="a" * 40, done=["C9"])
 case("run_map:unknown_condition_refused", r["ok"] is False, r)
-r = call(fc.cmd_seed100_accepted, branch="memo", sessions_root=str(TMP))
+r = call(fc.cmd_seed100_accepted, branch="m1_legacy", sessions_root=str(TMP))
 case("seed100_accepted:none_recorded_yet_refused", r["ok"] is False and r["problems"] == ["seed100_not_accepted_yet"], r)
-case("seed100_accepted:both_branches_unset_now", fc.SEED100_ACCEPTED == {"memo": None, "m1_legacy": None})
+# report 361.2: memo's accepted seed-100 session is recorded; m1_legacy's is not
+case("seed100_accepted:memo_recorded_legacy_not", fc.SEED100_ACCEPTED == {
+    "memo": ("20261126T155841Z_memo_seed100", "96e523a549552e2ff78cd3bfbdea23b12a20f4ef45181b12532669d7d8fe48ca"),
+    "m1_legacy": None})
+if Path("../.tmp/s5_19_formal/20261126T155841Z_memo_seed100/run_map.json").is_file():
+    r = call(fc.cmd_seed100_accepted, branch="memo", sessions_root="../.tmp/s5_19_formal")
+    case("seed100_accepted:the_accepted_memo_session_as_it_is", r["ok"] is True, r)
+else:
+    case("seed100_accepted:run_from_stage5_with_the_accepted_session", False, "run this test from Stage5/")
+r = call(fc.cmd_seed100_accepted, branch="memo", sessions_root=str(TMP))
+case("seed100_accepted:memo_elsewhere_refused", r["ok"] is False and "run_map_not_the_accepted_one" in r["problems"], r)
 rows = call(fc.cmd_run_map, branch="memo", seed=100, revision="a" * 40, done=list(fc.PRESETS))
 rmap = write(TMP / "20991231T000000Z_memo_seed100" / "run_map.json", {"rows": rows["rows"]})
 fixed = {"memo": ("20991231T000000Z_memo_seed100", hashlib.sha256(rmap.read_bytes()).hexdigest()), "m1_legacy": None}
