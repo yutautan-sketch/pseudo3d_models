@@ -1,0 +1,2425 @@
+{
+  "constants": {
+    "p2_distance_raw_px": 15.459296601619856,
+    "p3_top_k": 230,
+    "s5_17_run_json_sha256": "3348f49823967676d2ded96504725b91e4dda8659def089a1094ecbfcfd9035d",
+    "source": "S5-17 shared run.json constants_from_train_core (stored values are authoritative)"
+  },
+  "contract": {
+    "manifest": "s5_16_bprime",
+    "train_core_identity16": "fa8429e30b7c8724",
+    "validation_identity16": "de3f3d513fc0bf41"
+  },
+  "coordinate_mode": "pixel",
+  "coordinate_space": "raw_frame_px",
+  "git": {
+    "dirty": false
+  },
+  "input_minimums": {
+    "synthetic_override": false,
+    "validation": 16
+  },
+  "label": {
+    "best": false,
+    "collection": "validation+train_sanity",
+    "epoch": 5,
+    "generation": "training_retained",
+    "name": "C2-1_s042_e05",
+    "preset": "C2-1",
+    "run_seed": 42
+  },
+  "limits": [
+    "GT-derived quantities only; no clinical reference; not a clinical FL accuracy.",
+    "Lengths are in original-frame pixels assuming isotropic x/y; mm is not established.",
+    "Files are the unit; same-exam sibling files are present, so per-video statistics understate exam-level spread.",
+    "Validation is a development set already used for method choices; the best post-process is chosen on it.",
+    "Old train/validation share 4 exam groups (17 files in total across both); the validation-side count is unconfirmed.",
+    "Single training run and seed.",
+    "S5-19 diagnosis of predictions kept during validation; no re-inference.",
+    "Groups follow the label: a provisional best outside the fixed epochs has no sanity3 table by contract."
+  ],
+  "mm_available": false,
+  "non_deterioration_postprocess": "P0",
+  "notes": {
+    "metrics": "matching_centroid_distance is the M3 assignment distance between centroids; center_error is the error of the box centre (t_mid, s_mid). They are different quantities.",
+    "p3": "P3 is applied only to frames in which the saved pred_label has at least one positive point; it compares point selection inside candidate-positive frames. It cannot recover FN frames without a predicted positive, and a P3 target frame is not necessarily a geometric present frame (a component of >= 5 points after post-processing)."
+  },
+  "primary_representation": "c_axis",
+  "provenance": {
+    "active_sha256_16": "372231c38a5799fa",
+    "checkpoint_epoch": 5,
+    "checkpoint_file_hash_state": "match",
+    "checkpoint_sha256_16": "35feee0b9205ea6c",
+    "evaluation_revision": "recorded",
+    "split_manifest_sha256_16": "2a0c07433c8a6526",
+    "training_contract_sha256_16": "335164884bec10ab"
+  },
+  "representations": [
+    "c_axis",
+    "b_obb",
+    "d_bestframe"
+  ],
+  "schema": "stage5_s5_19_geometry_diagnosis_v1",
+  "tables": {
+    "sanity_in_sample": {
+      "gt_side": {
+        "bbox_consistency": {
+          "iou_video_median": {
+            "median": 0.675575547011733,
+            "n_defined": 3,
+            "n_total": 3,
+            "n_undefined": 0,
+            "p90": 0.7189431164813683,
+            "q1": 0.6576550826855418,
+            "q3": 0.702680277930255
+          },
+          "long_side_relative_difference_video_median": {
+            "median": -0.09570103118616338,
+            "n_defined": 3,
+            "n_total": 3,
+            "n_undefined": 0,
+            "p90": -0.04641285694578113,
+            "q1": -0.1450349913059808,
+            "q3": -0.06489592228592447
+          },
+          "n_frames_compared_total": 23,
+          "n_videos_compared": 3,
+          "n_videos_without_compared_frames": 0
+        },
+        "e_pseudo3d_reference": {
+          "failures_by_reason": {},
+          "n_videos": 3,
+          "n_without_gt_points": 0,
+          "note": "reference only; not mm and not a bone length",
+          "unit": "pseudo3d_units",
+          "value_pseudo3d_units": {
+            "median": 100.45973647283728,
+            "n_defined": 3,
+            "n_total": 3,
+            "n_undefined": 0,
+            "p90": 102.78748874065612,
+            "q1": 99.38737125760343,
+            "q3": 101.91458164022404
+          }
+        },
+        "multiple_instances": {
+          "m1_m2_length_diff_over_10pct_frames": 2,
+          "multi_instance_frames": 2,
+          "n_videos": 3,
+          "n_videos_with_multi_instance_frames": 1,
+          "share_of_multi_instance_frames": 1.0
+        },
+        "note": "GT-side, arm-invariant descriptive quantities of this group (the S5-17 supplement items)"
+      },
+      "input": {
+        "evaluable": 3,
+        "minimum": 3,
+        "modes_entirely_excluded": 0,
+        "suspended": false
+      },
+      "postprocess": {
+        "P0": {
+          "detection_pooled": {
+            "fn": 11,
+            "fp": 464,
+            "precision": 0.029288702928870293,
+            "recall": 0.56,
+            "tp": 14
+          },
+          "fp_classes_pooled": {
+            "gt_absent_frame_share_of_fp": 0.6818366339349389,
+            "gt_absent_frame_share_of_pred_valid": 0.6403965252516925,
+            "gt_frame_far_share_of_fp": 0.3040868945087498,
+            "gt_frame_far_share_of_pred_valid": 0.285605350205579,
+            "gt_near_share_of_fp": 0.014076471556311372,
+            "gt_near_share_of_pred_valid": 0.013220943293179313,
+            "gt_scale_undefined_share_of_fp": 0.0,
+            "gt_scale_undefined_share_of_pred_valid": 0.0,
+            "ignore_share_of_pred_all": 0.023309413339506237,
+            "n_fp": 91145,
+            "n_gt_absent_frame": 62146,
+            "n_gt_frame_far": 27716,
+            "n_gt_near": 1283,
+            "n_gt_scale_undefined": 0,
+            "n_pred_all": 99359,
+            "n_pred_ignore": 2316,
+            "n_pred_valid": 97043
+          },
+          "matched_pairs": {
+            "abs_length_relative_error": {
+              "median": 0.28495806169033516,
+              "n_defined": 14,
+              "n_total": 14,
+              "n_undefined": 0,
+              "p90": 1.4146732622540075,
+              "q1": 0.12570784940632573,
+              "q3": 0.9590375501077059,
+              "unit": "ratio"
+            },
+            "axis_angle_error_deg": {
+              "median": 8.001000251135475,
+              "n_defined": 14,
+              "n_total": 14,
+              "n_undefined": 0,
+              "p90": 24.910609531975503,
+              "q1": 2.972671309904834,
+              "q3": 17.932107254733406,
+              "unit": "deg"
+            },
+            "center_error": {
+              "median": 10.91329353726395,
+              "n_defined": 14,
+              "n_total": 14,
+              "n_undefined": 0,
+              "p90": 29.68795173848638,
+              "q1": 8.435686383980364,
+              "q3": 26.197633399118672,
+              "unit": "raw_px"
+            },
+            "denominator": "M3-matched GT/prediction instance pairs (conditional on a match)",
+            "endpoint_error_max": {
+              "median": 34.404626313383226,
+              "n_defined": 14,
+              "n_total": 14,
+              "n_undefined": 0,
+              "p90": 44.68754128437773,
+              "q1": 23.24997499676411,
+              "q3": 39.92019005933818,
+              "unit": "raw_px"
+            },
+            "endpoint_error_mean": {
+              "median": 29.307848823815064,
+              "n_defined": 14,
+              "n_total": 14,
+              "n_undefined": 0,
+              "p90": 36.71574773828483,
+              "q1": 16.235546988262772,
+              "q3": 32.98336434110259,
+              "unit": "raw_px"
+            },
+            "length_relative_error": {
+              "median": 0.05000925802169237,
+              "n_defined": 14,
+              "n_total": 14,
+              "n_undefined": 0,
+              "p90": 1.4146732622540075,
+              "q1": -0.23930354543480928,
+              "q3": 0.775876736465456,
+              "unit": "ratio"
+            },
+            "n_pairs": 14,
+            "n_videos_with_pairs": 3
+          },
+          "presence_pooled": {
+            "fn": 0,
+            "fp": 41,
+            "precision": 0.359375,
+            "recall": 1.0,
+            "tn": 0,
+            "tp": 23
+          },
+          "representations": {
+            "b_obb": {
+              "abs_relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            },
+            "c_axis": {
+              "abs_relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            },
+            "d_bestframe": {
+              "abs_relative_error_of_successes": {
+                "median": 0.12726527446506455,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.6589485679757695,
+                "q1": 0.11232481150265602,
+                "q3": 0.4595673329092551
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": {
+                "median": -0.13597892690872915,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.06570699705931765,
+                "q1": -0.2514070015145442,
+                "q3": -0.009925224428699905
+              },
+              "relative_error_of_successes": {
+                "median": -0.0973843485402475,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.6140186433747071,
+                "q1": -0.11232481150265602,
+                "q3": 0.3472425214065991
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 1,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            }
+          }
+        },
+        "P1": {
+          "detection_pooled": {
+            "fn": 14,
+            "fp": 53,
+            "precision": 0.171875,
+            "recall": 0.44,
+            "tp": 11
+          },
+          "fp_classes_pooled": {
+            "gt_absent_frame_share_of_fp": 0.6758535138342052,
+            "gt_absent_frame_share_of_pred_valid": 0.6165920385769817,
+            "gt_frame_far_share_of_fp": 0.3012782482066771,
+            "gt_frame_far_share_of_pred_valid": 0.2748609949318506,
+            "gt_near_share_of_fp": 0.022868237959117632,
+            "gt_near_share_of_pred_valid": 0.020863061555872656,
+            "gt_scale_undefined_share_of_fp": 0.0,
+            "gt_scale_undefined_share_of_pred_valid": 0.0,
+            "ignore_share_of_pred_all": 0.03203835712131075,
+            "n_fp": 55623,
+            "n_gt_absent_frame": 37593,
+            "n_gt_frame_far": 16758,
+            "n_gt_near": 1272,
+            "n_gt_scale_undefined": 0,
+            "n_pred_all": 62987,
+            "n_pred_ignore": 2018,
+            "n_pred_valid": 60969
+          },
+          "matched_pairs": {
+            "abs_length_relative_error": {
+              "median": 0.225463602350585,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 1.4977498602917434,
+              "q1": 0.12605370248002923,
+              "q3": 1.1019240971480628,
+              "unit": "ratio"
+            },
+            "axis_angle_error_deg": {
+              "median": 8.055180868754396,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 25.231897775142983,
+              "q1": 4.356875915163828,
+              "q3": 21.560976780664525,
+              "unit": "deg"
+            },
+            "center_error": {
+              "median": 20.060110963530185,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 29.93191936626851,
+              "q1": 9.015770474709711,
+              "q3": 27.002061696968905,
+              "unit": "raw_px"
+            },
+            "denominator": "M3-matched GT/prediction instance pairs (conditional on a match)",
+            "endpoint_error_max": {
+              "median": 33.4332889425624,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 46.1837872969568,
+              "q1": 27.185294499920317,
+              "q3": 40.81563834381237,
+              "unit": "raw_px"
+            },
+            "endpoint_error_mean": {
+              "median": 28.576308627221245,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 37.05189452084202,
+              "q1": 21.441695410664288,
+              "q3": 32.16440171200169,
+              "unit": "raw_px"
+            },
+            "length_relative_error": {
+              "median": 0.11612847805132932,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 1.4977498602917434,
+              "q1": -0.06751030128378188,
+              "q3": 1.1019240971480628,
+              "unit": "ratio"
+            },
+            "n_pairs": 11,
+            "n_videos_with_pairs": 3
+          },
+          "presence_pooled": {
+            "fn": 0,
+            "fp": 41,
+            "precision": 0.359375,
+            "recall": 1.0,
+            "tn": 0,
+            "tp": 23
+          },
+          "representations": {
+            "b_obb": {
+              "abs_relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            },
+            "c_axis": {
+              "abs_relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            },
+            "d_bestframe": {
+              "abs_relative_error_of_successes": {
+                "median": 0.12726527446506455,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.6589485679757695,
+                "q1": 0.11232481150265602,
+                "q3": 0.4595673329092551
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": {
+                "median": -0.13597892690872915,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.06570699705931765,
+                "q1": -0.2514070015145442,
+                "q3": -0.009925224428699905
+              },
+              "relative_error_of_successes": {
+                "median": -0.0973843485402475,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.6140186433747071,
+                "q1": -0.11232481150265602,
+                "q3": 0.3472425214065991
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 1,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            }
+          }
+        },
+        "P1+P2": {
+          "detection_pooled": {
+            "fn": 14,
+            "fp": 42,
+            "precision": 0.20754716981132076,
+            "recall": 0.44,
+            "tp": 11
+          },
+          "fp_classes_pooled": {
+            "gt_absent_frame_share_of_fp": 0.6550014401514216,
+            "gt_absent_frame_share_of_pred_valid": 0.590098606168446,
+            "gt_frame_far_share_of_fp": 0.31882895115829324,
+            "gt_frame_far_share_of_pred_valid": 0.287236803084223,
+            "gt_near_share_of_fp": 0.02616960869028515,
+            "gt_near_share_of_pred_valid": 0.023576512455516015,
+            "gt_scale_undefined_share_of_fp": 0.0,
+            "gt_scale_undefined_share_of_pred_valid": 0.0,
+            "ignore_share_of_pred_all": 0.03605502948007861,
+            "n_fp": 48606,
+            "n_gt_absent_frame": 31837,
+            "n_gt_frame_far": 15497,
+            "n_gt_near": 1272,
+            "n_gt_scale_undefined": 0,
+            "n_pred_all": 55970,
+            "n_pred_ignore": 2018,
+            "n_pred_valid": 53952
+          },
+          "matched_pairs": {
+            "abs_length_relative_error": {
+              "median": 0.225463602350585,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 1.4977498602917434,
+              "q1": 0.12605370248002923,
+              "q3": 1.1019240971480628,
+              "unit": "ratio"
+            },
+            "axis_angle_error_deg": {
+              "median": 8.055180868754396,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 25.231897775142983,
+              "q1": 4.356875915163828,
+              "q3": 21.560976780664525,
+              "unit": "deg"
+            },
+            "center_error": {
+              "median": 20.060110963530185,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 29.93191936626851,
+              "q1": 9.015770474709711,
+              "q3": 27.002061696968905,
+              "unit": "raw_px"
+            },
+            "denominator": "M3-matched GT/prediction instance pairs (conditional on a match)",
+            "endpoint_error_max": {
+              "median": 33.4332889425624,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 46.1837872969568,
+              "q1": 27.185294499920317,
+              "q3": 40.81563834381237,
+              "unit": "raw_px"
+            },
+            "endpoint_error_mean": {
+              "median": 28.576308627221245,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 37.05189452084202,
+              "q1": 21.441695410664288,
+              "q3": 32.16440171200169,
+              "unit": "raw_px"
+            },
+            "length_relative_error": {
+              "median": 0.11612847805132932,
+              "n_defined": 11,
+              "n_total": 11,
+              "n_undefined": 0,
+              "p90": 1.4977498602917434,
+              "q1": -0.06751030128378188,
+              "q3": 1.1019240971480628,
+              "unit": "ratio"
+            },
+            "n_pairs": 11,
+            "n_videos_with_pairs": 3
+          },
+          "presence_pooled": {
+            "fn": 3,
+            "fp": 33,
+            "precision": 0.37735849056603776,
+            "recall": 0.8695652173913043,
+            "tn": 8,
+            "tp": 20
+          },
+          "representations": {
+            "b_obb": {
+              "abs_relative_error_of_successes": {
+                "median": 0.6756784364822745,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.8321804534970919,
+                "q1": 0.39488279223750694,
+                "q3": 0.7734921971165354
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 0.6756784364822745,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.8321804534970919,
+                "q1": 0.39488279223750694,
+                "q3": 0.7734921971165354
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            },
+            "c_axis": {
+              "abs_relative_error_of_successes": {
+                "median": 0.6756784364822745,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.8321804534970919,
+                "q1": 0.39488279223750694,
+                "q3": 0.7734921971165354
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 0.6756784364822745,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.8321804534970919,
+                "q1": 0.39488279223750694,
+                "q3": 0.7734921971165354
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            },
+            "d_bestframe": {
+              "abs_relative_error_of_successes": {
+                "median": 0.12726527446506455,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.6589485679757695,
+                "q1": 0.11232481150265602,
+                "q3": 0.4595673329092551
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": {
+                "median": -0.009925224428699905,
+                "n_defined": 2,
+                "n_total": 3,
+                "n_undefined": 1,
+                "p90": 0.09091773755532348,
+                "q1": -0.07295207566871453,
+                "q3": 0.05310162681131471
+              },
+              "relative_error_of_successes": {
+                "median": -0.0973843485402475,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.6140186433747071,
+                "q1": -0.11232481150265602,
+                "q3": 0.3472425214065991
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 1,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            }
+          }
+        },
+        "P2": {
+          "detection_pooled": {
+            "fn": 12,
+            "fp": 401,
+            "precision": 0.03140096618357488,
+            "recall": 0.52,
+            "tp": 13
+          },
+          "fp_classes_pooled": {
+            "gt_absent_frame_share_of_fp": 0.6717578677769072,
+            "gt_absent_frame_share_of_pred_valid": 0.6292656741271458,
+            "gt_frame_far_share_of_fp": 0.313237512718257,
+            "gt_frame_far_share_of_pred_valid": 0.2934236040358892,
+            "gt_near_share_of_fp": 0.015004619504835861,
+            "gt_near_share_of_pred_valid": 0.014055498953780086,
+            "gt_scale_undefined_share_of_fp": 0.0,
+            "gt_scale_undefined_share_of_pred_valid": 0.0,
+            "ignore_share_of_pred_all": 0.024681860435298266,
+            "n_fp": 85507,
+            "n_gt_absent_frame": 57440,
+            "n_gt_frame_far": 26784,
+            "n_gt_near": 1283,
+            "n_gt_scale_undefined": 0,
+            "n_pred_all": 93591,
+            "n_pred_ignore": 2310,
+            "n_pred_valid": 91281
+          },
+          "matched_pairs": {
+            "abs_length_relative_error": {
+              "median": 0.24391685979621738,
+              "n_defined": 13,
+              "n_total": 13,
+              "n_undefined": 0,
+              "p90": 1.4423654615999195,
+              "q1": 0.11612847805132932,
+              "q3": 0.983020327463503,
+              "unit": "ratio"
+            },
+            "axis_angle_error_deg": {
+              "median": 7.946819633516552,
+              "n_defined": 13,
+              "n_total": 13,
+              "n_undefined": 0,
+              "p90": 25.01770561303133,
+              "q1": 2.8234847833349326,
+              "q3": 18.961016596744333,
+              "unit": "deg"
+            },
+            "center_error": {
+              "median": 11.774587153804951,
+              "n_defined": 13,
+              "n_total": 13,
+              "n_undefined": 0,
+              "p90": 29.76927428108042,
+              "q1": 8.443239976767993,
+              "q3": 28.131079489704714,
+              "unit": "raw_px"
+            },
+            "denominator": "M3-matched GT/prediction instance pairs (conditional on a match)",
+            "endpoint_error_max": {
+              "median": 33.4332889425624,
+              "n_defined": 13,
+              "n_total": 13,
+              "n_undefined": 0,
+              "p90": 45.18628995523742,
+              "q1": 22.287698857515718,
+              "q3": 40.43497609926487,
+              "unit": "raw_px"
+            },
+            "endpoint_error_mean": {
+              "median": 28.576308627221245,
+              "n_defined": 13,
+              "n_total": 13,
+              "n_undefined": 0,
+              "p90": 36.24625286434173,
+              "q1": 14.52784481290818,
+              "q3": 32.86239864938877,
+              "unit": "raw_px"
+            },
+            "length_relative_error": {
+              "median": 0.054103203777017564,
+              "n_defined": 13,
+              "n_total": 13,
+              "n_undefined": 0,
+              "p90": 1.4423654615999195,
+              "q1": -0.225463602350585,
+              "q3": 0.983020327463503,
+              "unit": "ratio"
+            },
+            "n_pairs": 13,
+            "n_videos_with_pairs": 3
+          },
+          "presence_pooled": {
+            "fn": 0,
+            "fp": 41,
+            "precision": 0.359375,
+            "recall": 1.0,
+            "tn": 0,
+            "tp": 23
+          },
+          "representations": {
+            "b_obb": {
+              "abs_relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            },
+            "c_axis": {
+              "abs_relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 0.6209357826379363,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.7890531202975062,
+                "q1": 0.3675114653153378,
+                "q3": 0.7260091186751675
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            },
+            "d_bestframe": {
+              "abs_relative_error_of_successes": {
+                "median": 0.12726527446506455,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.6589485679757695,
+                "q1": 0.11232481150265602,
+                "q3": 0.4595673329092551
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": {
+                "median": -0.13597892690872915,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.06570699705931765,
+                "q1": -0.2514070015145442,
+                "q3": -0.009925224428699905
+              },
+              "relative_error_of_successes": {
+                "median": -0.0973843485402475,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.6140186433747071,
+                "q1": -0.11232481150265602,
+                "q3": 0.3472425214065991
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 1,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            }
+          }
+        },
+        "P3": {
+          "detection_pooled": {
+            "fn": 10,
+            "fp": 286,
+            "precision": 0.04983388704318937,
+            "recall": 0.6,
+            "tp": 15
+          },
+          "fp_classes_pooled": {
+            "gt_absent_frame_share_of_fp": 0.74292917356023,
+            "gt_absent_frame_share_of_pred_valid": 0.6477093206951027,
+            "gt_frame_far_share_of_fp": 0.24194437879145986,
+            "gt_frame_far_share_of_pred_valid": 0.2109348169517137,
+            "gt_near_share_of_fp": 0.015126447648310093,
+            "gt_near_share_of_pred_valid": 0.01318771893674016,
+            "gt_scale_undefined_share_of_fp": 0.0,
+            "gt_scale_undefined_share_of_pred_valid": 0.0,
+            "ignore_share_of_pred_all": 0.0109375,
+            "n_fp": 12693,
+            "n_gt_absent_frame": 9430,
+            "n_gt_frame_far": 3071,
+            "n_gt_near": 192,
+            "n_gt_scale_undefined": 0,
+            "n_pred_all": 14720,
+            "n_pred_ignore": 161,
+            "n_pred_valid": 14559
+          },
+          "matched_pairs": {
+            "abs_length_relative_error": {
+              "median": 0.40095113751253403,
+              "n_defined": 15,
+              "n_total": 15,
+              "n_undefined": 0,
+              "p90": 0.9116022798394477,
+              "q1": 0.3330055574863029,
+              "q3": 0.6768140037553169,
+              "unit": "ratio"
+            },
+            "axis_angle_error_deg": {
+              "median": 5.3569636757339545,
+              "n_defined": 15,
+              "n_total": 15,
+              "n_undefined": 0,
+              "p90": 12.785777962221765,
+              "q1": 3.825381691811936,
+              "q3": 9.259577119489766,
+              "unit": "deg"
+            },
+            "center_error": {
+              "median": 9.03319021050121,
+              "n_defined": 15,
+              "n_total": 15,
+              "n_undefined": 0,
+              "p90": 21.508519260356596,
+              "q1": 4.362570656586625,
+              "q3": 15.496763314639155,
+              "unit": "raw_px"
+            },
+            "denominator": "M3-matched GT/prediction instance pairs (conditional on a match)",
+            "endpoint_error_max": {
+              "median": 27.446047597537817,
+              "n_defined": 15,
+              "n_total": 15,
+              "n_undefined": 0,
+              "p90": 57.04931084416354,
+              "q1": 15.23469040516698,
+              "q3": 39.7194502769367,
+              "unit": "raw_px"
+            },
+            "endpoint_error_mean": {
+              "median": 16.672219475498046,
+              "n_defined": 15,
+              "n_total": 15,
+              "n_undefined": 0,
+              "p90": 38.23461905724588,
+              "q1": 12.359255248610427,
+              "q3": 23.593157899129864,
+              "unit": "raw_px"
+            },
+            "length_relative_error": {
+              "median": -0.40095113751253403,
+              "n_defined": 15,
+              "n_total": 15,
+              "n_undefined": 0,
+              "p90": -0.10501517431588211,
+              "q1": -0.6768140037553169,
+              "q3": -0.3330055574863029,
+              "unit": "ratio"
+            },
+            "n_pairs": 15,
+            "n_videos_with_pairs": 3
+          },
+          "p3_frames": {
+            "geometric_present_frames": 64,
+            "note": "P3 is applied only to frames in which the saved pred_label has at least one positive point; it compares point selection inside candidate-positive frames. It cannot recover FN frames without a predicted positive, and a P3 target frame is not necessarily a geometric present frame (a component of >= 5 points after post-processing).",
+            "target_frames": 64
+          },
+          "presence_pooled": {
+            "fn": 0,
+            "fp": 41,
+            "precision": 0.359375,
+            "recall": 1.0,
+            "tn": 0,
+            "tp": 23
+          },
+          "representations": {
+            "b_obb": {
+              "abs_relative_error_of_successes": {
+                "median": 0.41953455898718756,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.5851915113936745,
+                "q1": 0.41766112940238376,
+                "q3": 0.5230701542412419
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": -0.41953455898718756,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": -0.4165370716515015,
+                "q1": -0.5230701542412419,
+                "q3": -0.41766112940238376
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            },
+            "c_axis": {
+              "abs_relative_error_of_successes": {
+                "median": 0.41953455898718756,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.5851915113936745,
+                "q1": 0.41766112940238376,
+                "q3": 0.5230701542412419
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": -0.41953455898718756,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": -0.4165370716515015,
+                "q1": -0.5230701542412419,
+                "q3": -0.41766112940238376
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            },
+            "d_bestframe": {
+              "abs_relative_error_of_successes": {
+                "median": 0.2852025746232541,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": 0.5098630920493777,
+                "q1": 0.26850105805481217,
+                "q3": 0.42561539801458137
+              },
+              "denominators": {
+                "evaluable": 3,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 3,
+                "total": 3
+              },
+              "oracle_relative_error": {
+                "median": -0.5660282214059087,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": -0.3377531547293615,
+                "q1": -0.660516155181402,
+                "q3": -0.42335630473306674
+              },
+              "relative_error_of_successes": {
+                "median": -0.2852025746232541,
+                "n_defined": 3,
+                "n_total": 3,
+                "n_undefined": 0,
+                "p90": -0.25848014811374703,
+                "q1": -0.42561539801458137,
+                "q3": -0.26850105805481217
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 3,
+                "tau_rel": 0.1
+              }
+            }
+          }
+        }
+      },
+      "videos": {
+        "analysed": 3,
+        "empty_no_window": 0,
+        "input_failure": 0,
+        "listed": 3
+      }
+    },
+    "validation": {
+      "gt_side": {
+        "bbox_consistency": {
+          "iou_video_median": {
+            "median": 0.7191117217566669,
+            "n_defined": 18,
+            "n_total": 18,
+            "n_undefined": 0,
+            "p90": 0.8698704023041359,
+            "q1": 0.565290135443625,
+            "q3": 0.823705067732494
+          },
+          "long_side_relative_difference_video_median": {
+            "median": -0.0597051873589185,
+            "n_defined": 18,
+            "n_total": 18,
+            "n_undefined": 0,
+            "p90": 0.019709832781168335,
+            "q1": -0.1539598268217749,
+            "q3": -0.008950951583248545
+          },
+          "n_frames_compared_total": 287,
+          "n_videos_compared": 18,
+          "n_videos_without_compared_frames": 0
+        },
+        "e_pseudo3d_reference": {
+          "failures_by_reason": {},
+          "n_videos": 18,
+          "n_without_gt_points": 0,
+          "note": "reference only; not mm and not a bone length",
+          "unit": "pseudo3d_units",
+          "value_pseudo3d_units": {
+            "median": 73.13874054382008,
+            "n_defined": 18,
+            "n_total": 18,
+            "n_undefined": 0,
+            "p90": 108.79383633101666,
+            "q1": 57.36601389321662,
+            "q3": 91.03684944196372
+          }
+        },
+        "multiple_instances": {
+          "m1_m2_length_diff_over_10pct_frames": 37,
+          "multi_instance_frames": 37,
+          "n_videos": 18,
+          "n_videos_with_multi_instance_frames": 8,
+          "share_of_multi_instance_frames": 1.0
+        },
+        "note": "GT-side, arm-invariant descriptive quantities of this group (the S5-17 supplement items)"
+      },
+      "input": {
+        "evaluable": 18,
+        "minimum": 16,
+        "modes_entirely_excluded": 0,
+        "suspended": false
+      },
+      "postprocess": {
+        "P0": {
+          "detection_pooled": {
+            "fn": 167,
+            "fp": 5017,
+            "precision": 0.030344027831465017,
+            "recall": 0.4845679012345679,
+            "tp": 157
+          },
+          "fp_classes_pooled": {
+            "gt_absent_frame_share_of_fp": 0.616219826967418,
+            "gt_absent_frame_share_of_pred_valid": 0.5967903331675031,
+            "gt_frame_far_share_of_fp": 0.38140705431512084,
+            "gt_frame_far_share_of_pred_valid": 0.36938123873315765,
+            "gt_near_share_of_fp": 0.002373118717461173,
+            "gt_near_share_of_pred_valid": 0.002298293965985249,
+            "gt_scale_undefined_share_of_fp": 0.0,
+            "gt_scale_undefined_share_of_pred_valid": 0.0,
+            "ignore_share_of_pred_all": 0.009489102380941227,
+            "n_fp": 1023969,
+            "n_gt_absent_frame": 630990,
+            "n_gt_frame_far": 390549,
+            "n_gt_near": 2430,
+            "n_gt_scale_undefined": 0,
+            "n_pred_all": 1067435,
+            "n_pred_ignore": 10129,
+            "n_pred_valid": 1057306
+          },
+          "matched_pairs": {
+            "abs_length_relative_error": {
+              "median": 0.5107924628332631,
+              "n_defined": 155,
+              "n_total": 157,
+              "n_undefined": 2,
+              "p90": 1.2346461963273483,
+              "q1": 0.20600214650247542,
+              "q3": 0.7900059833103581,
+              "unit": "ratio"
+            },
+            "axis_angle_error_deg": {
+              "median": 7.673443952458072,
+              "n_defined": 155,
+              "n_total": 157,
+              "n_undefined": 2,
+              "p90": 34.0003206349316,
+              "q1": 2.9791993790995677,
+              "q3": 19.33308504872446,
+              "unit": "deg"
+            },
+            "center_error": {
+              "median": 5.030989327581384,
+              "n_defined": 157,
+              "n_total": 157,
+              "n_undefined": 0,
+              "p90": 17.6834020693507,
+              "q1": 2.2107381548616805,
+              "q3": 9.24916972870858,
+              "unit": "raw_px"
+            },
+            "denominator": "M3-matched GT/prediction instance pairs (conditional on a match)",
+            "endpoint_error_max": {
+              "median": 16.305717147528025,
+              "n_defined": 155,
+              "n_total": 157,
+              "n_undefined": 2,
+              "p90": 43.493704714597676,
+              "q1": 8.100002287033858,
+              "q3": 33.257854083114886,
+              "unit": "raw_px"
+            },
+            "endpoint_error_mean": {
+              "median": 12.008793271725496,
+              "n_defined": 155,
+              "n_total": 157,
+              "n_undefined": 2,
+              "p90": 33.83629926115606,
+              "q1": 5.7274399626765975,
+              "q3": 24.811934922620843,
+              "unit": "raw_px"
+            },
+            "length_relative_error": {
+              "median": -0.2091925952865785,
+              "n_defined": 155,
+              "n_total": 157,
+              "n_undefined": 2,
+              "p90": 1.2346461963273483,
+              "q1": -0.6347829372612304,
+              "q3": 0.18817194277308533,
+              "unit": "ratio"
+            },
+            "n_pairs": 157,
+            "n_videos_with_pairs": 17
+          },
+          "presence_pooled": {
+            "fn": 0,
+            "fp": 483,
+            "precision": 0.37272727272727274,
+            "recall": 1.0,
+            "tn": 0,
+            "tp": 287
+          },
+          "representations": {
+            "b_obb": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.565223298204286,
+                "q1": 0.913162705060682,
+                "q3": 3.745070736715645
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.565223298204286,
+                "q1": 0.913162705060682,
+                "q3": 3.745070736715645
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            },
+            "c_axis": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.565223298204286,
+                "q1": 0.913162705060682,
+                "q3": 3.745070736715645
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.565223298204286,
+                "q1": 0.913162705060682,
+                "q3": 3.745070736715645
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            },
+            "d_bestframe": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9838701500430993,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.184242500973004,
+                "q1": 1.375504851528484,
+                "q3": 3.3721093692723
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": {
+                "median": 0.6327659534860093,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 2.4874661284527075,
+                "q1": 0.10022941366906095,
+                "q3": 2.044615035592108
+              },
+              "relative_error_of_successes": {
+                "median": 1.9838701500430993,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.184242500973004,
+                "q1": 1.375504851528484,
+                "q3": 3.3721093692723
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            }
+          }
+        },
+        "P1": {
+          "detection_pooled": {
+            "fn": 290,
+            "fp": 736,
+            "precision": 0.04415584415584416,
+            "recall": 0.10493827160493827,
+            "tp": 34
+          },
+          "fp_classes_pooled": {
+            "gt_absent_frame_share_of_fp": 0.6168124817300566,
+            "gt_absent_frame_share_of_pred_valid": 0.5989966852476315,
+            "gt_frame_far_share_of_fp": 0.3802717091218321,
+            "gt_frame_far_share_of_pred_valid": 0.36928807377331224,
+            "gt_near_share_of_fp": 0.0029158091481112937,
+            "gt_near_share_of_pred_valid": 0.002831589934163742,
+            "gt_scale_undefined_share_of_fp": 0.0,
+            "gt_scale_undefined_share_of_pred_valid": 0.0,
+            "ignore_share_of_pred_all": 0.0126845674634687,
+            "n_fp": 677342,
+            "n_gt_absent_frame": 417793,
+            "n_gt_frame_far": 257574,
+            "n_gt_near": 1975,
+            "n_gt_scale_undefined": 0,
+            "n_pred_all": 706449,
+            "n_pred_ignore": 8961,
+            "n_pred_valid": 697488
+          },
+          "matched_pairs": {
+            "abs_length_relative_error": {
+              "median": 1.220588328213221,
+              "n_defined": 33,
+              "n_total": 34,
+              "n_undefined": 1,
+              "p90": 3.1456850806185153,
+              "q1": 0.5067166879811572,
+              "q3": 2.13150720879865,
+              "unit": "ratio"
+            },
+            "axis_angle_error_deg": {
+              "median": 16.72115248967459,
+              "n_defined": 33,
+              "n_total": 34,
+              "n_undefined": 1,
+              "p90": 48.47060051769659,
+              "q1": 9.82645052422379,
+              "q3": 22.245310756312083,
+              "unit": "deg"
+            },
+            "center_error": {
+              "median": 15.25446330827307,
+              "n_defined": 34,
+              "n_total": 34,
+              "n_undefined": 0,
+              "p90": 26.345888993342637,
+              "q1": 8.204576308313822,
+              "q3": 21.438118323946146,
+              "unit": "raw_px"
+            },
+            "denominator": "M3-matched GT/prediction instance pairs (conditional on a match)",
+            "endpoint_error_max": {
+              "median": 41.09319213384997,
+              "n_defined": 33,
+              "n_total": 34,
+              "n_undefined": 1,
+              "p90": 58.83981744684812,
+              "q1": 35.745770139005586,
+              "q3": 49.53606217431759,
+              "unit": "raw_px"
+            },
+            "endpoint_error_mean": {
+              "median": 32.611205430696415,
+              "n_defined": 33,
+              "n_total": 34,
+              "n_undefined": 1,
+              "p90": 46.4581007589555,
+              "q1": 27.76663797360858,
+              "q3": 42.1673515830843,
+              "unit": "raw_px"
+            },
+            "length_relative_error": {
+              "median": 1.220588328213221,
+              "n_defined": 33,
+              "n_total": 34,
+              "n_undefined": 1,
+              "p90": 3.1456850806185153,
+              "q1": 0.5067166879811572,
+              "q3": 2.13150720879865,
+              "unit": "ratio"
+            },
+            "n_pairs": 34,
+            "n_videos_with_pairs": 7
+          },
+          "presence_pooled": {
+            "fn": 0,
+            "fp": 483,
+            "precision": 0.37272727272727274,
+            "recall": 1.0,
+            "tn": 0,
+            "tp": 287
+          },
+          "representations": {
+            "b_obb": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.565223298204286,
+                "q1": 0.913162705060682,
+                "q3": 3.745070736715645
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.565223298204286,
+                "q1": 0.913162705060682,
+                "q3": 3.745070736715645
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            },
+            "c_axis": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.565223298204286,
+                "q1": 0.913162705060682,
+                "q3": 3.745070736715645
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.565223298204286,
+                "q1": 0.913162705060682,
+                "q3": 3.745070736715645
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            },
+            "d_bestframe": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9838701500430993,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.184242500973004,
+                "q1": 1.375504851528484,
+                "q3": 3.3721093692723
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": {
+                "median": 0.6327659534860093,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 2.4874661284527075,
+                "q1": 0.10022941366906095,
+                "q3": 2.044615035592108
+              },
+              "relative_error_of_successes": {
+                "median": 1.9838701500430993,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.184242500973004,
+                "q1": 1.375504851528484,
+                "q3": 3.3721093692723
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            }
+          }
+        },
+        "P1+P2": {
+          "detection_pooled": {
+            "fn": 294,
+            "fp": 661,
+            "precision": 0.04341534008683068,
+            "recall": 0.09259259259259259,
+            "tp": 30
+          },
+          "fp_classes_pooled": {
+            "gt_absent_frame_share_of_fp": 0.6123443854863831,
+            "gt_absent_frame_share_of_pred_valid": 0.5949581215025054,
+            "gt_frame_far_share_of_fp": 0.38491858716059685,
+            "gt_frame_far_share_of_pred_valid": 0.37398961266961706,
+            "gt_near_share_of_fp": 0.002737027353020063,
+            "gt_near_share_of_pred_valid": 0.002659315070163247,
+            "gt_scale_undefined_share_of_fp": 0.0,
+            "gt_scale_undefined_share_of_pred_valid": 0.0,
+            "ignore_share_of_pred_all": 0.013187398207091328,
+            "n_fp": 637553,
+            "n_gt_absent_frame": 390402,
+            "n_gt_frame_far": 245406,
+            "n_gt_near": 1745,
+            "n_gt_scale_undefined": 0,
+            "n_pred_all": 664953,
+            "n_pred_ignore": 8769,
+            "n_pred_valid": 656184
+          },
+          "matched_pairs": {
+            "abs_length_relative_error": {
+              "median": 1.2440181084034334,
+              "n_defined": 29,
+              "n_total": 30,
+              "n_undefined": 1,
+              "p90": 3.204540044691824,
+              "q1": 0.5543830215018893,
+              "q3": 2.2562073236580886,
+              "unit": "ratio"
+            },
+            "axis_angle_error_deg": {
+              "median": 16.134523987276626,
+              "n_defined": 29,
+              "n_total": 30,
+              "n_undefined": 1,
+              "p90": 47.34134679971883,
+              "q1": 9.82645052422379,
+              "q3": 21.51064101599005,
+              "unit": "deg"
+            },
+            "center_error": {
+              "median": 15.841299549279519,
+              "n_defined": 30,
+              "n_total": 30,
+              "n_undefined": 0,
+              "p90": 27.523878234646627,
+              "q1": 8.73037496124357,
+              "q3": 21.438118323946146,
+              "unit": "raw_px"
+            },
+            "denominator": "M3-matched GT/prediction instance pairs (conditional on a match)",
+            "endpoint_error_max": {
+              "median": 41.09319213384997,
+              "n_defined": 29,
+              "n_total": 30,
+              "n_undefined": 1,
+              "p90": 59.10531192562633,
+              "q1": 35.97097363536231,
+              "q3": 48.99191845911401,
+              "unit": "raw_px"
+            },
+            "endpoint_error_mean": {
+              "median": 31.51335847003021,
+              "n_defined": 29,
+              "n_total": 30,
+              "n_undefined": 1,
+              "p90": 44.02018275410358,
+              "q1": 27.76663797360858,
+              "q3": 39.12938629646126,
+              "unit": "raw_px"
+            },
+            "length_relative_error": {
+              "median": 1.2440181084034334,
+              "n_defined": 29,
+              "n_total": 30,
+              "n_undefined": 1,
+              "p90": 3.204540044691824,
+              "q1": 0.5543830215018893,
+              "q3": 2.2562073236580886,
+              "unit": "ratio"
+            },
+            "n_pairs": 30,
+            "n_videos_with_pairs": 6
+          },
+          "presence_pooled": {
+            "fn": 23,
+            "fp": 427,
+            "precision": 0.38205499276411,
+            "recall": 0.9198606271777003,
+            "tn": 56,
+            "tp": 264
+          },
+          "representations": {
+            "b_obb": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9200398224125,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.5276624715833025,
+                "q1": 0.8080467849555545,
+                "q3": 3.7491819239175346
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 1.9200398224125,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.5276624715833025,
+                "q1": 0.8080467849555545,
+                "q3": 3.7491819239175346
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            },
+            "c_axis": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9200398224125,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.5276624715833025,
+                "q1": 0.8080467849555545,
+                "q3": 3.7491819239175346
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 1.9200398224125,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.5276624715833025,
+                "q1": 0.8080467849555545,
+                "q3": 3.7491819239175346
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            },
+            "d_bestframe": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9838701500430993,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 3.71893408933667,
+                "q1": 1.0822882101652846,
+                "q3": 3.1033367223128927
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": {
+                "median": 1.4254606636912828,
+                "n_defined": 13,
+                "n_total": 18,
+                "n_undefined": 5,
+                "p90": 2.6070598133129868,
+                "q1": 0.4891635032429022,
+                "q3": 2.088878606423943
+              },
+              "relative_error_of_successes": {
+                "median": 1.9838701500430993,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 3.71893408933667,
+                "q1": 1.0822882101652846,
+                "q3": 3.1033367223128927
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 1,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            }
+          }
+        },
+        "P2": {
+          "detection_pooled": {
+            "fn": 170,
+            "fp": 4492,
+            "precision": 0.03314679294016358,
+            "recall": 0.47530864197530864,
+            "tp": 154
+          },
+          "fp_classes_pooled": {
+            "gt_absent_frame_share_of_fp": 0.6123329298624623,
+            "gt_absent_frame_share_of_pred_valid": 0.5923562850968508,
+            "gt_frame_far_share_of_fp": 0.3852585022548404,
+            "gt_frame_far_share_of_pred_valid": 0.3726898947749108,
+            "gt_near_share_of_fp": 0.002408567882697228,
+            "gt_near_share_of_pred_valid": 0.002329991176072433,
+            "gt_scale_undefined_share_of_fp": 0.0,
+            "gt_scale_undefined_share_of_pred_valid": 0.0,
+            "ignore_share_of_pred_all": 0.009862039074416325,
+            "n_fp": 979005,
+            "n_gt_absent_frame": 599477,
+            "n_gt_frame_far": 377170,
+            "n_gt_near": 2358,
+            "n_gt_scale_undefined": 0,
+            "n_pred_all": 1022101,
+            "n_pred_ignore": 10080,
+            "n_pred_valid": 1012021
+          },
+          "matched_pairs": {
+            "abs_length_relative_error": {
+              "median": 0.5087545754072101,
+              "n_defined": 152,
+              "n_total": 154,
+              "n_undefined": 2,
+              "p90": 1.2416751303844122,
+              "q1": 0.20759737089452696,
+              "q3": 0.787880674453481,
+              "unit": "ratio"
+            },
+            "axis_angle_error_deg": {
+              "median": 7.985789283261373,
+              "n_defined": 152,
+              "n_total": 154,
+              "n_undefined": 2,
+              "p90": 34.509298631385285,
+              "q1": 3.071275694712488,
+              "q3": 19.48686429509268,
+              "unit": "deg"
+            },
+            "center_error": {
+              "median": 5.079429753445831,
+              "n_defined": 154,
+              "n_total": 154,
+              "n_undefined": 0,
+              "p90": 17.91117896066605,
+              "q1": 2.213849569511178,
+              "q3": 9.269541811828304,
+              "unit": "raw_px"
+            },
+            "denominator": "M3-matched GT/prediction instance pairs (conditional on a match)",
+            "endpoint_error_max": {
+              "median": 16.41742108373272,
+              "n_defined": 152,
+              "n_total": 154,
+              "n_undefined": 2,
+              "p90": 43.52662793443246,
+              "q1": 8.11086499151495,
+              "q3": 33.53224765672053,
+              "unit": "raw_px"
+            },
+            "endpoint_error_mean": {
+              "median": 12.012932039773982,
+              "n_defined": 152,
+              "n_total": 154,
+              "n_undefined": 2,
+              "p90": 33.91039717304846,
+              "q1": 5.759321811548418,
+              "q3": 24.95900801148964,
+              "unit": "raw_px"
+            },
+            "length_relative_error": {
+              "median": -0.20600214650247542,
+              "n_defined": 152,
+              "n_total": 154,
+              "n_undefined": 2,
+              "p90": 1.2416751303844122,
+              "q1": -0.6208167007014884,
+              "q3": 0.1968993778801286,
+              "unit": "ratio"
+            },
+            "n_pairs": 154,
+            "n_videos_with_pairs": 17
+          },
+          "presence_pooled": {
+            "fn": 1,
+            "fp": 483,
+            "precision": 0.3719115734720416,
+            "recall": 0.9965156794425087,
+            "tn": 0,
+            "tp": 286
+          },
+          "representations": {
+            "b_obb": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.526401249537664,
+                "q1": 0.8028569209585031,
+                "q3": 3.745070736715645
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.526401249537664,
+                "q1": 0.8028569209585031,
+                "q3": 3.745070736715645
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            },
+            "c_axis": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.526401249537664,
+                "q1": 0.8028569209585031,
+                "q3": 3.745070736715645
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 1.9235987263089154,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 4.526401249537664,
+                "q1": 0.8028569209585031,
+                "q3": 3.745070736715645
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            },
+            "d_bestframe": {
+              "abs_relative_error_of_successes": {
+                "median": 1.9838701500430993,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 3.71893408933667,
+                "q1": 1.375504851528484,
+                "q3": 3.1033367223128927
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": {
+                "median": 0.6327659534860093,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 2.4874661284527075,
+                "q1": 0.10022941366906095,
+                "q3": 2.044615035592108
+              },
+              "relative_error_of_successes": {
+                "median": 1.9838701500430993,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 3.71893408933667,
+                "q1": 1.375504851528484,
+                "q3": 3.1033367223128927
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 0,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            }
+          }
+        },
+        "P3": {
+          "detection_pooled": {
+            "fn": 182,
+            "fp": 3323,
+            "precision": 0.04098124098124098,
+            "recall": 0.4382716049382716,
+            "tp": 142
+          },
+          "fp_classes_pooled": {
+            "gt_absent_frame_share_of_fp": 0.6738403867500501,
+            "gt_absent_frame_share_of_pred_valid": 0.6360757862913615,
+            "gt_frame_far_share_of_fp": 0.32470990713388853,
+            "gt_frame_far_share_of_pred_valid": 0.30651191819019863,
+            "gt_near_share_of_fp": 0.0014497061160614092,
+            "gt_near_share_of_pred_valid": 0.001368459023527189,
+            "gt_scale_undefined_share_of_fp": 0.0,
+            "gt_scale_undefined_share_of_pred_valid": 0.0,
+            "ignore_share_of_pred_all": 0.013839638622247318,
+            "n_fp": 164861,
+            "n_gt_absent_frame": 111090,
+            "n_gt_frame_far": 53532,
+            "n_gt_near": 239,
+            "n_gt_scale_undefined": 0,
+            "n_pred_all": 177100,
+            "n_pred_ignore": 2451,
+            "n_pred_valid": 174649
+          },
+          "matched_pairs": {
+            "abs_length_relative_error": {
+              "median": 0.5124043849580141,
+              "n_defined": 142,
+              "n_total": 142,
+              "n_undefined": 0,
+              "p90": 0.9060131597649195,
+              "q1": 0.27663654853888303,
+              "q3": 0.8274827253826856,
+              "unit": "ratio"
+            },
+            "axis_angle_error_deg": {
+              "median": 7.414222295243804,
+              "n_defined": 142,
+              "n_total": 142,
+              "n_undefined": 0,
+              "p90": 34.570985491245025,
+              "q1": 2.6398424676981294,
+              "q3": 18.936390026575538,
+              "unit": "deg"
+            },
+            "center_error": {
+              "median": 4.248945413502193,
+              "n_defined": 142,
+              "n_total": 142,
+              "n_undefined": 0,
+              "p90": 16.51475510074656,
+              "q1": 2.174358436966768,
+              "q3": 8.18484332979317,
+              "unit": "raw_px"
+            },
+            "denominator": "M3-matched GT/prediction instance pairs (conditional on a match)",
+            "endpoint_error_max": {
+              "median": 12.471934601550501,
+              "n_defined": 142,
+              "n_total": 142,
+              "n_undefined": 0,
+              "p90": 38.75825683117103,
+              "q1": 6.405311152032865,
+              "q3": 23.839836379674825,
+              "unit": "raw_px"
+            },
+            "endpoint_error_mean": {
+              "median": 9.033891896393612,
+              "n_defined": 142,
+              "n_total": 142,
+              "n_undefined": 0,
+              "p90": 31.078032452725548,
+              "q1": 4.480643721941644,
+              "q3": 17.44695187365503,
+              "unit": "raw_px"
+            },
+            "length_relative_error": {
+              "median": -0.456891086342358,
+              "n_defined": 142,
+              "n_total": 142,
+              "n_undefined": 0,
+              "p90": 0.2749680083466472,
+              "q1": -0.7526518645071485,
+              "q3": -0.14199231056040712,
+              "unit": "ratio"
+            },
+            "n_pairs": 142,
+            "n_videos_with_pairs": 13
+          },
+          "p3_frames": {
+            "geometric_present_frames": 770,
+            "note": "P3 is applied only to frames in which the saved pred_label has at least one positive point; it compares point selection inside candidate-positive frames. It cannot recover FN frames without a predicted positive, and a P3 target frame is not necessarily a geometric present frame (a component of >= 5 points after post-processing).",
+            "target_frames": 770
+          },
+          "presence_pooled": {
+            "fn": 0,
+            "fp": 483,
+            "precision": 0.37272727272727274,
+            "recall": 1.0,
+            "tn": 0,
+            "tp": 287
+          },
+          "representations": {
+            "b_obb": {
+              "abs_relative_error_of_successes": {
+                "median": 0.43796926145476356,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 0.7632077469036195,
+                "q1": 0.2545877657946346,
+                "q3": 0.620706521552467
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 0.2553649050198963,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 0.7632077469036195,
+                "q1": -0.22307221701195262,
+                "q3": 0.44214427578727855
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 1,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            },
+            "c_axis": {
+              "abs_relative_error_of_successes": {
+                "median": 0.43796926145476356,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 0.7632077469036195,
+                "q1": 0.2545877657946346,
+                "q3": 0.620706521552467
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": null,
+              "relative_error_of_successes": {
+                "median": 0.2553649050198963,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 0.7632077469036195,
+                "q1": -0.22307221701195262,
+                "q3": 0.44214427578727855
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 1,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            },
+            "d_bestframe": {
+              "abs_relative_error_of_successes": {
+                "median": 0.2794893437152175,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 0.5336515220745859,
+                "q1": 0.12360134511968926,
+                "q3": 0.4845337074634051
+              },
+              "denominators": {
+                "evaluable": 18,
+                "input_unevaluable": 0,
+                "input_unevaluable_by_reason": {},
+                "method_failure": 0,
+                "method_failure_by_reason": {},
+                "method_failure_rate_of_evaluable": 0.0,
+                "success": 18,
+                "total": 18
+              },
+              "oracle_relative_error": {
+                "median": -0.316644874455582,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 0.9115994152944926,
+                "q1": -0.5357927695374708,
+                "q3": 0.09051562623202702
+              },
+              "relative_error_of_successes": {
+                "median": -0.04276647669860237,
+                "n_defined": 18,
+                "n_total": 18,
+                "n_undefined": 0,
+                "p90": 0.29254126418754317,
+                "q1": -0.41937204492106267,
+                "q3": 0.15168281518817744
+              },
+              "within_tau_rel_diagnostic": {
+                "count": 4,
+                "note": "diagnostic, not T_FL",
+                "of_evaluable": 18,
+                "tau_rel": 0.1
+              }
+            }
+          }
+        }
+      },
+      "videos": {
+        "analysed": 18,
+        "empty_no_window": 0,
+        "input_failure": 0,
+        "listed": 18
+      }
+    }
+  }
+}
