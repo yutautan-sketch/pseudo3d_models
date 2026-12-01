@@ -119,7 +119,21 @@ case "\${script}" in
   *) echo "\${script} \$*" >> "${W}/unexpected.txt"; exit 3 ;;
 esac
 EOF
-chmod +x "${T}/bin/python"
+REAL_LN="$(command -v ln)"
+REAL_MKDIR="$(command -v mkdir)"
+cat > "${T}/bin/ln" <<EOF
+#!/usr/bin/env bash
+# fake ln: fails with an OS-like message naming the private path when the case says so (report 365.2 AGG-R1)
+if [[ -e "${W}/ln_fail.txt" ]]; then echo "ln: failed to create symbolic link '\${@: -1}': Permission denied" >&2; exit 1; fi
+exec "${REAL_LN}" "\$@"
+EOF
+cat > "${T}/bin/mkdir" <<EOF
+#!/usr/bin/env bash
+# fake mkdir: fails on the private subdirectories when the case says so, naming the path
+if [[ -e "${W}/mkdir_fail.txt" && "\$*" == *PRIVATEMARK*/targets* ]]; then echo "mkdir: cannot create directory '\${@: -1}': No space left" >&2; exit 1; fi
+exec "${REAL_MKDIR}" "\$@"
+EOF
+chmod +x "${T}/bin/python" "${T}/bin/ln" "${T}/bin/mkdir"
 (cd "${M}" && printf '.tmp/\ndocs/\n__pycache__/\n' > .gitignore && git init -q && git add -A \
   && git -c user.name=t -c user.email=t@t commit -qm r && git tag "${RB_REV}") || exit 1
 
@@ -222,7 +236,27 @@ left=0
 for g in "${PGIDS[@]}"; do left=$((left + $(ps -eo pgid= | awk -v g="${g}" '$1 == g' | wc -l))); done
 result step_time_limit:no_group_left test "${left}" == 0
 
-# 4 the production values
+# 4 report 365.2 AGG-R1: private OS errors never reach the shared output
+fresh
+touch "${W}/mkdir_fail.txt"
+go s19_11
+rm -f "${W}/mkdir_fail.txt"
+result r1:private_subdirectory_fails:stopped_nothing_run bash -c "[[ ${RC} == 1 && ! -e '${W}/calls.txt' ]] \
+  && grep -q '^STOP: cannot create the private subdirectories' '${W}/out.txt'"
+result r1:private_subdirectory_fails:no_private_path_shared shared_clean
+result r1:private_subdirectory_fails:kept_privately bash -c "grep -q 'No space left' '${PRIVD}/outer_stderr_DO_NOT_SHARE.txt'"
+fresh
+touch "${W}/ln_fail.txt"
+go s19_11
+rm -f "${W}/ln_fail.txt"
+result r1:link_fails:stopped_no_diagnosis bash -c "[[ ${RC} == 1 && \$(calls geometry) == 0 ]] && grep -q '^STOP: cannot link s519_C0_seed42' '${W}/out.txt'"
+result r1:link_fails:no_private_path_shared shared_clean
+result r1:link_fails:kept_privately bash -c "grep -q 'failed to create symbolic link' '${PRIVD}/outer_stderr_DO_NOT_SHARE.txt'"
+fresh
+go s19_11
+result r1:normal_run_private_error_file_read_only bash -c "[[ ${RC} == 0 && -f '${PRIVD}/outer_stderr_DO_NOT_SHARE.txt' && ! -w '${PRIVD}/outer_stderr_DO_NOT_SHARE.txt' ]]"
+
+# 5 the production values
 result production:values bash -c "grep -qx 'INTERMEDIATE_ROOT=\"/mnt/data/3d_projects/pseudo3d_dataset/pseudo3d_outputs/260711\"   # as S5-18 (report 363: inherited)' '${RUN}' \
   && grep -qx 'INTERMEDIATE_SUFFIX=\"_ts448_oym96_corr.h5\"' '${RUN}' && grep -q '^COORDINATE_MODE=\"pixel\" ' '${RUN}' \
   && grep -qx 'SPLIT_MANIFEST_PIN=\"s5_16_bprime\"' '${RUN}' && grep -qx 'GRACE_SECONDS=60' '${RUN}'"

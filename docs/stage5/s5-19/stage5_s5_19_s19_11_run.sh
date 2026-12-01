@@ -24,7 +24,10 @@
 # Private: the run links, the geometry records, the comparison's private result and every child's output under
 # PRIVATE_BASE/s5_19_s19_11/<session name>/. Report 363.3: no video, image, decodable data, weights, video
 # identity, file name or path in anything shared. The finalization (protection, hashes) failing makes the exit
-# non-zero (as the formal launcher, report 357.2 FORMAL-R2).
+# non-zero (as the formal launcher, report 357.2 FORMAL-R2). Once the private directory exists, the script's own
+# error output (mkdir, ln, redirections: OS messages name private paths) goes to its private error file only
+# (report 365.2 AGG-R1); the shared output carries fixed reasons and shared run names only. STEP_LIMIT_SECONDS is
+# the limit of ONE step (one diagnosis, the comparison, the window report or the tables), not of the whole run.
 #
 #   cd /mnt/data/3d_projects/models/Stage5
 #   bash ../docs/stage5/s5-19/stage5_s5_19_s19_11_run.sh s19_11 > ../.tmp/<log> 2>&1; echo "exit=$?" >> ../.tmp/<log>
@@ -73,7 +76,10 @@ finish() {
   local rc=$? failed=()
   trap - EXIT INT TERM HUP
   if [[ -n "${S7_PID}" ]]; then echo "stopping the step group ${S7_PID}: left $(s7_stop "${S7_PID}" "${GRACE_SECONDS}")"; fi
-  if [[ -n "${PRIV}" && -d "${PRIV}" ]]; then chmod -R a-w "${PRIV}/logs" "${PRIV}/geometry" "${PRIV}/compare" "${PRIV}/window" 2>/dev/null || failed+=("private_read_only"); fi
+  if [[ -n "${PRIV}" && -d "${PRIV}" ]]; then
+    chmod -R a-w "${PRIV}/logs" "${PRIV}/geometry" "${PRIV}/compare" "${PRIV}/window" "${PRIV}/outer_stderr_DO_NOT_SHARE.txt" \
+      2>/dev/null || failed+=("private_read_only")
+  fi
   if [[ -n "${SESSION}" && -d "${SESSION}" ]]; then
     chmod -R a-w "${SESSION}" || failed+=("session_read_only")
     echo "== session files ($(date -u +%Y-%m-%dT%H:%M:%SZ), exit ${rc})"
@@ -104,6 +110,11 @@ mkdir "${SESSION}" || { SESSION=""; fail "session directory exists; refusing to 
 mkdir -p -m 700 "${PRIVATE_BASE}/s5_19_s19_11" 2>/dev/null || fail "cannot create the private root"
 PRIV="${PRIVATE_BASE}/s5_19_s19_11/${STAMP}"
 mkdir -m 700 "${PRIV}" 2>/dev/null || { PRIV=""; fail "cannot create the private directory, or it exists"; }
+# report 365.2 AGG-R1: from here on, every error output of this script (an OS message names private paths) goes to a
+# private file only; the shared output gets fixed reasons. If that file cannot be opened, nothing is shown either.
+exec 2>/dev/null
+exec 2>> "${PRIV}/outer_stderr_DO_NOT_SHARE.txt"
+[[ -f "${PRIV}/outer_stderr_DO_NOT_SHARE.txt" ]] || fail "cannot open the private error file"
 mkdir -m 700 "${PRIV}/runs" "${PRIV}/geometry" "${PRIV}/compare" "${PRIV}/window" "${PRIV}/logs" "${PRIV}/targets" \
   || fail "cannot create the private subdirectories"
 mkdir "${SESSION}/geometry" || fail "cannot create the shared geometry directory"
