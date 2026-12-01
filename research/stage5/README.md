@@ -20,3 +20,5 @@
 | [s5-18](s5-18/README.md) | CE対CE＋Diceのparity・T案照合・幾何診断・比較（採否）の共有JSON |
 | [s5-19](s5-19/README.md) | 動画内Context（27 run）の比較判定・退化と補助bestの表・window不一致・run対応表・幾何診断の共有JSON |
 | [s5-19既存根拠](../../docs/stage5/s5-19/stage5_s5_19_0_receipt.md) | R-1/R-2共有JSON、R-3の2実行記録。提出時の相対構造とハッシュを維持するためdocs/stage5/s5-19/references/に配置。本番検証結果ではない |
+
+S5-19は2026-12-02に完了・クローズ（[管理回答§373](../../docs/stage5/s5-19/stage5_s5_19_report_to_policy_chat.md)）。共有結果の内容・hashは不変。

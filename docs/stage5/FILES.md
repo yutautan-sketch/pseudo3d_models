@@ -2,7 +2,7 @@
 
 ## 全体管理・共通資料
 
-- `s5-19/stage5_s5_19_summary_report.md`: S5-19 summary report -- under the pre-fixed rules all 8 context conditions (Mean / Self-Attention, 4 positions) were rejected for non-deterioration and C0 (no context) is kept; C1-1 met the improvement conditions but not non-deterioration; execution paths (seed 42 M-1, seeds 100 / 200 geometry memo) and provenance, time / resource record, required reports, limits, hand-over to S5-20. Shared aggregates in research/stage5/s5-19.
+- `s5-19/stage5_s5_19_summary_report.md`: S5-19 summary report (closed 2026-12-02, report section 373) -- under the pre-fixed rules all 8 context conditions (Mean / Self-Attention, 4 positions) were rejected for non-deterioration and C0 (no context) is kept; C1-1 met the improvement conditions but not non-deterioration; execution paths (seed 42 M-1, seeds 100 / 200 geometry memo) and provenance, time / resource record, required reports, limits, hand-over to S5-20. Shared aggregates in research/stage5/s5-19.
 - `s5-18/stage5_s5_18_summary_report.md`: S5-18 summary report (S18-6) -- CE + Dice improved several metrics over CE but did not meet the pre-fixed overall criterion (machine decision keep_ce); S5-19 starts with CE as the base loss, comparison conditions, paired results per fixed epoch, auxiliary best, limits, execution incidents, shared artifacts, hand-over to S5-19.
 - `s5-18/stage5_s5_18_implementation_management.md`: current S5-18 implementation/validation policy, loss specification (D-042), adoption rules, execution gates and step status.
 - `s5-18/stage5_s5_18_report_to_policy_chat.md`: S5-18 proposals, management decisions, changes, verification and real-machine execution history (S18-5 in chapter 15).
