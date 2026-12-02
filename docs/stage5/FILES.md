@@ -2,6 +2,8 @@
 
 ## 全体管理・共通資料
 
+- `s5-19.1/stage5_s5_19_1_investigation_policy.md`: S5-19.1追加調査の初版ポリシー。目視・補助幾何・特徴利用・必要時のloss再比較、共有境界とS5-20への復帰条件。S5-19の正式判定・クローズとは別管理。
+
 - `s5-19/stage5_s5_19_summary_report.md`: S5-19 summary report (closed 2026-12-02, report section 373) -- under the pre-fixed rules all 8 context conditions (Mean / Self-Attention, 4 positions) were rejected for non-deterioration and C0 (no context) is kept; C1-1 met the improvement conditions but not non-deterioration; execution paths (seed 42 M-1, seeds 100 / 200 geometry memo) and provenance, time / resource record, required reports, limits, hand-over to S5-20. Shared aggregates in research/stage5/s5-19.
 - `s5-18/stage5_s5_18_summary_report.md`: S5-18 summary report (S18-6) -- CE + Dice improved several metrics over CE but did not meet the pre-fixed overall criterion (machine decision keep_ce); S5-19 starts with CE as the base loss, comparison conditions, paired results per fixed epoch, auxiliary best, limits, execution incidents, shared artifacts, hand-over to S5-19.
 - `s5-18/stage5_s5_18_implementation_management.md`: current S5-18 implementation/validation policy, loss specification (D-042), adoption rules, execution gates and step status.
