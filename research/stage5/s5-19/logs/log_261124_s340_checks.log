@@ -1,0 +1,93 @@
+c5fdecfa8fc00f74c84913d16c87795fe2891ec0
+bash -n ok docs/stage5/s5-19/stage5_s5_19_memo_gpu_run.sh
+bash -n ok docs/stage5/s5-19/stage5_s5_19_memo_v3_run.sh
+bash -n ok docs/stage5/s5-19/stage5_s5_19_rb_lib.sh
+== rb_check test
+PASS candidates: a list equal to the files passes (pins = the approved digest)
+PASS candidates refuses: a file changed
+PASS candidates refuses: a file missing
+PASS candidates refuses: a duplicated line
+PASS candidates refuses: the list's own hash, its count, and pins other than the approved digest
+PASS tree: empty diff and status pass; any diff path or status line refuses
+PASS acmp: not recorded yet is not ok
+PASS acmp: a complete run with the expected source set and the listed hashes passes
+PASS acmp refuses: a source missing from the expected set
+PASS acmp refuses: an extra source
+PASS acmp refuses: a source hash not the listed one
+PASS acmp refuses: the summary hash
+PASS acmp refuses: a row not passed
+PASS acmp refuses: sources differing between rows
+PASS acmp refuses: a duplicated case
+PASS acmp refuses: 66 rows
+16 cases, 0 failed
+exit=0
+== memo GPU launcher synthetic test
+PASS launcher copy differs only in the seven limit lines
+PASS all ok: exit 0, end record completed / exit=0 within the total
+PASS order: 27 targets in the fixed order
+PASS aggregate called once with nine of each part (27 names)
+PASS 27 records and the aggregate in a new run directory, made read-only
+PASS MB-P3-1: the three R_B gates ran before the environment gate and any target, their records in this run
+PASS rb_tree got the diff/status made in this run and revision c5333b9; rb_acmp_accepted the accepted summary
+PASS only relative paths printed
+PASS the work tree stays clean (.tmp ignored)
+PASS aggregate not pass -> exit 4, recorded
+PASS a failing target (g2 C1-2) stops everything after it: no capacity, no aggregate, exit 4
+PASS the records made before the stop are kept, read-only
+PASS a target over its limit ends on TERM (rc 124), the run stops
+PASS TERM: the target's child is gone
+PASS TERM ignored -> KILL after the grace (rc 137), the run stops
+PASS KILL: the target's child is gone
+PASS KILL: a process outside the target's group is not signalled
+PASS MB-P3-2: an aggregate ignoring TERM is KILLed within its budget + grace (rc 137), recorded
+PASS aggregate KILL: its child is gone
+PASS MB-P3-1: candidate list / pins not matching -> refused (exit 3), no environment gate, no target; all three gate records kept
+PASS MB-P3-1: the accepted A-CMP record not matching -> refused (exit 3), no target
+PASS MB-P3-2: a gate over its budget ends on TERM (rc 124), refused, no target
+PASS MB-P3-2: an environment gate ignoring TERM is KILLed (rc 137), refused, no target
+PASS env gate KILL: its child is gone
+PASS MB-P3-1: a clean tree whose Stage5 differs from R_B -> refused (exit 3), no target; the diff made now names the file
+PASS MB-P3-2: slow targets: the run stops before a target that would pass the deadline (exit 5), no aggregate
+PASS MB-P3-2: the whole run (end record and wall clock) within the total of 20 s
+PASS less than the gates' time left -> stops before the gates (exit 5), nothing gated, started or aggregated
+PASS an environment different from J-1 refuses the run (exit 3), nothing started (report 330.2)
+PASS a GPU compute process refuses the run (exit 3), nothing gated or started
+PASS an nvidia-smi failure refuses the run (exit 3)
+PASS a dirty work tree refuses the run (exit 3)
+PASS PY unset refused (non-zero)
+PASS an existing run directory of the same second is refused (exit 3), nothing started
+34 cases, 0 failed
+exit=0
+== memo V3 launcher synthetic test
+PASS launcher copy differs only in the six limit lines
+PASS ok: exit 0; the parent got a run id, the approved aggregate SHA-256 and a deadline
+PASS the run id is the one the launcher printed, and only that run's directory is shown (not an older one)
+PASS deadline = TERM limit - margin, and TERM limit + grace stays within the total
+PASS P4 R_B gates: the three ran before the parent, their records (diff/status made now, env) in this run's gate directory
+PASS only relative paths printed
+PASS the work tree stays clean (.tmp ignored)
+PASS a parent that does not pass -> its exit code (4)
+PASS a parent over its limit ends on TERM (rc 124) within the total (grace included)
+PASS TERM: the parent's child in its group is gone
+PASS a parent ignoring TERM is KILLed after the grace (rc 137), within the total
+PASS KILL: the parent's child in its group is gone
+PASS KILL: a process outside the parent's group is not signalled
+PASS less than one condition's time left -> refused before the parent (exit 3)
+PASS P4: candidate list / pins not matching -> refused before the parent (exit 3)
+PASS P4: the accepted A-CMP record not matching -> refused before the parent (exit 3)
+PASS an environment gate ignoring TERM is KILLed (rc 137) and refuses before the parent, within the total
+PASS env gate KILL: its child is gone
+PASS P4: a clean tree whose Stage5 differs from R_B -> refused before the parent (exit 3)
+PASS an environment different from J-1 refuses before the parent (exit 3)
+PASS a GPU compute process refuses before the parent (exit 3)
+PASS an nvidia-smi failure refuses before the parent (exit 3)
+PASS a dirty work tree refuses before the parent (exit 3)
+PASS no approved aggregate SHA-256 -> refused (non-zero), parent not started
+PASS PY unset refused (non-zero)
+25 cases, 0 failed
+exit=0
+== R_B gates at this HEAD (rb_source_gate)
+{"check": "rb_tree", "diff_paths": 0, "ok": true, "problems": [], "status_lines": 0}
+{"check": "rb_candidates", "listed": 104, "ok": true, "problems": [], "unchanged": 104}
+{"cases": 67, "check": "rb_acmp_accepted", "ok": true, "problems": [], "run": "20261124T050828Z", "sources": 76}
+exit=0

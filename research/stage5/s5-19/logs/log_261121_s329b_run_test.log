@@ -1,0 +1,42 @@
+d98e45a280f5f527061232de4ead02901c058eeb
+== memo GPU launcher synthetic test
+PASS launcher copy differs only in the three limit lines
+PASS all targets ok: exit 0, the fixed order g1 -> g2 (with --work) -> capacity
+PASS order: 27 targets in the fixed order
+PASS aggregate called once with nine of each part (27 names)
+PASS 27 records and the aggregate in a new run directory, made read-only
+PASS only relative paths printed
+PASS the work tree stays clean (.tmp ignored)
+PASS aggregate not pass -> exit 4
+bash: 行 1: calls: コマンドが見つかりません
+bash: 1 行: [: =: 単項演算子が予期されます
+FAIL a failing target (g2 C1-2) stops everything after it: no capacity, no aggregate, exit 4
+    | 4bb31323af8be26b92e02949cb7865d4ccf86633acffa7965ebf2ed7ef986e93  .tmp/s5_19_speed/vbg1/20261121T133014Z/g2_C1-2.jsonl
+    | 4bb31323af8be26b92e02949cb7865d4ccf86633acffa7965ebf2ed7ef986e93  .tmp/s5_19_speed/vbg1/20261121T133014Z/g2_C2-1.jsonl
+    | run directory: .tmp/s5_19_speed/vbg1/20261121T133014Z
+    | exit=4
+bash: 行 1: calls: コマンドが見つかりません
+bash: 1 行: [: =: 単項演算子が予期されます
+FAIL a target over its limit ends on TERM (rc 124), the run stops
+    | launcher seconds 3 of 600
+    | 4bb31323af8be26b92e02949cb7865d4ccf86633acffa7965ebf2ed7ef986e93  .tmp/s5_19_speed/vbg1/20261121T133015Z/g1_C0.jsonl
+    | run directory: .tmp/s5_19_speed/vbg1/20261121T133015Z
+    | exit=4
+PASS TERM: the target's child is gone
+bash: 行 1: calls: コマンドが見つかりません
+bash: 1 行: [: =: 単項演算子が予期されます
+FAIL TERM ignored -> KILL after the grace (rc 137), the run stops
+    | 4bb31323af8be26b92e02949cb7865d4ccf86633acffa7965ebf2ed7ef986e93  .tmp/s5_19_speed/vbg1/20261121T133020Z/g2_C2-3.jsonl
+    | 4bb31323af8be26b92e02949cb7865d4ccf86633acffa7965ebf2ed7ef986e93  .tmp/s5_19_speed/vbg1/20261121T133020Z/g2_C2-4.jsonl
+    | run directory: .tmp/s5_19_speed/vbg1/20261121T133020Z
+    | exit=4
+PASS KILL: the target's child is gone
+PASS KILL: a process outside the target's group is not signalled
+PASS the total limit stops before a target would exceed it (exit 5), nothing started or aggregated
+PASS a GPU compute process refuses the run (exit 3), nothing started
+PASS an nvidia-smi failure refuses the run (exit 3)
+PASS a dirty work tree refuses the run (exit 3)
+PASS PY unset refused (non-zero)
+PASS an existing run directory of the same second is refused (exit 3), nothing started
+20 cases, 3 failed
+exit=1

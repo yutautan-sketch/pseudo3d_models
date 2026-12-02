@@ -1,0 +1,147 @@
+93058b3f687e116f4e1f5c41bcbb4efbc102e58e
+364ae8dfbcb73ec73c8ea5d29fff4acf7ad23455ba6487c0fadcd90e1fb836f9  docs/stage5/s5-19/stage5_s5_19_speed_probe.py
+da332b49f4753941cad071babf3f3c1e60b2071ecfea087cc1b779e0b92224d4  docs/stage5/s5-19/stage5_s5_19_speed_probe_run.sh
+6f6e3b0b9241cdf77d497f778ac4cd062f43816cc4238cd3b43205d4f2702318  docs/stage5/s5-19/stage5_s5_19_speed_probe_run_test.sh
+ab9f80ed28eaf3d93d4f6340fe407aa28f3e0cb7e7556009b5a4f9f820d6ef9a  docs/stage5/s5-19/stage5_s5_19_speed_probe_test.py
+PASS config: the fixed trial and main settings are valid; trial is C0+C1-1, 1 video of 3 windows, repeats 1
+PASS config rejects: unknown preset
+PASS config rejects: repeated preset
+PASS config rejects: no preset
+PASS config rejects: m1 not first
+PASS config rejects: verify is not a speed mode
+PASS config rejects: repeated mode
+PASS config rejects: repeats 0
+PASS config rejects: repeats negative
+PASS config rejects: repeats over 10
+PASS config rejects: repeats not int
+PASS config rejects: window under 768
+PASS config rejects: empty video
+PASS config rejects: no video
+PASS config rejects: window not int
+PASS config rejects: budget nan
+PASS config rejects: budget inf
+PASS config rejects: budget 0
+PASS config rejects: profile index out of range
+PASS config rejects: out name
+PASS config rejects: stage
+PASS cli: there is no --allow-shared and no free setting option
+PASS main: wrong output name -> exit 2, no output
+PASS main: main without --trial -> exit 2, no output
+PASS main: trial with --trial -> exit 2, no output
+PASS main: output in a missing directory -> exit 2, no output
+PASS main: an existing output is refused (exit 2) and left unchanged
+PASS gpu gate: another process -> refused (exit 3); no process name or path in the record, stdout or stderr
+PASS gpu gate: nvidia-smi failure -> refused (exit 3)
+PASS gpu gate: a failing nvidia-smi query is reported as a failure entry
+PASS header: schema, run id, fixed config, script/launcher/11 source hashes; no argv, no absolute path
+PASS provenance: an unavailable hash refuses (exit 3, hash_unavailable), never null in the header
+PASS recorder: rows are on disk right after each write (seq numbered)
+PASS recorder: refuses NaN/Inf instead of writing them as numbers
+PASS scrub: path-like tokens removed, long text cut
+PASS none guard: estimate, budget and free memory kept apart; both must fit
+PASS memo: record then verified replay returns the recorded objects, all verified
+PASS memo: wrapping twice keeps one wrapper; no active memo -> plain call
+PASS memo verify: value difference stops (MemoError, error kept on the memo)
+PASS memo verify: dtype difference stops (MemoError, error kept on the memo)
+PASS memo verify: shape difference stops (MemoError, error kept on the memo)
+PASS memo verify: type difference stops (MemoError, error kept on the memo)
+PASS memo verify: tuple length difference stops
+PASS memo verify: device difference is detected by same_output
+PASS memo replay: order difference / overflow / count stop
+PASS memo replay: a passing exception (early stop) is re-raised unchanged, consumed recorded
+PASS check_replays: truncated replay allowed only without require_complete
+PASS check_replays rejects: no regions
+PASS check_replays rejects: region not replayed
+PASS check_replays rejects: region replayed twice
+PASS check_replays rejects: region without records
+PASS check_replays rejects: error kept on the memo
+PASS grads (collected): every trainable parameter present, frozen excluded, equal -> ok
+PASS grads (collected): the SAME parameter missing on both sides -> invalid (not dropped)
+PASS grads (collected): missing on one side only -> invalid
+PASS grads (collected): no backward at all -> invalid, every parameter missing
+PASS grads: shape difference is rejected before subtraction (no broadcast)
+PASS grads: dtype difference is rejected
+PASS grads: small difference -> ok with per-parameter values
+PASS grads invalid (never a number): NaN
+PASS grads invalid (never a number): unexpected key
+PASS grads invalid (never a number): zero reference with a difference
+PASS grads: an empty expected set is invalid
+PASS logits: equal / value / shape / count
+PASS record check: a complete trial and a complete main record are ok
+PASS record check: mode none skipped (ending that mode) is allowed
+PASS record check rejects: a step deleted
+PASS record check rejects: a step duplicated
+PASS record check rejects: a skip of mode memo
+PASS record check rejects: all steps deleted
+PASS record check rejects: micro missing
+PASS record check rejects: profile missing
+PASS record check rejects: control missing
+PASS record check rejects: verify missing
+PASS record check rejects: verify logits differ
+PASS record check rejects: verify replay incomplete
+PASS record check rejects: verify grads invalid
+PASS record check rejects: verify early stop on
+PASS record check rejects: step grads invalid
+PASS record check rejects: memo logits differ
+PASS record check rejects: step early stop off
+PASS record check rejects: config changed (presets)
+PASS record check rejects: provenance differs (old source)
+PASS record check rejects: provenance null
+PASS record check rejects: a failure row
+PASS record check rejects: an extra micro row
+PASS record check rejects: end not ok
+PASS record check rejects: no end row (killed)
+PASS record check rejects: gpu gate not ok
+PASS record check rejects: wrong schema
+PASS record check rejects: a seq gap
+PASS record check rejects: the v2 minimal record (header + verify + end)
+PASS check_trial: reads a file, unreadable and main records rejected
+PASS main stage: refused (exit 3, trial_not_ok) before the GPU gate when the trial record is not ok
+PASS cli --check-trial: a record of other code (provenance) -> exit 3
+PASS time check: a consistent trial record gives the main limit 7200 - used - 60
+PASS time check rejects: missing key
+PASS time check rejects: duplicate key
+PASS time check rejects: bad line
+PASS time check rejects: negative value
+PASS time check rejects: non-integer value
+PASS time check rejects: used inconsistent
+PASS time check rejects: end before start
+PASS time check rejects: limit differs
+PASS time check rejects: over the limit
+PASS time check rejects: trial rc not zero
+PASS time check rejects: record hash differs
+PASS time check rejects: record hash none
+PASS time check rejects: remaining under the minimum
+PASS cli --main-limit: prints only the integer, exit 0; refusal exit 3
+110 cases, 0 failed
+exit=0
+PASS launcher copy differs only in the four limit lines
+PASS trial ok: exit 0, exit=0 printed, trial_ok printed
+PASS trial ok: time record complete and consistent (rc 0, record hash)
+PASS trial ok: printed paths are relative only
+PASS trial ok: the work tree stays clean (.tmp ignored)
+PASS second trial refused (exit 3), existing records unchanged
+PASS main after an ok trial: exit 0, limit = 600 - used - 2
+PASS main: time record complete and consistent
+PASS second main refused (exit 3), existing records unchanged
+PASS trial non-zero (5): the launcher still records it and prints exit=5
+PASS trial non-zero: time record with rc 5
+PASS main after a failed trial refused (exit 3, trial_rc_not_zero), no main record
+PASS trial over its limit, ends on TERM: rc 124, recorded
+PASS TERM: time record complete with rc 124
+PASS TERM: used within limit + grace (<= 6 s)
+PASS TERM: the probe's child in its group is gone
+PASS TERM ignored -> KILL after the grace: rc 137, recorded
+PASS KILL: time record rc 137, used about limit + grace (<= 8 s)
+PASS KILL: the probe's child (TERM ignored) is gone
+PASS KILL: a process outside the probe's group is not signalled
+PASS main after a killed trial refused (exit 3)
+PASS remaining under the minimum refused (exit 3, remaining_under_minimum)
+PASS tampered trial record (duplicate) refuses main (exit 3), no main record
+PASS tampered trial record (negative) refuses main (exit 3), no main record
+PASS tampered trial record (hash) refuses main (exit 3), no main record
+PASS dirty work tree refused (exit 3), no record
+PASS unknown stage refused (exit 2)
+PASS PY unset refused (non-zero)
+28 cases, 0 failed
+exit=0
