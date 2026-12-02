@@ -4,11 +4,11 @@
 | --- | --- |
 | 作成日 | 2026-12-02 JST |
 | 最終更新日 | 2026-12-02 JST |
-| 版 | 7（§6：§5.3の補足への対応、Policy版3） |
-| 状態 | **§6：§5.3-1・2の補足をPolicy版3（§6.3・6.4）へ固定した。§5.3-3のリンク修正は、リンクが現行で正しいため適用していない（§6.3）。** 次はS19.1-1/2の実装・合成検査。実機private処理は実装・合成検査の管理確認後 |
+| 版 | 11（§8.10：合成検査の実機結果、検査側の修正と再実行の合格） |
+| 状態 | **§8：Policy版3に基づくCLI・module・合成検査を実装した。§8.10：実機の合成検査は、検査側の判定1件を修正した後の再実行で全件合格（core 132・cli 65、`overall exit=0`）。** 実機private処理（§8.6）は、本節の管理確認の後 |
 | 対象範囲 | S19.1-0の棚卸しとS19.1-1/2の計画・実装準備。S19.1-3/4は見通しのみ |
 | 正本 | 方針は[S5-19.1 Policy](stage5_s5_19_1_investigation_policy.md)（版3）。本書は作業履歴・計画・判断依頼・結果を記録する |
-| 基準 | 作業開始時HEAD `4dca8ff`。§4の文書同期は`b131db7`で確認。§6ではPolicyと本書だけを変更し、コード・共有成果物は変更していない |
+| 基準 | 作業開始時HEAD `4dca8ff`。§6の文書同期は`6d32421`。§8の実装は`6d32421`の上の未コミット変更（新規ファイルのみ、既存コードは変更していない） |
 
 ---
 
@@ -516,3 +516,120 @@ Policyの位置は`docs/stage5/s5-19.1/`で、リポジトリ直下から3階層
 Policy版3のSHA-256：`9de865333fc6e192074d0079c3f39eccf05cf471bcaa56b93ce8ea910716a48e`
 
 次は§4.3の実装（`check-inputs`・`decompose`・`sample`・`distances`、module、合成検査）を、Policy版3に従って行う。新たなユーザー判断事項はない。
+
+---
+
+## 7. 管理再監査：§6・Policy版3の確認（2026-12-02 JST）
+
+### 7.1 結論と監査範囲
+
+**§6の対応を受け入れ、Policy版3に基づくS19.1-1/2の実装・合成検査への着手を了承する。実装を妨げる文書不整合は認めない。** 実機private処理は従来どおり実装・合成検査結果の管理確認後とする。
+
+本書§6、コミット`6d32421`のPolicy差分（§3.1・§6.2〜6.4）、報告書のメタ情報、索引リンクの解決先を静的に確認した。Policy版3の現物SHA-256は§6.5の`9de865333fc6e192074d0079c3f39eccf05cf471bcaa56b93ce8ea910716a48e`と一致した。コード実装・合成検査結果の受入ではなく、privateデータの読取り・実機実行も行っていない。
+
+### 7.2 対応事項の判定
+
+| 対象 | 判定・理由 |
+| --- | --- |
+| 一時メモリ（§6.1） | 対応を受け入れる。差分・二乗距離・縮約領域を考慮した40 byte/pair、2^20 pair/block、source・target双方の分割、確保前の上限検査を固定している。40×2^20 byteは40 MiB（約41.9 MB）で、64 MBより小さい。プロセス全体のRSSとの区別も適切。実装時には配列の同時生存とin-place再利用がこの見積りに合うか確認する |
+| 集計規則（§6.2） | 対応を受け入れる。type 7、全有限候補を基準とする中央値、k=3、3 seed完全時だけの平均差、正・負・0・未定義の分離が固定され、前回の要求と整合する |
+| 索引リンク（§6.3） | 修正しない判断を承認する。現行リンクはリポジトリ内の実在する索引へ解決される。前回の管理側の修正指示を撤回する（§7.3） |
+| メタ情報・予算（§6.4・6.5） | 版7・Policy版3参照と正常な表構造を確認した。累計約0.8時間／16時間、実機CPU 0／2時間は承認枠内の報告として受領する。実作業時間を独立に実測確認したものではない |
+
+実装では、既定の空集合処理をchunk寸法の計算より先に行い、target点数0での除算を防ぐ。集中度の減少側は負の差の**絶対寄与が大きい順**に最大3件を選び、対象が3件未満なら存在する全件を使う（対象0件は未定義）。正・負の件数を一律に勝ち・負けへ読み替えず、指標ごとの改善方向を維持する。これらは既定規則を具体化する実装上の確認点であり、新たな計画差戻しやユーザー承認事項ではない。
+
+### 7.3 前回監査の訂正
+
+§5.3-3の「`../../../research/...`は階層が1つ不足」という指摘は、管理側の階層計算の誤りだった。Policyの親ディレクトリは`docs/stage5/s5-19.1/`であり、3回の親移動でリポジトリ直下に達する。現行リンクは`research/stage5/s5-19/README.md`に解決され、実在することを確認した。
+
+**`../../../../`への修正指示を撤回し、現行の`../../../`を維持する。** §5は当時の監査履歴として残し、本節を訂正の正本とする。この点の再修正・再承認は不要である。
+
+### 7.4 次の作業とユーザー判断
+
+§4.3のCLI・module・合成検査をPolicy版3に従って実装し、構文確認結果と実機向け合成検査コマンドを報告する。実際の合成検査は実機側で行う。private入力処理の開始条件、U1〜U4、Q6予算、共有境界、internal_testの封印を維持する。
+
+**新たなユーザー判断事項はない。** 今回は報告書だけを更新し、Policy・コード・共有成果物は変更していない。
+
+---
+
+## 8. S19.1-1/2の実装（2026-12-02 JST）
+
+§7の了承を受けて、§4.3の実装と合成検査をPolicy版3に従って作った。既存のコードは変更していない（新規ファイルのみ）。workspaceでは構文確認だけを行い、合成検査と実データの処理はまだ実行していない。
+
+### 8.1 追加したファイル
+
+| ファイル | 内容 |
+| --- | --- |
+| `Stage5/analyze_stage5_s5_19_p1.py` | CLI。`check-inputs`・`decompose`・`sample`・`distances`。入力の検証は既存の`evaluate_stage5_geometry.py`の関数（分割契約・封印・許可リスト・`load_video`・`load_evaluation_run_s519`・`load_prediction`）と`verify_evaluation_directory`をそのまま使う。torchを読み込まない |
+| `Stage5/analyze_stage5_s5_19_p1.sh` | 実機用のshell。定数（分割・中間H5・python・private作業dir `s5_19_p1`）は固定し、pinファイルのhashを照合する。run root 2件とS19-11のprivate幾何dirは環境変数で受け取り、表示しない。1コマンドの上限2400秒（TERM、60秒後にKILL）、stderrはprivateへ、gitが綺麗でなければ開始しない |
+| `Stage5/stage5/s519p1/stats.py` | §6.3の集計規則（type 7の分位点、中央値、符号の件数、集中度k＝3、3 seed平均）。標準ライブラリのみ |
+| `Stage5/stage5/s519p1/sampling.py` | §3.1の標本規則、A/B割付けと表示順（固定seed `20261202`）、計画のhash。標準ライブラリのみ |
+| `Stage5/stage5/s519p1/decompose.py` | 数値分解B（動画行、セル集計、同時変動の件数、3 seed平均）。標準ライブラリのみ |
+| `Stage5/stage5/s519p1/distance.py` | 距離G（§6.4の最近傍の計算核、frame状態、共通frame、未被覆、被覆率、FP部分集合の区分、セル集計） |
+| `Stage5/checks/real_h5/s5_19_p1_pins.json` | 24ラベルの期待hash（checkpoint・epoch manifest）と6 runの`aux_best.json`のhash。共有run記録（`research/stage5/s5-19/runs/`の6件）から写し、写し元のファイルhashも記録した。privateの所在は含めない |
+| `Stage5/checks/dummy/check_dummy_s5_19_p1_core.py` | 純粋な部分の合成検査（集計規則、標本規則、計算核、1動画の手計算fixture、既存FP区分との一致、数値分解） |
+| `Stage5/checks/dummy/check_dummy_s5_19_p1_cli.py` | S5-17の合成world（validation 3動画）で、6 run・評価dir 24件・幾何記録24件（既存の`diagnose-s519`で作成）を作り、4コマンドを通しで検査する。停止の確認とprivacyの確認を含む |
+| `Stage5/checks/dummy/check_dummy_s5_19_p1.sh` | 上の2つとshellの構文確認を実行する |
+
+### 8.2 入力の検証の連鎖
+
+各コマンドは、使う前に次を順に確かめ、どれか1つでも合わなければ停止する（exit 2。欠測扱いで続行しない）。
+
+1. pinファイルの形式（C0・C1-1、seed 42/100/200、固定epoch 3件と補助best 1件がそろう）。shellはファイルのhashも照合する。
+2. run dir（seed 42はM-1のroot、100/200はmemoのrootの下の`s519_<preset>_seed<seed>`）。`aux_best.json`のhashと内容（label・epoch・固定epochの別名でないこと）。
+3. epoch manifestのhashがpinと一致し、manifestのcheckpoint hashもpinと一致すること。manifestに記載された`metrics.json`のhash。
+4. 評価dir：`verify_evaluation_directory`（label・epoch・checkpoint hash・window・生成元・全NPZのhash）、分割の役割、`h5_metrics.csv`と`summary.json`の動画集合。
+5. S19-11の幾何記録：生成時coverageを通して読み、label・checkpoint・生成元・validationの一覧・解析した動画の集合が評価と一致すること。入力失敗がある記録は停止する。
+6. `metrics.json`の動画別項目：`summary.json`のvalidationの順で動画に対応付け、TP・FP・FNが`h5_metrics.csv`と一致すること。
+7. `distances`ではさらに、NPZごとに`load_prediction`（vote_countの配置と混同行列）を通し、再計算したFP区分（near・far・GT無しframe・尺度未定義）がS19-11のP0の区分と1件でも違えば停止する。
+
+### 8.3 仕様の具体化（§5.3・§7.2への対応）
+
+- **最近傍の計算核：** 空集合はchunkの寸法を計算する前に処理する（GTが無いframeは状態S01・S00、予測が無いframeはS10として扱う）。1 blockは2^20 pair以下で、確保の前に検査する。同時に存在する一時配列は、差分（in-placeで二乗）と二乗距離の24 byte/pairで、40 byte/pairの見積りの範囲に収まる。合成検査で、総当たり、既存の`_nearest_distance`、上限を変えた計算と照合する。
+- **集中度の減少側：** 負の差を絶対値の大きい順に最大3件選ぶ。3件未満ならあるだけ、0件なら未定義とする。
+- **符号の読み方：** 共有JSONには、指標ごとのより良い方向（例：point Recallとcoverageは高いほど良い、遠隔FP・距離・未被覆は低いほど良い、陽性予測量は方向なし）を明記した。符号の件数は勝ち・負けとして集計しない。標本の記録は、指標の向きに沿って改善・悪化・同値に分けている。
+- **数値分解の対象：** 固定epochは9セル（162対）、補助bestはseedごとの3セル（54対）として別集計・別分母にした。動画別の値・aliasはprivateに置き、共有はセル単位の集計（pooled、動画別の差の分布、集中度、同時変動の件数、3 seed平均の分布）だけにした。
+- **H0の材料：** pooledの比（陽性予測量・遠隔FP）、動画単位での陽性予測量と遠隔FP・TPの同時変動の件数、Recall@FPR・APの差を並べる。支持・反証は記述だけで、判定には使わない。
+- **標本：** e5はpoint Recall、e10は遠隔FP、e20は動画別APの差を使う。計画はprivateに置き、共有側には件数とhashだけを出す。有限な候補が6件未満のセルは埋めずに記録し、そのときはexit 4で報告する。
+- **出力：** private（0700、file 0600、上書きしない）と共有JSON（identity・alias・絶対pathの検査を通ってから書く）に分ける。stdoutには件数とhashだけを出す。予期しない例外のtracebackはprivate dirへ書く。
+
+### 8.4 構文確認（workspace）
+
+`python3 -m py_compile`で新規Python 8ファイル（CLI、moduleの5ファイル、合成検査の2ファイル）が通った。`bash -n`で`analyze_stage5_s5_19_p1.sh`と`check_dummy_s5_19_p1.sh`も通った。合成検査そのものは実行していない（CLAUDE.md）。
+
+### 8.5 実機で実行してほしい合成検査
+
+```bash
+cd /mnt/data/3d_projects/models/Stage5
+bash checks/dummy/check_dummy_s5_19_p1.sh > ../.tmp/log_261202_s19_1_synthetic.log 2>&1; echo "exit=$?" >> ../.tmp/log_261202_s19_1_synthetic.log
+```
+
+実データは使わない。一時dirに書いて消す。期待はcore・cliともexit 0、`overall exit=0`。
+
+### 8.6 実機private処理の手順（管理確認の後に実行する）
+
+合成検査の結果を管理側が確認した後、ユーザーが3つのprivateの所在（seed 42のrun root、seed 100/200のrun root、S19-11のprivate幾何dir）を環境変数で指定して、`MODE=check-inputs`→`decompose`→`sample`（`DECOMPOSE_SESSION`と、decomposeが表示したhashを指定）→`distances`の順に実行する。所在は本チャットで推定しない。各コマンドの秒数は表示されるので、CPU累計（上限2時間）に記録する。見込みは、`check-inputs`・`decompose`が数分、`distances`が10〜30分である（NPZ 48件の読込みと、18動画×12セル×2条件の距離計算）。
+
+### 8.7 未確認事項・注意
+
+- 補助bestの評価dirが指すcheckpointファイルが、今も残っているか。`load_evaluation_run_s519`はcheckpointのhashを照合する。S19-11の時点では照合済みだったが、その後に整理されていれば`check-inputs`で停止する。停止した場合は報告して判断を求める。
+- 補助bestのepochの`metrics.json`に動画別の項目があるか。コード上は固定epochと同じ関数で書かれているが、現物は未確認である。無ければ停止する。
+- 目視の描画（D）と所見の集計（F）は、予定どおりS19.1-1で表示・採点方法を確定してから追加する。
+
+### 8.8 予算の記録
+
+本節の実装は約4時間で、累計は約4.8時間／16時間、実機CPU 0／2時間、GPU 0である。
+
+### 8.9 次の作業
+
+ユーザーが§8.5の合成検査を実機で実行する。結果をもとに必要な修正を行い、管理確認を受けてから§8.6の実機private処理へ進む。新たなユーザー判断事項はない。
+
+### 8.10 合成検査の実機結果（2026-12-02 JST）
+
+§8.5のコマンドを実機で実行した結果、cliは65件すべて合格、launcherの構文も合格、coreは131件中1件が失敗した（`overall exit=1`）。
+
+- **失敗した検査：** `D shared part has no key, member or per-video value`。
+- **原因は検査側にある：** 共有部の集中度は、§6.3どおり集計値の`top_k_used`（使った件数）と`top_k_sum`（その合計）を持つ。検査は文字列`top_k`が含まれないことを部分一致で確かめていたため、この2つのキーにも当たった。メンバー名（動画key）は共有部に含まれておらず、moduleの出力は仕様どおりである。
+- **修正：** `check_dummy_s5_19_p1_core.py`で、キー`"top_k":`・`"differences":`・`"n_pred_valid_ratio":`の完全一致で確かめるように変えた。あわせて、共有の集中度が件数と合計だけを持つことの確認を1件加えた。moduleとCLIは変更していない。workspaceの構文確認は合格。
+- **再実行：** §8.5と同じコマンドをログ名を変えて実機で再実行し、coreは132件・cliは65件がすべて合格した。launcherの構文も合格（`overall exit=0`）。
+- **次：** 本節（実装と合成検査の結果）の管理確認を受けた後、§8.6の実機private処理へ進む。予算の累計は約5.1時間／16時間で、実機CPUは合成検査のみ（実データの処理は0）。
