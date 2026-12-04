@@ -14,7 +14,13 @@ from . import stats
 #   remote FP = gt_frame_far + gt_absent_frame (S5-19 Q4d-1), TP0 = GT positive and TP = 0.
 #
 # A cell is one (seed, epoch) pair C1-1 vs C0 over the same videos. Differences are C1-1 - C0. Aggregates
-# only leave this module through `cell_shared`; the per-video rows and the top-k members stay private.
+# only leave this module through the cell's shared part; the per-video rows and the top-k members stay private.
+#
+# Scopes are kept apart (report 9.3 S191-R5): `pooled_common_videos` sums the counts over the videos analysed
+# under BOTH conditions; `label_overall` is each label's own metrics.json pooled AP / Recall@FPR over the videos
+# that label predicted. They are different sets when one condition has an empty_no_window video, so the label
+# AP difference is given only when both labels' sets equal the common videos (else None). A label AP is never
+# re-read as the AP of another set.
 # H0 is examined, not assumed: the co-movement counts are descriptive and decide nothing.
 # ----------------------------------------------------------------------------
 
@@ -37,14 +43,17 @@ def video_row(*, counts: Mapping[str, int], fp_classes: Mapping[str, int], prese
             "presence": {k: int(presence[k]) for k in ("tp", "fp", "fn")}, "ap": ap}
 
 
-def _pooled(rows: Sequence[Mapping[str, Any]], overall: Mapping[str, Any]) -> dict[str, Any]:
+def _pooled(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     total = {k: sum(r[k] for r in rows) for k in ("tp", "fp", "fn", "n_pred_valid", "remote_fp", *FP_CLASSES)}
     presence = {k: sum(r["presence"][k] for r in rows) for k in ("tp", "fp", "fn")}
     return {**total, "point_recall": stats.ratio(total["tp"], total["tp"] + total["fn"]),
             "point_precision": stats.ratio(total["tp"], total["n_pred_valid"]),
             "remote_share_of_pred_valid": stats.ratio(total["remote_fp"], total["n_pred_valid"]),
-            "tp0_videos": sum(1 for r in rows if r["tp0"]), "frame_presence": presence,
-            "ap_pooled": overall.get("ap"), "recall_at_fpr": dict(overall.get("recall_at_fpr") or {})}
+            "tp0_videos": sum(1 for r in rows if r["tp0"]), "frame_presence": presence}
+
+
+def _overall(overall: Mapping[str, Any]) -> dict[str, Any]:
+    return {"ap": overall.get("ap"), "recall_at_fpr": dict(overall.get("recall_at_fpr") or {})}
 
 
 def _co_movement(c0: Sequence[Mapping[str, Any]], c1: Sequence[Mapping[str, Any]], a: str, b: str) -> dict[str, int]:
@@ -61,8 +70,10 @@ def _co_movement(c0: Sequence[Mapping[str, Any]], c1: Sequence[Mapping[str, Any]
 
 
 def cell(order: Sequence[str], c0: Mapping[str, Mapping[str, Any]], c1: Mapping[str, Mapping[str, Any]],
-         overall: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
-    """One pair C1-1 vs C0 over the analysed videos (keys in manifest order). Returns private and shared parts."""
+         overall: Mapping[str, Mapping[str, Any]], *, overall_same_videos: bool) -> dict[str, Any]:
+    """One pair C1-1 vs C0 over the analysed videos (keys in manifest order). Returns private and shared parts.
+    `overall` holds each label's own metrics.json pooled values; `overall_same_videos` says whether both labels
+    predicted exactly the common videos (decided by the caller from the verified empty sets)."""
     keys = [k for k in order if k in c0 or k in c1]
     if set(c0) != set(c1):
         raise ValueError("the two conditions of a cell analysed different videos")
@@ -71,21 +82,24 @@ def cell(order: Sequence[str], c0: Mapping[str, Mapping[str, Any]], c1: Mapping[
     ratios = {k: stats.ratio(c1[k]["n_pred_valid"], c0[k]["n_pred_valid"]) for k in keys}
     shared = {
         "videos": len(keys),
-        "pooled": {"C0": _pooled(rows0, overall["C0"]), "C1-1": _pooled(rows1, overall["C1-1"])},
+        "pooled_common_videos": {"C0": _pooled(rows0), "C1-1": _pooled(rows1)},
         "paired_video": {m: stats.paired_summary(list(differences[m].values())) for m in PAIRED_METRICS},
         "n_pred_valid_video_ratio": stats.describe(list(ratios.values())),
         "concentration": {m: stats.concentration(list(differences[m].values())) for m in CONCENTRATION_METRICS},
         "co_movement": {"n_pred_valid_vs_remote_fp": _co_movement(rows0, rows1, "n_pred_valid", "remote_fp"),
                         "n_pred_valid_vs_tp": _co_movement(rows0, rows1, "n_pred_valid", "tp")},
     }
-    p0, p1 = shared["pooled"]["C0"], shared["pooled"]["C1-1"]
+    p0, p1 = shared["pooled_common_videos"]["C0"], shared["pooled_common_videos"]["C1-1"]
     shared["pooled_ratio_c1_1_over_c0"] = {
         "n_pred_valid": stats.ratio(p1["n_pred_valid"], p0["n_pred_valid"]),
         "remote_fp": stats.ratio(p1["remote_fp"], p0["remote_fp"]),
         "n_gt_frame_far": stats.ratio(p1["n_gt_frame_far"], p0["n_gt_frame_far"]),
         "n_gt_absent_frame": stats.ratio(p1["n_gt_absent_frame"], p0["n_gt_absent_frame"])}
-    shared["pooled_difference"] = {"point_recall": stats.difference(p1["point_recall"], p0["point_recall"]),
-                                   "ap_pooled": stats.difference(p1["ap_pooled"], p0["ap_pooled"])}
+    shared["pooled_difference"] = {"point_recall": stats.difference(p1["point_recall"], p0["point_recall"])}
+    o0, o1 = _overall(overall["C0"]), _overall(overall["C1-1"])
+    shared["label_overall"] = {"same_videos_as_common": bool(overall_same_videos), "C0": o0, "C1-1": o1,
+                               "ap_difference": stats.difference(o1["ap"], o0["ap"]) if overall_same_videos
+                               else None}
     private = {"differences": differences, "n_pred_valid_ratio": ratios,
                "top_k": {m: stats.top_k_members(differences[m]) for m in CONCENTRATION_METRICS}}
     return {"shared": shared, "private": private}

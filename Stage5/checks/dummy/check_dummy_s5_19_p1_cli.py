@@ -23,6 +23,7 @@ import evaluate_stage5_geometry as geo  # noqa: E402
 from checks.dummy import check_dummy_geometry_cli_guard as base  # noqa: E402  (synthetic world builders only)
 from stage5.s519.evaluation import SplitPrediction, VideoPrediction  # noqa: E402
 from stage5.s519.records import RunIdentity, SplitInput, write_evaluation_directory  # noqa: E402
+from stage5.s519p1 import shared_schema as ss  # noqa: E402
 from stage5.utils import geometry_inputs as gi  # noqa: E402
 from stage5.utils.file_list_mode import list_identity_sha256  # noqa: E402
 from stage5.utils.split_identity import contains_video_identity, file_sha256  # noqa: E402
@@ -40,6 +41,11 @@ from stage5.utils.split_identity import contains_video_identity, file_sha256  # 
 #   [5] refusals with nothing shared: tampered manifest pin, aux best pin, missing geometry record, missing
 #       run, wrong decompose hash, an existing private record; scrubbed stderr
 #   [6] the privacy gate refuses an alias in a shared payload
+#   [7] shared schema (report 9.3 S191-R4): the four shared JSONs pass their schema bound to the verified inputs;
+#       unknown top-level / nested keys, per-video rows, coordinate arrays, wrong schema and types are refused by
+#       write_shared with nothing written
+#   [8] private files (report 9.3 S191-R6): records and the traceback of an unexpected error are 0600 under a
+#       permissive umask (022); the label-wide AP is kept apart from the common-video counts (S191-R5)
 # Run on the real machine (Policy 6.2).
 # ----------------------------------------------------------------------------
 
@@ -227,6 +233,14 @@ def test_success(runs: Runs, root: Path) -> None:
     check(shared["runs_verified"] == 6 and shared["labels_verified"] == {"fixed": 18, "aux_best": 6}
           and shared["geometry_records_verified"] == 24 and shared["validation_videos"]["loaded"] == 3,
           "check-inputs counts")
+    private = json.loads((out / cli.PRIVATE_NAME["check_inputs"]).read_text(encoding="utf-8"))
+    sizes = private["video_sizes"]
+    check(len(sizes) == 3 and all(v["frames"] == base.N_FRAMES and 0 < v["max_frame_points"] <= v["points"]
+                                  and v["max_frame_gt_points"] <= v["gt_points"] for v in sizes.values())
+          and private["prediction_reads_for_distances"] == 2 * 12 * 3,
+          "check-inputs keeps video sizes and the prediction read count private")
+    check("video_sizes" not in json.dumps(shared) and "max_frame_points" not in json.dumps(shared),
+          "check-inputs shares no size statistic")
     shared_clean(root / "shared" / "check.json", "check-inputs")
     # [1][2] decompose
     code, stdout, err = run(runs.args("decompose", out, root / "shared" / "decompose.json"))
@@ -240,10 +254,13 @@ def test_success(runs: Runs, root: Path) -> None:
         seed, epoch = int(name[1:4]), int(name[6:8])
         for preset in cli.PRESETS:
             truth = runs.truth[f"{preset}_s{seed:03d}_e{epoch:02d}"]
-            pooled = cell["pooled"][preset]
+            pooled = cell["pooled_common_videos"][preset]
             check(pooled["tp"] == sum(v["tp"] for v in truth.values())
                   and pooled["n_pred_valid"] == sum(v["tp"] + v["fp"] for v in truth.values()),
                   f"decompose {name} {preset}: pooled counts equal the recount")
+    check(all(c["label_overall"]["same_videos_as_common"] and c["label_overall"]["C0"]["ap"] == 0.05
+              and c["label_overall"]["ap_difference"] == 0.0 for c in shared["fixed"].values()),
+          "decompose: label-wide AP apart from the common-video counts (no empty video: same sets)")
     check(set(shared["seed_means"]) == {"epoch_05", "epoch_10", "epoch_20", "aux_best"}, "decompose seed means")
     check(shared["seed_means"]["epoch_05"]["point_recall"]["videos_by_defined_seed_count"]["3"] == 3,
           "decompose seed means use all three seeds")
@@ -272,6 +289,8 @@ def test_success(runs: Runs, root: Path) -> None:
           "distances frame states cover every frame")
     shared_clean(root / "shared" / "distances.json", "distances")
     private_modes(out, "private outputs")
+    check(stat.S_IMODE(os.stat(root / "shared" / "decompose.json").st_mode) == 0o644,
+          "the CLI creates the shared JSON by the umask (022 here; the launcher sets 0444 afterwards)")
     # [5] an existing private record is not overwritten
     code, _stdout, err = run(runs.args("decompose", out, root / "shared" / "decompose_again.json"))
     check(code == 2 and not (root / "shared" / "decompose_again.json").exists(), "an existing record stops")
@@ -299,10 +318,91 @@ def test_refusals(runs: Runs, root: Path) -> None:
     refused(runs, root, "run_missing", lambda o, s: runs.args("check-inputs", o, s, m1=empty_root))
     # [6]
     try:
-        cli.write_shared(root / "alias.json", {"schema": "x", "limits": [], "git": {}, "rows": {"validation_01": 1}})
+        cli.write_shared(root / "alias.json", {"schema": "x", "limits": [], "git": {}, "rows": {"validation_01": 1}},
+                         "decompose", ss.SharedContext(3, (), (), (), (42,), ()))
         check(False, "an alias in a shared payload is refused")
     except geo.PrivacyError:
         check(not (root / "alias.json").exists(), "an alias in a shared payload is refused")
+
+
+def contexts(runs: Runs, root: Path) -> dict[str, ss.SharedContext]:
+    args = cli.parse_args(runs.args("decompose", root / "ctx_private", root / "ctx.json"))
+    verified = cli.verify_all(args)
+    decompose = json.loads((root / "private" / cli.PRIVATE_NAME["decompose"]).read_text(encoding="utf-8"))
+    sample_cells = tuple(sorted(k for k in decompose["cells"] if re.fullmatch(r"s\d{3}_e\d{2}", k)))
+    return {"check_inputs": cli.shared_context(verified, args),
+            "decompose": cli.shared_context(verified, args, rules=cli.decompose_rules()),
+            "sample": ss.SharedContext(n_videos=len(decompose["order"]), labels=(), fixed_cells=sample_cells,
+                                       aux_cells=(), seeds=SEEDS, limits=cli.SAMPLE_LIMITS),
+            "distances": cli.shared_context(verified, args, rules=cli.distance_rules())}
+
+
+def test_schema(runs: Runs, root: Path) -> None:
+    # [7]
+    files = {"check_inputs": "check.json", "decompose": "decompose.json", "sample": "sample.json",
+             "distances": "distances.json"}
+    ctx = contexts(runs, root)
+    payloads = {c: json.loads((root / "shared" / f).read_text(encoding="utf-8")) for c, f in files.items()}
+    for command, payload in payloads.items():
+        try:
+            ss.validate(command, payload, ctx[command], cli.SCHEMA[command])
+            check(True, f"{command}: the shared JSON passes its schema")
+        except ss.SharedSchemaError as error:
+            check(False, f"{command}: the shared JSON passes its schema ({error})")
+    first = {"decompose": "s042_e05", "distances": "s042_e05"}
+
+    def cases(command: str) -> dict:
+        out = {"wrong schema": lambda v: v.update(schema="stage5_other_v1"),
+               "unknown top-level key": lambda v: v.update(extra=1),
+               "bool as a count": None,
+               "limits changed": lambda v: v.update(limits=["free text"])}
+        if command == "check_inputs":
+            out["bool as a count"] = lambda v: v.update(runs_verified=True)
+            out["per-video map"] = lambda v: v["validation_videos"].update(sizes={"v1": 10})
+        elif command == "sample":
+            out["bool as a count"] = lambda v: v.update(n_pairs=True)
+            out["keys in a cell"] = lambda v: next(iter(v["cells"].values())).update(keys=["k"])
+        else:
+            cell = first[command]
+            out["bool as a count"] = lambda v: v["fixed"][cell].update(videos=True)
+            out["per-video rows"] = lambda v: v["fixed"][cell].update(rows={"k": {"tp": 1}})
+            out["coordinate array"] = lambda v: v["fixed"][cell]["conditions" if command == "distances"
+                                                                else "pooled_common_videos"]["C0"].update(
+                xy=[[0.0, 0.0], [1.0, 1.0]])
+            out["unknown cell"] = lambda v: v["fixed"].update(s999_e05=v["fixed"][cell])
+        return out
+
+    for command, payload in payloads.items():
+        for index, (name, fn) in enumerate(cases(command).items()):
+            value = json.loads(json.dumps(payload))
+            fn(value)
+            target = root / "schema_refused" / f"{command}_{index:02d}.json"
+            try:
+                cli.write_shared(target, value, command, ctx[command])
+                check(False, f"{command}: refused {name}")
+            except ss.SharedSchemaError:
+                check(not target.exists(), f"{command}: refused {name}, nothing written")
+    target = root / "schema_ok" / "decompose.json"
+    cli.write_shared(target, payloads["decompose"], "decompose", ctx["decompose"])
+    check(target.is_file(), "write_shared writes a payload that passes privacy and schema")
+
+
+def test_private_modes(runs: Runs, root: Path) -> None:
+    # [8] an unexpected error under umask 022: the traceback is 0600 from creation
+    out = root / "unexpected"
+    original = cli.verify_all
+
+    def boom(args):
+        raise RuntimeError(f"synthetic failure near {root}")
+    cli.verify_all = boom
+    try:
+        code, _stdout, err = run(runs.args("check-inputs", out, root / "unexpected.json"))
+    finally:
+        cli.verify_all = original
+    trace = out / "error_traceback_DO_NOT_SHARE.txt"
+    check(code == 3 and trace.is_file() and stat.S_IMODE(trace.stat().st_mode) == 0o600,
+          "an unexpected error leaves a 0600 traceback under umask 022")
+    check(str(root) not in err and not (root / "unexpected.json").exists(), "the unexpected error shares nothing")
 
 
 def main() -> int:
@@ -315,6 +415,10 @@ def main() -> int:
         test_success(runs, root)
         print("- refusals")
         test_refusals(runs, root)
+        print("- shared schema")
+        test_schema(runs, root)
+        print("- private modes")
+        test_private_modes(runs, root)
     print(f"checks: {CHECKS}, failures: {len(FAILURES)}")
     if FAILURES:
         return 1

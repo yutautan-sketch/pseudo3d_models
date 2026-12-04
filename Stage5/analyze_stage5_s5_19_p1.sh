@@ -16,15 +16,23 @@
 #   GEOMETRY_PRIVATE_DIR  the S19-11 diagnose-s519 private directory (private; named by the user)
 #
 # Private: PRIVATE_WORK/<UTC>_<mode>/ (0700; records 0600; never reused) with the record, the alias map, the
-# child's stderr and any traceback. Shared: ../research/stage5/s5-19.1/shared/<UTC>_<mode>.json (aggregates
-# only, privacy-checked before it is written). The private paths above are never printed. stdout: counts,
-# hashes and exit codes. LIMIT_SECONDS bounds one command (TERM, then KILL after GRACE_SECONDS); the CPU
-# budget of S19.1-1/2 is 2 h in total (Policy 10), so record the printed seconds.
+# child's stderr and any traceback. umask 077 is set before the first file is made (report 9.3 S191-R6), so the
+# stderr files and the traceback are 0600 from creation, while running and after an abnormal end, not only after
+# a successful chmod. The shared directory is made with umask 022 (a normal repository directory); the shared JSON
+# is created 0600 under umask 077 and set to 0444 (read-only, readable for git) once written.
+# Shared: ../research/stage5/s5-19.1/shared/<UTC>_<mode>.json (aggregates only; privacy and schema checked before
+# it is written). The private paths above are never printed. stdout: counts, hashes and exit codes.
+# Time (report 9.4): wall_seconds is elapsed time; cpu_children is the user / sys CPU of the launcher's child
+# processes from the bash `times` builtin (the analysis plus small helpers such as git and sha256sum). The 2 h of
+# real-machine CPU (Policy 10) is booked as the wall_seconds sum of all sessions, retries included (the stricter
+# of the two for a single-threaded run); cpu_children is recorded beside it. LIMIT_SECONDS bounds one command
+# only (TERM, then KILL after GRACE_SECONDS); check the remaining budget before each command.
 #
 # Exit: the child's exit (0 done; 2 stopped by a check; 3 unexpected; 4 sample with a shortfall; 124 / 137
 # time limit); 1 refused before the child started.
 # ------------------------------------------------------------
 set -uo pipefail
+umask 077
 
 STAGE5_DIR_FIXED="/mnt/data/3d_projects/models/Stage5"
 PYTHON="/home/kodaira/anaconda3/envs/dualtrack311/bin/python"
@@ -78,7 +86,7 @@ SESSION="${STAMP}_${MODE}"
 mkdir -p -m 700 "${PRIVATE_WORK}" 2>/dev/null || refuse "cannot create the private work directory"
 PRIV="${PRIVATE_WORK}/${SESSION}"
 mkdir -m 700 "${PRIV}" 2>/dev/null || refuse "the private session directory exists or cannot be created"
-mkdir -p "${SHARED_DIR}" || refuse "cannot create the shared directory"
+( umask 022 && mkdir -p "${SHARED_DIR}" ) || refuse "cannot create the shared directory"
 SHARED_JSON="${SHARED_DIR}/${SESSION}.json"
 [[ ! -e "${SHARED_JSON}" ]] || refuse "the shared JSON exists"
 exec 2>> "${PRIV}/outer_stderr_DO_NOT_SHARE.txt"
@@ -105,14 +113,15 @@ timeout --kill-after="${GRACE_SECONDS}" "${LIMIT_SECONDS}" "${PYTHON}" analyze_s
   2>> "${PRIV}/child_stderr_DO_NOT_SHARE.txt"
 RC=$?
 SECONDS_USED=$(( $(date +%s) - T0 ))
+CPU_CHILDREN="$(times | tail -n 1)"
 chmod 600 "${PRIV}"/*.txt 2>/dev/null
-echo "${MODE}: exit=${RC} seconds=${SECONDS_USED}"
+echo "${MODE}: exit=${RC} wall_seconds=${SECONDS_USED} cpu_children=(${CPU_CHILDREN})"
 if [[ -s "${PRIV}/child_stderr_DO_NOT_SHARE.txt" ]]; then
   echo "the child wrote to stderr: $(wc -l < "${PRIV}/child_stderr_DO_NOT_SHARE.txt") line(s), kept private"
   grep -E '^STOP \(' "${PRIV}/child_stderr_DO_NOT_SHARE.txt" | tail -n 1 | sed -E 's/^(STOP \([A-Za-z]+\)).*/\1 (message kept private)/'
 fi
 if [[ -f "${SHARED_JSON}" ]]; then
-  chmod a-w "${SHARED_JSON}"
+  chmod 0444 "${SHARED_JSON}"
   echo "shared: ${SESSION}.json $(sha256sum "${SHARED_JSON}" | cut -d' ' -f1)"
 fi
 exit "${RC}"

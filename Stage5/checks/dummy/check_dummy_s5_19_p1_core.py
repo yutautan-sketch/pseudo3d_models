@@ -19,6 +19,7 @@ from stage5.geometry.types import CoordSpace, Points2D  # noqa: E402
 from stage5.s519p1 import decompose as dc  # noqa: E402
 from stage5.s519p1 import distance as dist  # noqa: E402
 from stage5.s519p1 import sampling as smp  # noqa: E402
+from stage5.s519p1 import shared_schema as ss  # noqa: E402
 from stage5.s519p1 import stats  # noqa: E402
 
 # ----------------------------------------------------------------------------
@@ -359,9 +360,10 @@ def test_decompose() -> None:
     order = ["a", "b", "c"]
     c0 = {"a": row(5, 10, 5, 8, 2, 0.2), "b": row(5, 10, 5, 8, 2, 0.3), "c": row(5, 10, 5, 8, 2, None)}
     c1 = {"a": row(4, 8, 6, 6, 2, 0.25), "b": row(6, 14, 4, 12, 2, 0.2), "c": row(5, 10, 5, 8, 2, 0.1)}
-    out = dc.cell(order, c0, c1, {"C0": {"ap": 0.1}, "C1-1": {"ap": 0.12}})
+    out = dc.cell(order, c0, c1, {"C0": {"ap": 0.1}, "C1-1": {"ap": 0.12}}, overall_same_videos=True)
     s = out["shared"]
-    check(s["pooled"]["C0"]["n_pred_valid"] == 45 and s["pooled"]["C1-1"]["n_pred_valid"] == 47
+    check(s["pooled_common_videos"]["C0"]["n_pred_valid"] == 45
+          and s["pooled_common_videos"]["C1-1"]["n_pred_valid"] == 47
           and close(s["pooled_ratio_c1_1_over_c0"]["n_pred_valid"], 47 / 45), "D pooled volumes and ratio")
     check(s["paired_video"]["ap"]["n_defined"] == 2 and s["paired_video"]["ap"]["n_undefined"] == 1,
           "D undefined AP stays undefined")
@@ -383,8 +385,138 @@ def test_decompose() -> None:
           "D seed means: complete only; defined-seed counts kept")
 
 
+# ----------------------------------------------------------------------------
+# [M] missing videos and denominators (report 9.3 S191-R5)
+# ----------------------------------------------------------------------------
+
+
+def test_missing() -> None:
+    order = ["a", "b", "c"]
+    c0 = {"a": row(5, 10, 5, 8, 2, 0.2), "b": row(5, 10, 5, 8, 2, 0.3)}
+    c1 = {"a": row(4, 8, 6, 6, 2, 0.25), "b": row(6, 14, 4, 12, 2, 0.2)}
+    overall = {"C0": {"ap": 0.1, "recall_at_fpr": {"0.10": 0.4}}, "C1-1": {"ap": 0.12, "recall_at_fpr": {}}}
+    same = dc.cell(order, c0, c1, overall, overall_same_videos=True)["shared"]
+    # one condition empty on "c": the caller passes the common videos only and says the label sets differ
+    differ = dc.cell(order, c0, c1, overall, overall_same_videos=False)["shared"]
+    check(close(same["label_overall"]["ap_difference"], 0.02) and same["label_overall"]["same_videos_as_common"],
+          "M label AP difference when both label sets are the common videos")
+    check(differ["label_overall"]["ap_difference"] is None and differ["label_overall"]["C0"]["ap"] == 0.1
+          and not differ["label_overall"]["same_videos_as_common"],
+          "M one condition empty: label AP kept per label, no difference across different sets")
+    check(differ["pooled_common_videos"] == same["pooled_common_videos"] and differ["videos"] == 2
+          and "ap_pooled" not in json.dumps(differ) and "recall_at_fpr" not in json.dumps(differ["pooled_common_videos"]),
+          "M common-video counts carry no label-wide AP / Recall@FPR")
+    # every video missing in a cell
+    empty = dc.cell(order, {}, {}, overall, overall_same_videos=False)["shared"]
+    check(empty["videos"] == 0 and empty["pooled_common_videos"]["C0"]["point_recall"] is None
+          and empty["paired_video"]["ap"]["n_total"] == 0 and empty["concentration"]["remote_fp"]["net_sum"] is None,
+          "M all videos missing: zero videos, undefined rates, no paired value")
+    check(dist.aggregate_cell({})["videos"] == 0, "M distances: all videos missing gives an empty cell")
+    # decompose 3-seed means: "c" absent in every seed stays in the population with 0 defined seeds
+    diffs = {s: {"ap": {"a": 0.1 * s, "b": 0.2}} for s in (42, 100, 200)}
+    diffs[200]["ap"]["b"] = None
+    means = dc.seed_means(diffs, (42, 100, 200), order)["ap"]
+    check(means["n_total"] == 3 and means["n_undefined"] == 2
+          and means["videos_by_defined_seed_count"] == {"0": 1, "1": 0, "2": 1, "3": 1},
+          "M decompose seed means keep a video missing in all seeds as undefined (0/3)")
+    # distances 3-seed means over the fixed order
+    r = dist.analyze_video(**video_fixture())
+    keys = ss.SEED_MEAN_DISTANCE_KEYS
+    per_seed = {42: {"a": r, "b": r}, 100: {"a": r, "b": r}, 200: {"a": r}}
+    sm = dist.seed_mean_summary(per_seed, (42, 100, 200), keys, order)
+    check(all(sm[k]["n_total"] == 3 for k in keys)
+          and sm["n_pred_valid"]["videos_by_defined_seed_count"] == {"0": 1, "1": 0, "2": 1, "3": 1},
+          "M distance seed means: the all-seed-missing video stays (n_total 3, 0/3)")
+    allmissing = dist.seed_mean_summary({}, (42, 100, 200), keys, order)
+    check(allmissing["coverage_rate"]["n_total"] == 3 and allmissing["coverage_rate"]["n_undefined"] == 3
+          and allmissing["coverage_rate"]["videos_by_defined_seed_count"]["0"] == 3,
+          "M distance seed means: every video missing is 3 undefined, not an empty population")
+    check(raises(ValueError, dist.seed_mean_summary, {42: {"z": r}}, (42, 100, 200), keys, order),
+          "M a video outside the validation order stops")
+
+
+# ----------------------------------------------------------------------------
+# [R] shared schema (report 9.3 S191-R4)
+# ----------------------------------------------------------------------------
+
+
+def _ctx(n: int = 3) -> ss.SharedContext:
+    return ss.SharedContext(n_videos=n, labels=("C0_s042_e05", "C1-1_s042_e05"), fixed_cells=("s042_e05",),
+                            aux_cells=(), seeds=(42, 100, 200), limits=("x",))
+
+
+def _head(videos: int, n: int = 3) -> dict:
+    def prov(label):
+        return {"label": label, "kind": "fixed", "epoch": 5, "checkpoint_sha256_16": "0" * 16,
+                "manifest_sha256_16": "1" * 16, "evaluation_verified": True, "generation": "training_retained",
+                "empty_no_window": n - videos}
+    return {"kind": "fixed", "seed": 42, "epoch": 5,
+            "provenance": {"C0": prov("C0_s042_e05"), "C1-1": prov("C1-1_s042_e05")},
+            "videos_excluded_empty": n - videos}
+
+
+def rejects(spec, value) -> bool:
+    try:
+        spec.check(value, "t")
+    except ss.SharedSchemaError:
+        return True
+    return False
+
+
+def test_schema() -> None:
+    order = ["a", "b", "c"]
+    c0 = {k: row(5, 10, 5, 8, 2, 0.2) for k in order}
+    c1 = {k: row(4, 8 + i, 6, 6 + i, 2, 0.25) for i, k in enumerate(order)}
+    overall = {"C0": {"ap": 0.1, "recall_at_fpr": {"0.10": 0.4}}, "C1-1": {"ap": 0.12, "recall_at_fpr": {"0.01": 0.1}}}
+    spec = ss.decompose_cell_spec(_ctx(), "fixed")
+    good = json.loads(json.dumps({**_head(3), **dc.cell(order, c0, c1, overall, overall_same_videos=True)["shared"]}))
+    check(not rejects(spec, good), "R a decompose cell passes its schema")
+    empty = json.loads(json.dumps({**_head(0), **dc.cell(order, {}, {}, overall, overall_same_videos=False)["shared"]}))
+    check(not rejects(spec, empty), "R an all-missing decompose cell passes its schema")
+
+    def mutated(fn):
+        value = json.loads(json.dumps(good))
+        fn(value)
+        return value
+    cases = {
+        "unknown top-level key": lambda v: v.update(rows={}),
+        "unknown nested key": lambda v: v["pooled_common_videos"]["C0"].update(per_video=[]),
+        "per-video row under a metric map": lambda v: v["paired_video"].update(a={"value": 1.0}),
+        "member list in concentration": lambda v: v["concentration"]["remote_fp"]["increase"].update(top_k=["a"]),
+        "coordinate array for a number": lambda v: v["concentration"]["remote_fp"].update(net_sum=[[0.0, 1.0]]),
+        "bool as a count": lambda v: v["pooled_common_videos"]["C0"].update(tp=True),
+        "string as a number": lambda v: v["paired_video"]["ap"].update(median="0.1"),
+        "count above the video number": lambda v: v["co_movement"]["n_pred_valid_vs_tp"].update(same_sign=4),
+        "unknown Recall@FPR level": lambda v: v["label_overall"]["C0"]["recall_at_fpr"].update({"0.20": 0.5}),
+        "label of another preset": lambda v: v["provenance"]["C0"].update(label="C1-1_s042_e05"),
+        "AP difference across different sets": lambda v: v["label_overall"].update(same_videos_as_common=False),
+        "videos do not add up": lambda v: v.update(videos_excluded_empty=1),
+        "missing key": lambda v: v.pop("co_movement"),
+        "free text": lambda v: v["provenance"]["C0"].update(generation="validation_01"),
+    }
+    for name, fn in cases.items():
+        check(rejects(spec, mutated(fn)), f"R refused: {name}")
+    r = dist.analyze_video(**video_fixture())
+    dspec = ss.distances_cell_spec(_ctx(), "fixed")
+    as_json = lambda value: json.loads(json.dumps(value, default=lambda o: o.item()))  # noqa: E731  (numpy scalars)
+    dgood = as_json({**_head(1), **dist.aggregate_cell({"a": r})})
+    check(not rejects(dspec, dgood), "R a distances cell passes its schema")
+    check(not rejects(dspec, as_json({**_head(0), **dist.aggregate_cell({})})),
+          "R an all-missing distances cell passes its schema")
+    bad = json.loads(json.dumps(dgood))
+    bad["conditions"]["C0"]["points_xy"] = [[0.0, 0.0]]
+    check(rejects(dspec, bad), "R refused: coordinate array in a distances condition")
+    bad = json.loads(json.dumps(dgood))
+    bad["transitions_c0_to_c1_1"]["S11"]["S12"] = 0
+    check(rejects(dspec, bad), "R refused: unknown state")
+    check(raises(ss.SharedSchemaError, ss.validate, "decompose", {"schema": "other"}, _ctx(), "stage5_x_v1"),
+          "R refused: wrong schema / missing top-level keys")
+    check(raises(ss.SharedSchemaError, ss.validate, "rows", {}, _ctx(), "x"), "R refused: unknown command")
+
+
 def main() -> int:
-    for test in (test_stats, test_sampling, test_kernel, test_video, test_fp_consistency, test_decompose):
+    for test in (test_stats, test_sampling, test_kernel, test_video, test_fp_consistency, test_decompose,
+                 test_missing, test_schema):
         print(f"- {test.__name__}")
         test()
     print(f"checks: {CHECKS}, failures: {len(FAILURES)}")

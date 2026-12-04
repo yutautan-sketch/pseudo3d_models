@@ -316,9 +316,15 @@ def aggregate_cell(videos: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
 
 
 def seed_mean_summary(per_seed_videos: Mapping[int, Mapping[str, Mapping[str, Any]]], seeds: Sequence[int],
-                      keys: Sequence[str]) -> dict[str, Any]:
-    """Per video the 3-seed mean of a paired difference (all three seeds or undefined), then its distribution."""
-    aliases = sorted({alias for videos in per_seed_videos.values() for alias in videos})
+                      keys: Sequence[str], order: Sequence[str]) -> dict[str, Any]:
+    """Per video the 3-seed mean of a paired difference (all three seeds or undefined), then its distribution.
+    The population is the fixed validation order (report 9.3 S191-R5): a video absent in every seed (empty in all
+    cells) stays in n_total as undefined with 0 defined seeds; it is never dropped."""
+    if len(set(order)) != len(order):
+        raise ValueError("the validation order repeats a video")
+    if {alias for videos in per_seed_videos.values() for alias in videos} - set(order):
+        raise ValueError("a seed holds a video outside the validation order")
+    aliases = list(order)
     out: dict[str, Any] = {}
     for key in keys:
         means, defined_counts = [], {str(k): 0 for k in range(len(seeds) + 1)}

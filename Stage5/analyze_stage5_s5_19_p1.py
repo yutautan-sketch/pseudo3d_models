@@ -26,6 +26,7 @@ from stage5.s519 import evaluation_records as er  # noqa: E402
 from stage5.s519p1 import decompose as dc  # noqa: E402
 from stage5.s519p1 import distance as dist  # noqa: E402
 from stage5.s519p1 import sampling as smp  # noqa: E402
+from stage5.s519p1 import shared_schema as ss  # noqa: E402
 from stage5.utils.file_list_mode import FixedListError  # noqa: E402
 from stage5.utils.geometry_inputs import InputContractError, single_identity  # noqa: E402
 from stage5.utils.split_contract import SplitContractError  # noqa: E402
@@ -52,8 +53,9 @@ from stage5.utils.split_identity import ArtifactCoverage, IdentityError, file_sh
 # Every input is verified before use and a failed check stops (exit 2); a missing value is never counted as
 # done. Inputs are named explicitly (two run roots and the S19-11 geometry directory); nothing is found by
 # listing a directory. Private outputs (0700 / 0600, never overwritten) hold per-video rows and aliases;
-# shared JSONs hold cell aggregates only and pass the privacy check (no identity, alias, path) before they are
-# written. stdout carries counts and hashes; errors are scrubbed and tracebacks go to the private directory.
+# shared JSONs hold cell aggregates only; before they are written they pass the privacy check (no identity,
+# alias, path) and the command's shared schema (stage5/s519p1/shared_schema.py: exact keys, types, ranges, closed
+# key sets, no free text, report 9.3 S191-R4). stdout carries counts and hashes; errors are scrubbed and tracebacks go to the private directory.
 # ----------------------------------------------------------------------------
 
 PINS_SCHEMA = "stage5_s5_19_p1_pins_v1"
@@ -76,6 +78,29 @@ LIMITS = (
     "Raw-frame pixels; not mm and not FL accuracy. Cross-video raw-px aggregates are descriptive only.",
     "Signs are signs: the improving direction depends on the metric.",
 )
+SAMPLE_LIMITS = LIMITS + ("A result-based stratified sample: its counts are not an improvement rate and the 54 pairs "
+                          "are not 54 independent cases.",)
+
+
+def decompose_rules() -> dict[str, Any]:
+    return {"remote_fp": "n_gt_frame_far + n_gt_absent_frame (P0)", "difference": "C1-1 - C0",
+            "quantile": "linear type 7", "concentration_k": 3,
+            "seed_mean": "all seeds finite, else undefined; population = every validation video in manifest order",
+            "signs": "positive / negative / zero are signs of C1-1 - C0, not wins or losses",
+            "pooled_common_videos": "counts summed over the videos analysed under both conditions",
+            "label_overall": "each label's metrics.json pooled AP / Recall@FPR over the videos that label predicted; "
+                             "ap_difference only when both sets equal the common videos, else null",
+            "better_direction": dict(DECOMPOSE_DIRECTION)}
+
+
+def distance_rules() -> dict[str, Any]:
+    return {"coordinates": "raw frame px (S5-17 CropTransform)", "near_factor": dist.NEAR_FACTOR,
+            "main_frames": "common: GT and a prediction under both conditions",
+            "point_statistics": list(dist.POINT_STATISTICS), "quantile": "linear type 7",
+            "max_pairs_per_block": dist.MAX_PAIRS_PER_BLOCK,
+            "seed_mean": "all seeds finite, else undefined; population = every validation video in manifest order",
+            "signs": "positive / negative / zero are signs of C1-1 - C0, not wins or losses",
+            "better_direction": dict(DISTANCE_DIRECTION)}
 
 
 class P1Stop(ValueError):
@@ -342,25 +367,45 @@ def assert_no_alias(text: str) -> None:
         raise geo.PrivacyError("the shareable payload contains a per-video alias; nothing was written")
 
 
-def write_shared(path: Path, payload: dict[str, Any]) -> str:
-    for key in ("schema", "limits", "git"):
-        if key not in payload:
-            raise P1Stop(f"the shared payload lacks {key!r}")
+def shared_context(verified: Verified, args: argparse.Namespace, limits: Sequence[str] = LIMITS,
+                   rules: dict[str, Any] | None = None) -> ss.SharedContext:
+    """The schema binding from the verified inputs (never from the payload)."""
+    cells = pairs_of(verified)
+    return ss.SharedContext(n_videos=len(verified.order), labels=tuple(sorted(verified.labels)),
+                            fixed_cells=tuple(c["cell"] for c in cells if c["kind"] == "fixed"),
+                            aux_cells=tuple(c["cell"] for c in cells if c["kind"] == "aux_best"),
+                            seeds=tuple(sorted({t.seed for t in verified.targets})), limits=tuple(limits),
+                            rules=_jsonable(rules) if rules is not None else None,
+                            split_manifest=getattr(args, "split_manifest", None))
+
+
+def write_shared(path: Path, payload: dict[str, Any], command: str, context: ss.SharedContext) -> str:
+    """Privacy check (identity, alias, path), then the command's shared schema; only then is the file written."""
+    payload = _jsonable(payload)
     text = geo.assert_shareable(payload)
     assert_no_alias(text)
+    ss.validate(command, payload, context, SCHEMA[command])
     path = Path(path)
     if path.exists():
         raise P1Stop("the shared JSON exists; it is not overwritten")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text + "\n", encoding="utf-8")
+    with open(path, "x", encoding="utf-8") as handle:      # never replaces a file created meanwhile
+        handle.write(text + "\n")
     return file_sha256(path)
 
 
 def write_private(directory: Path, name: str, payload: dict[str, Any]) -> Path:
-    target = Path(directory) / name
-    if target.exists():
-        raise P1Stop(f"{name} exists; private records are not overwritten")
-    return geo.write_private_json(Path(directory), name, payload)
+    """Exclusive create, 0600 from creation whatever the umask (report 9.3 S191-R6); never overwrites."""
+    target = geo.private_dir(Path(directory)) / name
+    text = json.dumps(payload, ensure_ascii=False, indent=2, default=geo._json_default, allow_nan=False) + "\n"
+    try:
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError as error:
+        raise P1Stop(f"{name} exists; private records are not overwritten") from error
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    return target
 
 
 def _jsonable(value: Any) -> Any:
@@ -372,6 +417,16 @@ def _jsonable(value: Any) -> Any:
 # ----------------------------------------------------------------------------
 
 
+def video_size(video) -> dict[str, int]:
+    """Point and frame counts of one video (private): what the nearest-neighbour blocks will see."""
+    teacher = video.teacher
+    frames, counts = np.unique(np.asarray(teacher.frame_order), return_counts=True)
+    gt = np.asarray(teacher.valid_mask, dtype=bool) & (np.asarray(teacher.point_label) == 1)
+    gt_frames = np.unique(np.asarray(teacher.frame_order)[gt], return_counts=True)[1]
+    return {"points": int(counts.sum()), "frames": int(frames.size), "max_frame_points": int(counts.max(initial=0)),
+            "gt_points": int(gt.sum()), "max_frame_gt_points": int(gt_frames.max(initial=0))}
+
+
 def cmd_check_inputs(args: argparse.Namespace) -> int:
     out_dir = geo.private_dir(Path(args.private_out_dir))
     verified = verify_all(args)
@@ -380,12 +435,15 @@ def cmd_check_inputs(args: argparse.Namespace) -> int:
     metrics = {name: per_video_metrics(verified.ctx, label) for name, label in verified.labels.items()}
     videos = {"listed": len(verified.order), "loaded": 0, "input_failure": 0}
     failures: dict[str, str] = {}
+    sizes: dict[str, Any] = {}           # report 9.4: private only, for the distances time / memory estimate
     for alias in verified.order:
         video = geo.load_video(verified.ctx, verified.identity_of_alias[alias], geo.PURPOSE_PRED, args)
         videos["loaded"] += 1
         if video.input_failure is not None:
             videos["input_failure"] += 1
             failures[alias] = str(video.input_failure)
+            continue
+        sizes[alias] = video_size(video)
     kinds = [t.kind for t in verified.targets]
     shared = {
         "schema": SCHEMA["check_inputs"],
@@ -406,9 +464,11 @@ def cmd_check_inputs(args: argparse.Namespace) -> int:
     private = {"alias_map": {a: {"identity": i, "path": str(verified.ctx.path_of[i])}
                              for a, i in verified.identity_of_alias.items()},
                "geometry_record_sha256": {n: g["sha256"] for n, g in geometry.items()},
-               "runs": _jsonable(verified.runs), "input_failure": failures, "shared": shared}
+               "runs": _jsonable(verified.runs), "input_failure": failures, "video_sizes": sizes,
+               "prediction_reads_for_distances": 2 * len(pairs_of(verified)) * len(verified.order),
+               "shared": shared}
     record = write_private(out_dir, PRIVATE_NAME["check_inputs"], _jsonable(private))
-    digest = write_shared(Path(args.shared_json), shared)
+    digest = write_shared(Path(args.shared_json), shared, "check_inputs", shared_context(verified, args))
     if videos["input_failure"]:
         print(f"check-inputs: STOP {videos['input_failure']} validation video(s) not evaluable")
         return 2
@@ -455,8 +515,9 @@ def cmd_decompose(args: argparse.Namespace) -> int:
         a, b = pair["labels"]["C0"], pair["labels"]["C1-1"]
         common = [k for k in verified.order if k in rows[a] and k in rows[b]]
         excluded[pair["cell"]] = len(verified.order) - len(common)
+        same = verified.labels[a].empty == verified.labels[b].empty      # then each label's set is `common`
         result = dc.cell(common, {k: rows[a][k] for k in common}, {k: rows[b][k] for k in common},
-                         {"C0": overall[a], "C1-1": overall[b]})
+                         {"C0": overall[a], "C1-1": overall[b]}, overall_same_videos=same)
         cells_shared[pair["cell"]] = {"kind": pair["kind"], "seed": pair["seed"], "epoch": pair["epoch"],
                                       "provenance": {"C0": label_provenance(verified, a),
                                                      "C1-1": label_provenance(verified, b)},
@@ -469,17 +530,13 @@ def cmd_decompose(args: argparse.Namespace) -> int:
     shared = {"schema": SCHEMA["decompose"], "pins_sha256": verified.pins_sha256,
               "fixed": {k: v for k, v in cells_shared.items() if v["kind"] == "fixed"},
               "aux_best": {k: v for k, v in cells_shared.items() if v["kind"] == "aux_best"},
-              "seed_means": seed_means,
-              "rules": {"remote_fp": "n_gt_frame_far + n_gt_absent_frame (P0)", "difference": "C1-1 - C0",
-                        "quantile": "linear type 7", "concentration_k": 3,
-                        "seed_mean": "all seeds finite, else undefined",
-                        "signs": "positive / negative / zero are signs of C1-1 - C0, not wins or losses",
-                        "better_direction": DECOMPOSE_DIRECTION},
+              "seed_means": seed_means, "rules": decompose_rules(),
               "limits": list(LIMITS), "git": {"dirty": geo.git_state()["dirty"]}}
     private = {"order": verified.order, "rows": rows, "cells": cells_private, "input_hashes": input_hashes,
                "pins_sha256": verified.pins_sha256, "shared": shared}
     record = write_private(out_dir, PRIVATE_NAME["decompose"], _jsonable(private))
-    digest = write_shared(Path(args.shared_json), shared)
+    digest = write_shared(Path(args.shared_json), shared, "decompose",
+                          shared_context(verified, args, rules=decompose_rules()))
     print(f"decompose complete: cells fixed {len(shared['fixed'])}, aux best {len(shared['aux_best'])}")
     print(f"decompose_record_sha256 {file_sha256(record)}")
     print(f"shared_json_sha256 {digest}")
@@ -518,10 +575,10 @@ def cmd_sample(args: argparse.Namespace) -> int:
     written = write_private(out_dir, PRIVATE_NAME["sample"], _jsonable(plan_record))
     shared = {"schema": SCHEMA["sample"], **smp.shared_view(plan),
               "decompose_record_sha256": args.decompose_record_sha256,
-              "limits": list(LIMITS) + ["A result-based stratified sample: its counts are not an improvement rate "
-                                        "and the 54 pairs are not 54 independent cases."],
-              "git": {"dirty": geo.git_state()["dirty"]}}
-    digest = write_shared(Path(args.shared_json), shared)
+              "limits": list(SAMPLE_LIMITS), "git": {"dirty": geo.git_state()["dirty"]}}
+    context = ss.SharedContext(n_videos=len(order), labels=(), fixed_cells=tuple(sorted(labels)), aux_cells=(),
+                               seeds=tuple(sorted({s for s, _ in cells})), limits=SAMPLE_LIMITS)
+    digest = write_shared(Path(args.shared_json), shared, "sample", context)
     print(f"sample complete: pairs {plan['n_pairs']}/{plan['expected_pairs']}")
     print(f"plan_sha256 {plan['plan_sha256']}")
     print(f"sample_record_sha256 {file_sha256(written)}")
@@ -583,26 +640,20 @@ def cmd_distances(args: argparse.Namespace) -> int:
         group = f"epoch_{pair['epoch']:02d}" if pair["kind"] == "fixed" else "aux_best"
         per_group.setdefault(group, {})[pair["seed"]] = rows[pair["cell"]]
     seeds = sorted({t.seed for t in verified.targets})
-    keys = ["gt_to_pred/raw_px/median", "gt_to_pred/normalized/median", "gt_to_pred/normalized/q90",
-            "pred_to_gt/raw_px/median", "pred_to_gt/normalized/median", "pred_to_gt/normalized/q90",
-            "uncovered_points", "coverage_rate", "n_pred_valid"]
-    seed_means = {group: dist.seed_mean_summary(by_seed, seeds, keys) for group, by_seed in per_group.items()}
+    seed_means = {group: dist.seed_mean_summary(by_seed, seeds, ss.SEED_MEAN_DISTANCE_KEYS, verified.order)
+                  for group, by_seed in per_group.items()}
     shared = {"schema": SCHEMA["distances"], "pins_sha256": verified.pins_sha256,
               "fixed": {k: v for k, v in shared_cells.items() if v["kind"] == "fixed"},
               "aux_best": {k: v for k, v in shared_cells.items() if v["kind"] == "aux_best"},
               "seed_means": seed_means,
               "fp_subset_consistency": "every pair and video equal to the S19-11 P0 classes (else stopped)",
-              "rules": {"coordinates": "raw frame px (S5-17 CropTransform)", "near_factor": dist.NEAR_FACTOR,
-                        "main_frames": "common: GT and a prediction under both conditions",
-                        "point_statistics": list(dist.POINT_STATISTICS), "quantile": "linear type 7",
-                        "max_pairs_per_block": dist.MAX_PAIRS_PER_BLOCK,
-                        "signs": "positive / negative / zero are signs of C1-1 - C0, not wins or losses",
-                        "better_direction": DISTANCE_DIRECTION},
+              "rules": distance_rules(),
               "limits": list(LIMITS), "git": {"dirty": geo.git_state()["dirty"]}}
     private = {"order": verified.order, "rows": rows, "pins_sha256": verified.pins_sha256,
                "geometry_record_sha256": {n: g["sha256"] for n, g in geometry.items()}, "shared": shared}
     record = write_private(out_dir, PRIVATE_NAME["distances"], _jsonable(private))
-    digest = write_shared(Path(args.shared_json), shared)
+    digest = write_shared(Path(args.shared_json), shared, "distances",
+                          shared_context(verified, args, rules=distance_rules()))
     print(f"distances complete: cells fixed {len(shared['fixed'])}, aux best {len(shared['aux_best'])}")
     print(f"distances_record_sha256 {file_sha256(record)}")
     print(f"shared_json_sha256 {digest}")
@@ -647,7 +698,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 STOPS = (P1Stop, SplitContractError, InputContractError, GeometryContractError, IdentityError, FixedListError,
          geo.PrivacyError, prov.ProvenanceError, InputUnevaluable, smp.SamplingError, dist.DistanceBudgetError,
-         dist.DistanceConsistencyError)
+         dist.DistanceConsistencyError, ss.SharedSchemaError)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -663,9 +714,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if destination:
             try:
                 target = geo.private_dir(Path(destination)) / "error_traceback_DO_NOT_SHARE.txt"
-                with target.open("a", encoding="utf-8") as handle:
+                # 0600 from creation, whatever the umask (report 9.3 S191-R6)
+                fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "a", encoding="utf-8") as handle:
                     handle.write(traceback.format_exc())
-                os.chmod(target, 0o600)
                 where = "written to the private directory"
             except OSError:
                 pass
