@@ -4,7 +4,7 @@
 | --- | --- |
 | 作成日 | 2026-12-02 JST |
 | 最終更新日 | 2026-12-04 JST |
-| 版 | 15（§11：§10の再監査・実機private処理着手了承） |
+| 版 | 16（§12：実機private処理の実行記録） |
 | 状態 | **§11：R4〜R6の修正と合成検査結果を受け入れ、既承認範囲で実機private処理への着手を了承。** check-inputs→decompose→sample→distancesの順に進む。距離計算前に規模・実測・残予算を確認し、異常時は停止する。目視の描画・所見集計は未完了 |
 | 対象範囲 | S19.1-0の棚卸しとS19.1-1/2の計画・実装準備。S19.1-3/4は見通しのみ |
 | 正本 | 方針は[S5-19.1 Policy](stage5_s5_19_1_investigation_policy.md)（版3）。本書は作業履歴・計画・判断依頼・結果を記録する |
@@ -784,3 +784,22 @@ core（test_missing・test_schemaを追加）とcli（shared schema・private mo
 目視方法と描画・所見集計の実装、実データ結果の解釈、H0〜H3への回答、S19.1-3の要否とS5-20への復帰判断は未完了である。今回の了承にGPU・再推論・追加学習を含めない。
 
 **現時点で新たなユーザー判断事項はない。** 既承認の予算と共有境界、internal_testの封印を維持する。本監査では報告書のみを更新した。
+
+## 12. 実機private処理の実行記録（2026-12-04 JST）
+
+§11.3に従い、停止と再実行を含めて順に記録する。所在・動画名・private記録の内容は書かない。
+
+### 12.1 起動前の拒否（実処理なし）
+
+最初の起動は、launcherの起動直後の確認で拒否された（`REFUSED: set RUN_ROOT_M1 to an existing absolute directory`、exit 1）。環境変数の設定の問題で、子プロセスは起動していない。private dirも共有JSONも作られておらず、実機CPUは0である。ユーザーが設定し直した。
+
+### 12.2 `check-inputs`の停止（session `20261204T105129Z_check-inputs`）
+
+- HEAD `21c4b1e`。launcherが表示した実装・pinsのhashは`7db1c43`の内容と一致した。
+- `STOP (P1Stop): C0_s100_e05: the S19-11 geometry record or its coverage is missing`、exit 2、`wall_seconds=1`。
+- 停止の位置から、6 runの`aux_best.json`・manifest・`metrics.json`と、24ラベルの評価dir（checkpointのhashを含む）の照合はすべて通っている。そのうえで、最初のラベルのS19-11幾何記録の照合で止まった。
+- 事前確認で、指定した`GEOMETRY_PRIVATE_DIR`は存在するものの、幾何記録とcoverageがどちらも0件だった。指定したdirが、S19-11で`diagnose-s519`が書いたprivate出力dirではない。
+- 共有JSONは作られていない（未追跡ファイルなし）。privateのsession dirは残り、再利用はしない。
+- 実データ処理の累計は`wall_seconds` 1秒／2時間。
+- 対応：ユーザーが手元で正しい所在を確かめて、指定し直した。所在は本チャットで推定せず、共有もしていない。入力の不足を欠測として扱う変更はしない。
+- 指定し直したdirには、S19-11が診断した他のpresetの記録も含まれる。CLIは必要なラベルをファイル名で直接開き、dirを一覧しないので、他の記録は結果に影響しない。必要な24ラベルについて、幾何記録とcoverageがそろっていることを手元の確認コマンドで確かめた（不足0）。中身の照合（評価ラベル・checkpoint hash・validation一覧・empty集合）は、再実行時にCLIが行う。
