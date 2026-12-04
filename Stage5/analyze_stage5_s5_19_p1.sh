@@ -113,7 +113,8 @@ timeout --kill-after="${GRACE_SECONDS}" "${LIMIT_SECONDS}" "${PYTHON}" analyze_s
   2>> "${PRIV}/child_stderr_DO_NOT_SHARE.txt"
 RC=$?
 SECONDS_USED=$(( $(date +%s) - T0 ))
-CPU_CHILDREN="$(times | tail -n 1)"
+times > "${PRIV}/times.txt"      # in this shell: inside $(...) the subshell would report its own (zero) children
+CPU_CHILDREN="$(tail -n 1 "${PRIV}/times.txt")"
 chmod 600 "${PRIV}"/*.txt 2>/dev/null
 echo "${MODE}: exit=${RC} wall_seconds=${SECONDS_USED} cpu_children=(${CPU_CHILDREN})"
 if [[ -s "${PRIV}/child_stderr_DO_NOT_SHARE.txt" ]]; then
