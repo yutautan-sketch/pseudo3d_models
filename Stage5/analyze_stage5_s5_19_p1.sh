@@ -9,7 +9,10 @@
 #   MODE=check-inputs|decompose|distances  RUN_ROOT_M1=... RUN_ROOT_MEMO=... GEOMETRY_PRIVATE_DIR=... \
 #     bash analyze_stage5_s5_19_p1.sh
 #   MODE=sample DECOMPOSE_SESSION=<the decompose session name> DECOMPOSE_RECORD_SHA256=<printed by decompose> \
+#     [SUPERSEDES_SESSION=<earlier sample session> SUPERSEDES_SAMPLE_RECORD_SHA256=<its sample_record_sha256>] \
 #     bash analyze_stage5_s5_19_p1.sh
+#   (report 13.2: a plan made under an earlier assignment rule is replaced only before any viewing, with the same
+#    selected pairs; the earlier record stays in its own session directory)
 #
 #   RUN_ROOT_M1           the directory holding s519_C0_seed42 and s519_C1-1_seed42 (private; named by the user)
 #   RUN_ROOT_MEMO         the directory holding the seed-100 / 200 runs (private; named by the user)
@@ -74,6 +77,10 @@ COMMON=(--split_manifest "${SPLIT_MANIFEST_PIN}" --train_core_list "${TRAIN_LIST
 if [[ "${MODE}" == "sample" ]]; then
   [[ "${DECOMPOSE_SESSION:-}" =~ ^[0-9]{8}T[0-9]{6}Z_decompose$ ]] || refuse "set DECOMPOSE_SESSION to a decompose session name"
   [[ "${DECOMPOSE_RECORD_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || refuse "set DECOMPOSE_RECORD_SHA256 (printed by decompose)"
+  if [[ -n "${SUPERSEDES_SESSION:-}${SUPERSEDES_SAMPLE_RECORD_SHA256:-}" ]]; then
+    [[ "${SUPERSEDES_SESSION:-}" =~ ^[0-9]{8}T[0-9]{6}Z_sample$ ]] || refuse "set SUPERSEDES_SESSION to a sample session name"
+    [[ "${SUPERSEDES_SAMPLE_RECORD_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || refuse "set SUPERSEDES_SAMPLE_RECORD_SHA256"
+  fi
 else
   for name in RUN_ROOT_M1 RUN_ROOT_MEMO GEOMETRY_PRIVATE_DIR; do
     value="${!name:-}"
@@ -99,7 +106,11 @@ sha256sum analyze_stage5_s5_19_p1.py analyze_stage5_s5_19_p1.sh stage5/s519p1/*.
 case "${MODE}" in
   sample)
     ARGS=(sample --decompose_record "${PRIVATE_WORK}/${DECOMPOSE_SESSION}/s5_19_p1_decompose_DO_NOT_SHARE.json"
-          --decompose_record_sha256 "${DECOMPOSE_RECORD_SHA256}") ;;
+          --decompose_record_sha256 "${DECOMPOSE_RECORD_SHA256}")
+    if [[ -n "${SUPERSEDES_SESSION:-}" ]]; then
+      ARGS+=(--supersedes_sample_record "${PRIVATE_WORK}/${SUPERSEDES_SESSION}/s5_19_p1_sample_DO_NOT_SHARE.json"
+             --supersedes_sample_record_sha256 "${SUPERSEDES_SAMPLE_RECORD_SHA256}")
+    fi ;;
   *)
     ARGS=("${MODE}" "${COMMON[@]}" --pins "${PINS}" --run_root_m1 "${RUN_ROOT_M1}" --run_root_memo "${RUN_ROOT_MEMO}"
           --geometry_private_dir "${GEOMETRY_PRIVATE_DIR}" --intermediate_root "${INTERMEDIATE_ROOT}"

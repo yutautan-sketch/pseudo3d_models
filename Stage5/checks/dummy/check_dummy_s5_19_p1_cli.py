@@ -23,6 +23,7 @@ import evaluate_stage5_geometry as geo  # noqa: E402
 from checks.dummy import check_dummy_geometry_cli_guard as base  # noqa: E402  (synthetic world builders only)
 from stage5.s519.evaluation import SplitPrediction, VideoPrediction  # noqa: E402
 from stage5.s519.records import RunIdentity, SplitInput, write_evaluation_directory  # noqa: E402
+from stage5.s519p1 import sampling as smp  # noqa: E402
 from stage5.s519p1 import shared_schema as ss  # noqa: E402
 from stage5.utils import geometry_inputs as gi  # noqa: E402
 from stage5.utils.file_list_mode import list_identity_sha256  # noqa: E402
@@ -44,6 +45,8 @@ from stage5.utils.split_identity import contains_video_identity, file_sha256  # 
 #   [7] shared schema (report 9.3 S191-R4): the four shared JSONs pass their schema bound to the verified inputs;
 #       unknown top-level / nested keys, per-video rows, coordinate arrays, wrong schema and types are refused by
 #       write_shared with nothing written
+#   [9] sample supersede (report 13.2): balanced per cell; an independent_v1 record of the same decompose record is
+#       replaced with the same pairs; a wrong hash, a tampered record or a record of the current rule stop
 #   [8] private files (report 9.3 S191-R6): records and the traceback of an unexpected error are 0600 under a
 #       permissive umask (022); the label-wide AP is kept apart from the common-video counts (S191-R5)
 # Run on the real machine (Policy 6.2).
@@ -276,6 +279,9 @@ def test_success(runs: Runs, root: Path) -> None:
           f"sample with 3 videos: exit 4, 27 of 54 ({code}, {sample.get('n_pairs')})")
     check(all(c["shortfall_reason"] == "fewer_than_6_finite_candidates" for c in sample["cells"].values()),
           "sample shortfall recorded per cell")
+    check(sample["assignment_rule"] == "balanced_per_cell_v2" and sample["supersedes"] is None
+          and all(abs(v["A_is_C0"] - v["A_is_C1-1"]) <= 1 for v in sample["assignment_counts_per_cell"].values()),
+          "sample: balanced per cell (3 pairs: 2 / 1)")
     plan = json.loads((out / cli.PRIVATE_NAME["sample"]).read_text(encoding="utf-8"))["plan"]
     check(printed(stdout, "plan_sha256") == plan["plan_sha256"] == sample["plan_sha256"], "sample plan hash printed")
     shared_clean(root / "shared" / "sample.json", "sample")
@@ -323,6 +329,57 @@ def test_refusals(runs: Runs, root: Path) -> None:
         check(False, "an alias in a shared payload is refused")
     except geo.PrivacyError:
         check(not (root / "alias.json").exists(), "an alias in a shared payload is refused")
+
+
+def sample_cells(record: dict) -> dict:
+    """The CLI's candidate lists, restated for the synthetic superseded record."""
+    cells = {}
+    for name, cell in record["cells"].items():
+        match = re.fullmatch(r"s(\d{3})_e(\d{2})", name)
+        if match:
+            seed, epoch = int(match.group(1)), int(match.group(2))
+            diffs = cell["differences"][smp.EPOCH_METRIC[epoch][0]]
+            cells[(seed, epoch)] = [(a, diffs.get(a)) for a in record["order"]]
+    return cells
+
+
+def test_supersede(root: Path) -> None:
+    # [9]
+    out = root / "private"
+    record = out / cli.PRIVATE_NAME["decompose"]
+    digest = file_sha256(record)
+    cells = sample_cells(json.loads(record.read_text(encoding="utf-8")))
+    old_plan = smp.build_plan(cells, assignment_rule=smp.ASSIGNMENT_V1)
+    old_dir = root / "old_sample"
+    old_dir.mkdir()
+    old = old_dir / "old.json"
+    old.write_text(json.dumps({"plan": old_plan, "labels": {}, "decompose_record_sha256": digest}), encoding="utf-8")
+    old_sha = file_sha256(old)
+
+    def argv(o, s, path=old, sha=None):
+        return ["sample", "--decompose_record", str(record), "--decompose_record_sha256", digest,
+                "--supersedes_sample_record", str(path), "--supersedes_sample_record_sha256", sha or file_sha256(path),
+                "--private_out_dir", str(o), "--shared_json", str(s)]
+    new_out, new_shared = root / "supersede_ok", root / "shared" / "sample_supersede.json"
+    code, stdout, err = run(argv(new_out, new_shared))
+    shared = json.loads(new_shared.read_text(encoding="utf-8")) if new_shared.exists() else {}
+    new_plan = json.loads((new_out / cli.PRIVATE_NAME["sample"]).read_text(encoding="utf-8"))["plan"] \
+        if (new_out / cli.PRIVATE_NAME["sample"]).exists() else {}
+    check(code == 4 and (shared.get("supersedes") or {}).get("plan_sha256") == old_plan["plan_sha256"]
+          and shared["supersedes"]["before_viewing"] is True and printed(stdout, "supersedes_plan_sha256"),
+          f"supersede: recorded with the old plan hash ({code}: {err.strip()})")
+    check({(p["cell"], p["key"]) for p in new_plan.get("pairs", [])} == {(p["cell"], p["key"]) for p in old_plan["pairs"]},
+          "supersede: same selected pairs")
+    check(old.is_file() and file_sha256(old) == old_sha, "supersede: the old record is kept unchanged")
+    refused_sample = lambda label, fn: refused(None, root, label, fn)  # noqa: E731
+    refused_sample("supersede_wrong_hash", lambda o, s: argv(o, s, sha="0" * 64))
+    bad = json.loads(old.read_text(encoding="utf-8"))
+    bad["plan"]["pairs"][0]["key"] = "validation_99"
+    tampered = old_dir / "tampered.json"
+    tampered.write_text(json.dumps(bad), encoding="utf-8")
+    refused_sample("supersede_tampered", lambda o, s: argv(o, s, path=tampered))
+    current = new_out / cli.PRIVATE_NAME["sample"]
+    refused_sample("supersede_current_rule", lambda o, s: argv(o, s, path=current))
 
 
 def contexts(runs: Runs, root: Path) -> dict[str, ss.SharedContext]:
@@ -417,6 +474,8 @@ def main() -> int:
         test_refusals(runs, root)
         print("- shared schema")
         test_schema(runs, root)
+        print("- sample supersede")
+        test_supersede(root)
         print("- private modes")
         test_private_modes(runs, root)
     print(f"checks: {CHECKS}, failures: {len(FAILURES)}")

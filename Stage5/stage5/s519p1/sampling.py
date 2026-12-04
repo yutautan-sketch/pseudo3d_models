@@ -26,6 +26,13 @@ from . import stats
 # padded with repeats: the number chosen and the reason are recorded.
 #
 # The A/B assignment and the display order come from one fixed seed. The plan is hashed before any viewing.
+#
+# Assignment rule (report 13.2; Policy v4 3.1). `balanced_per_cell_v2` (current): per cell the selected pairs,
+# in selection order, are permuted with the seeded generator (cells in sorted order); the first floor(n/2) get
+# A = C0, the next floor(n/2) get A = C1-1, and an odd remainder is decided by one more draw. A full cell is 3 / 3
+# (9 cells: 27 / 27). The draw uses positions only, never a difference value, and the seed is not searched.
+# Then one display order over all pairs is drawn with the same generator. `independent_v1` (the first plan of
+# 2026-12-04, kept so that its record can be re-derived) drew A = C0 with probability 1/2 per pair.
 # Standard library only.
 # ----------------------------------------------------------------------------
 
@@ -36,6 +43,11 @@ EPOCH_METRIC: dict[int, tuple[str, str]] = {5: ("point_recall", "negative"),
                                             10: ("remote_fp", "positive"),
                                             20: ("ap", "negative")}
 LOWER, UPPER, CENTER = "lower_tail", "upper_tail", "distribution_center"
+ASSIGNMENT_V1 = "independent_v1"
+ASSIGNMENT_V2 = "balanced_per_cell_v2"
+ASSIGNMENT_RULE = ASSIGNMENT_V2
+SUPERSEDE_REASON = ("report 13.2: A/B balanced per cell before any viewing; the selected pairs are unchanged "
+                    "(independent_v1 had given 38 / 16)")
 
 
 class SamplingError(ValueError):
@@ -93,13 +105,34 @@ def select_cell(candidates: Sequence[tuple[str, float | None]], *, worse: str, p
     return {"selected": chosen, "record": record}
 
 
-def allocate(pairs: Sequence[dict[str, Any]], *, seed: int = SAMPLE_SEED) -> list[dict[str, Any]]:
-    """A/B assignment per pair, then one shuffled display order; deterministic for the seed and the pair order."""
+def _with_a(pair: dict[str, Any], a_is_c0: bool) -> dict[str, Any]:
+    return {**pair, "A": "C0" if a_is_c0 else "C1-1", "B": "C1-1" if a_is_c0 else "C0"}
+
+
+def allocate(pairs: Sequence[dict[str, Any]], *, seed: int = SAMPLE_SEED, rule: str = ASSIGNMENT_RULE
+             ) -> list[dict[str, Any]]:
+    """A/B assignment, then one shuffled display order; deterministic for the seed, the rule and the pair order."""
     rng = random.Random(seed)
-    assigned = []
-    for pair in pairs:
-        a_is_c0 = rng.random() < 0.5
-        assigned.append({**pair, "A": "C0" if a_is_c0 else "C1-1", "B": "C1-1" if a_is_c0 else "C0"})
+    if rule == ASSIGNMENT_V1:
+        assigned = [_with_a(pair, rng.random() < 0.5) for pair in pairs]
+    elif rule == ASSIGNMENT_V2:
+        keys = [(p["cell"], p["key"]) for p in pairs]
+        if len(set(keys)) != len(keys):
+            raise SamplingError("a pair repeats within a cell")
+        a_is_c0: dict[int, bool] = {}
+        for cell in sorted({p["cell"] for p in pairs}):
+            members = [i for i, p in enumerate(pairs) if p["cell"] == cell]       # selection order
+            rng.shuffle(members)
+            half = len(members) // 2
+            for i in members[:half]:
+                a_is_c0[i] = True
+            for i in members[half:2 * half]:
+                a_is_c0[i] = False
+            if len(members) % 2:
+                a_is_c0[members[-1]] = rng.random() < 0.5
+        assigned = [_with_a(pair, a_is_c0[i]) for i, pair in enumerate(pairs)]
+    else:
+        raise SamplingError("unknown assignment rule")
     order = list(range(len(assigned)))
     rng.shuffle(order)
     out = []
@@ -113,8 +146,8 @@ def canonical_sha256(payload: Any) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def build_plan(cells: dict[tuple[int, int], Sequence[tuple[str, float | None]]], *, seed: int = SAMPLE_SEED
-               ) -> dict[str, Any]:
+def build_plan(cells: dict[tuple[int, int], Sequence[tuple[str, float | None]]], *, seed: int = SAMPLE_SEED,
+               assignment_rule: str = ASSIGNMENT_RULE) -> dict[str, Any]:
     """cells: (run_seed, epoch) -> candidates in manifest order. Returns the private plan with its own hash."""
     selections: dict[str, Any] = {}
     pairs: list[dict[str, Any]] = []
@@ -127,11 +160,13 @@ def build_plan(cells: dict[tuple[int, int], Sequence[tuple[str, float | None]]],
         selections[name] = {"metric": metric, "worse": worse, **result["record"]}
         for item in result["selected"]:
             pairs.append({"cell": name, "run_seed": run_seed, "epoch": epoch, "metric": metric, **item})
-    allocated = allocate(pairs, seed=seed)
+    allocated = allocate(pairs, seed=seed, rule=assignment_rule)
     plan = {"rule": SAMPLE_RULE, "seed": seed, "per_cell": PER_CELL,
             "epoch_metric": {str(e): {"metric": m, "worse": w} for e, (m, w) in EPOCH_METRIC.items()},
             "cells": selections, "pairs": allocated,
             "n_pairs": len(allocated), "expected_pairs": PER_CELL * len(cells)}
+    if assignment_rule != ASSIGNMENT_V1:          # the v1 plan had no such key; keep its hash re-derivable
+        plan["assignment_rule"] = assignment_rule
     plan["plan_sha256"] = canonical_sha256(plan)
     return plan
 
@@ -147,6 +182,11 @@ def shared_view(plan: dict[str, Any]) -> dict[str, Any]:
                       for name, cell in plan["cells"].items()},
             "videos_selected_once": sum(1 for n in repeats.values() if n == 1),
             "videos_selected_more_than_once": sum(1 for n in repeats.values() if n > 1),
+            "assignment_rule": plan.get("assignment_rule", ASSIGNMENT_V1),
             "assignment_counts": {"A_is_C0": sum(1 for p in plan["pairs"] if p["A"] == "C0"),
                                   "A_is_C1-1": sum(1 for p in plan["pairs"] if p["A"] == "C1-1")},
+            "assignment_counts_per_cell": {
+                name: {"A_is_C0": sum(1 for p in plan["pairs"] if p["cell"] == name and p["A"] == "C0"),
+                       "A_is_C1-1": sum(1 for p in plan["pairs"] if p["cell"] == name and p["A"] == "C1-1")}
+                for name in plan["cells"]},
             "plan_sha256": plan["plan_sha256"]}

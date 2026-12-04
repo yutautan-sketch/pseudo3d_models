@@ -311,14 +311,26 @@ def sample_schema(ctx: SharedContext, schema: str) -> Obj:
                     and sum(v["positions"].values()) == v["n_selected"] == sum(v["sign_classes"].values())
                     and (v["shortfall_reason"] is None) == (v["n_selected"] == v["expected"]))
     total = smp.PER_CELL * len(ctx.fixed_cells)
+    per_cell = Obj({"A_is_C0": Int(0, smp.PER_CELL), "A_is_C1-1": Int(0, smp.PER_CELL)},
+                   lambda v: abs(v["A_is_C0"] - v["A_is_C1-1"]) <= 1)         # balanced_per_cell_v2
+    supersedes = Nullable(Obj({"plan_sha256": Pattern(HEX64), "sample_record_sha256": Pattern(HEX64),
+                               "assignment_rule": Const(smp.ASSIGNMENT_V1), "reason": Const(smp.SUPERSEDE_REASON),
+                               "before_viewing": Const(True)}))
+
+    def rule(v: Mapping[str, Any]) -> bool:
+        return sum(v["assignment_counts"].values()) == v["n_pairs"] == sum(c["n_selected"] for c in v["cells"].values()) \
+            and all(sum(v["assignment_counts_per_cell"][k].values()) == v["cells"][k]["n_selected"] for k in v["cells"]) \
+            and v["assignment_counts"]["A_is_C0"] == sum(c["A_is_C0"] for c in v["assignment_counts_per_cell"].values()) \
+            and (v["supersedes"] is None or v["supersedes"]["plan_sha256"] != v["plan_sha256"])
     return Obj({**_common(ctx, schema), "rule": Const(smp.SAMPLE_RULE), "seed": Const(smp.SAMPLE_SEED),
+                "assignment_rule": Const(smp.ASSIGNMENT_RULE),
                 "n_pairs": Int(0, total), "expected_pairs": Const(total),
                 "cells": Map(tuple(ctx.fixed_cells), selection),
                 "videos_selected_once": Int(0, n), "videos_selected_more_than_once": Int(0, n),
                 "assignment_counts": Obj({"A_is_C0": Int(0, total), "A_is_C1-1": Int(0, total)}),
-                "plan_sha256": Pattern(HEX64), "decompose_record_sha256": Pattern(HEX64)},
-               lambda v: sum(v["assignment_counts"].values()) == v["n_pairs"]
-               == sum(c["n_selected"] for c in v["cells"].values()))
+                "assignment_counts_per_cell": Map(tuple(ctx.fixed_cells), per_cell),
+                "plan_sha256": Pattern(HEX64), "decompose_record_sha256": Pattern(HEX64),
+                "supersedes": supersedes}, rule)
 
 
 def distances_cell_spec(ctx: SharedContext, kind: str) -> Obj:

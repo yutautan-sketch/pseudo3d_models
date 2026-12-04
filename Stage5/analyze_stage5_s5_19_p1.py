@@ -61,6 +61,7 @@ from stage5.utils.split_identity import ArtifactCoverage, IdentityError, file_sh
 PINS_SCHEMA = "stage5_s5_19_p1_pins_v1"
 DEFAULT_PINS = REPO_ROOT / "checks" / "real_h5" / "s5_19_p1_pins.json"
 SCHEMA = {name: f"stage5_s5_19_1_{name}_v1" for name in ("check_inputs", "decompose", "sample", "distances")}
+SCHEMA["sample"] = "stage5_s5_19_1_sample_v2"     # report 13.2: assignment rule, per-cell counts, supersedes
 PRIVATE_NAME = {name: f"s5_19_p1_{name}_DO_NOT_SHARE.json" for name in SCHEMA}
 FIXED_EPOCHS = (5, 10, 20)
 PRESETS = ("C0", "C1-1")
@@ -548,6 +549,36 @@ def cmd_decompose(args: argparse.Namespace) -> int:
 # ----------------------------------------------------------------------------
 
 
+def superseded_plan(args: argparse.Namespace, cells: dict, plan: dict[str, Any]) -> dict[str, Any] | None:
+    """Report 13.2: a new plan may replace an earlier one only before any viewing, with the same selected pairs.
+    The earlier record must have the given SHA-256, come from the same decompose record, be re-derivable by its own
+    rule and differ from the new plan in the assignment only. The earlier file is kept (never overwritten)."""
+    if not args.supersedes_sample_record:
+        if args.supersedes_sample_record_sha256:
+            raise P1Stop("a superseded record hash was given without its record")
+        return None
+    source = Path(args.supersedes_sample_record)
+    if not re.fullmatch(r"[0-9a-f]{64}", args.supersedes_sample_record_sha256 or "") or not source.is_file() \
+            or file_sha256(source) != args.supersedes_sample_record_sha256:
+        raise P1Stop("the superseded sample record is missing or is not the one whose SHA-256 was given")
+    old = json.loads(source.read_text(encoding="utf-8"))
+    old_plan = old.get("plan") or {}
+    old_rule = old_plan.get("assignment_rule", smp.ASSIGNMENT_V1)
+    if old.get("decompose_record_sha256") != args.decompose_record_sha256:
+        raise P1Stop("the superseded plan was made from another decompose record")
+    if old_rule == plan["assignment_rule"]:
+        raise P1Stop("the superseded plan already uses the current assignment rule")
+    rederived = smp.build_plan(cells, seed=old_plan.get("seed", -1), assignment_rule=old_rule)
+    if rederived["plan_sha256"] != old_plan.get("plan_sha256") or _jsonable(rederived) != old_plan:
+        raise P1Stop("the superseded plan cannot be re-derived from the decompose record by its own rule")
+    same = {(p["cell"], p["key"]) for p in old_plan["pairs"]} == {(p["cell"], p["key"]) for p in plan["pairs"]}
+    if not same or old_plan["cells"] != plan["cells"] or old_plan["rule"] != plan["rule"] \
+            or old_plan["seed"] != plan["seed"] or old_plan["n_pairs"] != plan["n_pairs"]:
+        raise P1Stop("the new plan does not keep the superseded plan's selected pairs")
+    return {"plan_sha256": old_plan["plan_sha256"], "sample_record_sha256": args.supersedes_sample_record_sha256,
+            "assignment_rule": old_rule, "reason": smp.SUPERSEDE_REASON, "before_viewing": True}
+
+
 def cmd_sample(args: argparse.Namespace) -> int:
     out_dir = geo.private_dir(Path(args.private_out_dir))
     source = Path(args.decompose_record)
@@ -568,19 +599,23 @@ def cmd_sample(args: argparse.Namespace) -> int:
         cells[(seed, epoch)] = [(alias, differences.get(alias)) for alias in order]
         labels[name] = cell["labels"]
     plan = smp.build_plan(cells)
+    supersedes = superseded_plan(args, cells, plan)
     plan_record = {"plan": plan, "labels": labels, "decompose_record_sha256": args.decompose_record_sha256,
+                   "supersedes": supersedes,
                    "meaning": "Fixed before any viewing. The keys are validation aliases; the alias map is in the "
                               "check-inputs record. Do not show this file to the reviewer before the findings are "
                               "fixed (Policy 5)."}
     written = write_private(out_dir, PRIVATE_NAME["sample"], _jsonable(plan_record))
     shared = {"schema": SCHEMA["sample"], **smp.shared_view(plan),
-              "decompose_record_sha256": args.decompose_record_sha256,
+              "decompose_record_sha256": args.decompose_record_sha256, "supersedes": supersedes,
               "limits": list(SAMPLE_LIMITS), "git": {"dirty": geo.git_state()["dirty"]}}
     context = ss.SharedContext(n_videos=len(order), labels=(), fixed_cells=tuple(sorted(labels)), aux_cells=(),
                                seeds=tuple(sorted({s for s, _ in cells})), limits=SAMPLE_LIMITS)
     digest = write_shared(Path(args.shared_json), shared, "sample", context)
     print(f"sample complete: pairs {plan['n_pairs']}/{plan['expected_pairs']}")
     print(f"plan_sha256 {plan['plan_sha256']}")
+    if supersedes:
+        print(f"supersedes_plan_sha256 {supersedes['plan_sha256']}")
     print(f"sample_record_sha256 {file_sha256(written)}")
     print(f"shared_json_sha256 {digest}")
     return 0 if plan["n_pairs"] == plan["expected_pairs"] else 4
@@ -690,6 +725,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     sample = sub.add_parser("sample")
     sample.add_argument("--decompose_record", required=True)
     sample.add_argument("--decompose_record_sha256", required=True)
+    sample.add_argument("--supersedes_sample_record", default=None,
+                        help="report 13.2: the earlier private sample record this plan replaces (kept)")
+    sample.add_argument("--supersedes_sample_record_sha256", default=None)
     sample.add_argument("--private_out_dir", required=True)
     sample.add_argument("--shared_json", required=True)
     sample.set_defaults(func=cmd_sample)

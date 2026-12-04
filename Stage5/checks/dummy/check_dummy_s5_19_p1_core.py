@@ -150,6 +150,34 @@ def test_sampling() -> None:
     shared = json.dumps(smp.shared_view(plan))
     check("v0" not in shared and '"A":' not in shared and "display_id" not in shared and "difference" not in shared,
           "P shared view has no key, assignment, order or value")
+    # report 13.2: balanced_per_cell_v2 (default) against independent_v1, same selection
+    v1 = smp.build_plan(cells, assignment_rule=smp.ASSIGNMENT_V1)
+    per_cell = {}
+    for p in plan["pairs"]:
+        per_cell.setdefault(p["cell"], []).append(p["A"])
+    check(plan["assignment_rule"] == smp.ASSIGNMENT_V2 and all(v.count("C0") == 3 and v.count("C1-1") == 3
+                                                             for v in per_cell.values()) and len(per_cell) == 9,
+          "P v2: every cell 3 / 3")
+    check(sum(p["A"] == "C0" for p in plan["pairs"]) == 27, "P v2: 27 / 27 over 9 cells")
+    check({(p["cell"], p["key"]) for p in plan["pairs"]} == {(p["cell"], p["key"]) for p in v1["pairs"]}
+          and plan["cells"] == v1["cells"], "P v2 keeps the v1 selection")
+    check("assignment_rule" not in v1 and v1["plan_sha256"] != plan["plan_sha256"],
+          "P v1 plan re-derivable as before (no rule key); v1 and v2 plans differ")
+    check(len({(p["cell"], p["key"]) for p in plan["pairs"]}) == 54, "P v2: no repeated pair")
+    scaled = {k: [(key, None if v is None else 2.0 * v) for key, v in c] for k, c in cells.items()}
+    plan_scaled = smp.build_plan(scaled)
+    check([(p["cell"], p["key"], p["A"], p["display_id"]) for p in plan["pairs"]]
+          == [(p["cell"], p["key"], p["A"], p["display_id"]) for p in plan_scaled["pairs"]],
+          "P v2: the assignment does not depend on the difference values")
+    odd = smp.allocate([{"cell": "s042_e05", "key": f"k{i}"} for i in range(5)])
+    check(abs(sum(p["A"] == "C0" for p in odd) - sum(p["A"] == "C1-1" for p in odd)) == 1, "P v2: odd cell differs by 1")
+    check(raises(smp.SamplingError, smp.allocate, [{"cell": "c", "key": "a"}, {"cell": "c", "key": "a"}]),
+          "P v2: a repeated pair stops")
+    check(raises(smp.SamplingError, smp.allocate, [{"cell": "c", "key": "a"}], rule="other"), "P unknown rule stops")
+    view = smp.shared_view(plan)
+    check(view["assignment_rule"] == smp.ASSIGNMENT_V2
+          and all(v == {"A_is_C0": 3, "A_is_C1-1": 3} for v in view["assignment_counts_per_cell"].values()),
+          "P shared view: rule and per-cell counts only")
     plan2 = dict(plan)
     plan2["seed"] = 1
     check(smp.canonical_sha256({k: v for k, v in plan2.items() if k != "plan_sha256"}) != plan["plan_sha256"],
