@@ -368,8 +368,43 @@ def distances_schema(ctx: SharedContext, schema: str) -> Obj:
                 "rules": Const(dict(ctx.rules or {}))})
 
 
+def unblind_schema(ctx: SharedContext, schema: str) -> Obj:
+    """Report 17.2 / viewer spec 7: counts per epoch, item and outcome; no pair, video or free text."""
+    from . import review as rv                     # imported here: review needs numpy and the viewer module
+    total = smp.PER_CELL * len(ctx.fixed_cells)
+    groups = tuple(rv.EPOCH_GROUPS.values())
+    outcome = Obj({**{k: Int(0, total) for k in rv.OUTCOMES}, "n": Int(0, total)},
+                  lambda v: sum(v[k] for k in rv.OUTCOMES) == v["n"])
+    choice = ("A", "B", "same", "undecidable")
+    a_count = Obj({**{k: Int(0, total) for k in choice}, "n": Int(1, total)},
+                  lambda v: sum(v[k] for k in choice) == v["n"])
+    local = Map(("possible", "difficult", "undecidable"), Int(0, total))
+
+    def rule(v: Mapping[str, Any]) -> bool:
+        per_item = all(sum(v["basic"][g][q]["n"] for g in groups) == v["n_pairs"] for q in rv.ITEMS)
+        positions = all(sum(v["by_position"][g][p][q]["n"] for p in (smp.LOWER, smp.UPPER, smp.CENTER))
+                        == v["basic"][g][q]["n"] for g in groups for q in rv.ITEMS)
+        local_ok = all(sum(v["localizable"][g][c].values()) == v["basic"][g]["q1_presence_position"]["n"]
+                       for g in groups for c in PRESETS)
+        a_ok = all(v["a_answers"][q]["n"] == v["n_pairs"] for q in rv.ITEMS)
+        return per_item and positions and local_ok and a_ok and sum(v["gt_doubt"].values()) == v["n_pairs"] \
+            and v["q1_corrections"] <= v["n_pairs"]
+    return Obj({**_common(ctx, schema), "plan_sha256": Pattern(HEX64), "view_manifest_sha256": Pattern(HEX64),
+                "findings_csv_sha256": Pattern(HEX64), "findings_meta_sha256": Pattern(HEX64),
+                "findings_log_sha256": Pattern(HEX64), "n_pairs": Int(1, total),
+                "outcome_meaning": Const("answers mapped to conditions through the fixed plan; q1 uses the "
+                                         "stage-1 answer; undecidable is its own class; counts are not an "
+                                         "improvement rate or a non-inferiority test"),
+                "basic": Map(groups, Map(rv.ITEMS, outcome)),
+                "by_position": Map(groups, Map((smp.LOWER, smp.UPPER, smp.CENTER), Map(rv.ITEMS, outcome))),
+                "localizable": Map(groups, Obj({p: local for p in PRESETS})),
+                "a_answers": Map(rv.ITEMS, a_count),
+                "q1_corrections": Int(0, total),
+                "gt_doubt": Map(("yes", "no", "undecidable"), Int(0, total))}, rule)
+
+
 BUILDERS = {"check_inputs": check_inputs_schema, "decompose": decompose_schema, "sample": sample_schema,
-            "distances": distances_schema}
+            "distances": distances_schema, "unblind": unblind_schema}
 
 
 def validate(command: str, payload: Any, ctx: SharedContext, schema: str) -> None:

@@ -18,6 +18,7 @@ if str(REPO_ROOT) not in sys.path:
 import numpy as np  # noqa: E402
 
 import evaluate_stage5_geometry as geo  # noqa: E402
+import view_stage5_s5_19_p1 as viewer  # noqa: E402
 from stage5.evaluation import provenance as prov  # noqa: E402
 from stage5.geometry import metrics as mt  # noqa: E402
 from stage5.geometry.frame_geometry import group_by_frame  # noqa: E402
@@ -25,6 +26,7 @@ from stage5.geometry.types import GeometryContractError, InputUnevaluable  # noq
 from stage5.s519 import evaluation_records as er  # noqa: E402
 from stage5.s519p1 import decompose as dc  # noqa: E402
 from stage5.s519p1 import distance as dist  # noqa: E402
+from stage5.s519p1 import review as rv  # noqa: E402
 from stage5.s519p1 import sampling as smp  # noqa: E402
 from stage5.s519p1 import shared_schema as ss  # noqa: E402
 from stage5.utils.file_list_mode import FixedListError  # noqa: E402
@@ -60,9 +62,18 @@ from stage5.utils.split_identity import ArtifactCoverage, IdentityError, file_sh
 
 PINS_SCHEMA = "stage5_s5_19_p1_pins_v1"
 DEFAULT_PINS = REPO_ROOT / "checks" / "real_h5" / "s5_19_p1_pins.json"
-SCHEMA = {name: f"stage5_s5_19_1_{name}_v1" for name in ("check_inputs", "decompose", "sample", "distances")}
+SCHEMA = {name: f"stage5_s5_19_1_{name}_v1" for name in ("check_inputs", "decompose", "sample", "distances",
+                                                         "unblind")}
 SCHEMA["sample"] = "stage5_s5_19_1_sample_v2"     # report 13.2: assignment rule, per-cell counts, supersedes
-PRIVATE_NAME = {name: f"s5_19_p1_{name}_DO_NOT_SHARE.json" for name in SCHEMA}
+PRIVATE_NAME = {name: f"s5_19_p1_{name}_DO_NOT_SHARE.json" for name in (*SCHEMA, "prepare_view")}
+PRIVATE_BUDGET_BYTES = 2 * 10 ** 9            # Policy 10: 2 GB private for S5-19.1
+VIEW_DIR = "view"                              # the only directory that moves to the viewing machine (U5)
+FINDINGS_FILES = ("findings_final.csv", "findings_meta.json", "findings_log.jsonl")
+UNBLIND_LIMITS = ("Partial blinding: the reviewer could learn the assignment from local files; GT is hidden only "
+                  "before GT within a pair (videos repeat across pairs).",
+                  "A result-based stratified sample of 54 pairs; counts are not an improvement rate, a "
+                  "non-inferiority test or a population estimate.",
+                  "q1 counts use the stage-1 answer; corrections after GT are counted apart.")
 FIXED_EPOCHS = (5, 10, 20)
 PRESETS = ("C0", "C1-1")
 SEEDS = (42, 100, 200)
@@ -696,6 +707,175 @@ def cmd_distances(args: argparse.Namespace) -> int:
 
 
 # ----------------------------------------------------------------------------
+# visual review: prepare-view, findings, unblind (viewer spec v2; report 17.3, 19.3)
+# ----------------------------------------------------------------------------
+
+
+def hashed_json(path: Path, sha256: str, what: str) -> dict[str, Any]:
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256 or "") or not Path(path).is_file() or file_sha256(path) != sha256:
+        raise P1Stop(f"the {what} is missing or is not the one whose SHA-256 was given")
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def cmd_prepare_view(args: argparse.Namespace) -> int:
+    """Per pair of the fixed plan: teacher points (one transform per video) and the two saved predictions as A / B.
+    Inputs pass the same verification as decompose / distances; the size is judged before anything is written."""
+    out_dir = geo.private_dir(Path(args.private_out_dir))
+    record = hashed_json(Path(args.sample_record), args.sample_record_sha256, "sample record")
+    plan = rv.plan_checked(record, require_full=args.require_full_plan, expected_plan_sha256=args.expected_plan_sha256)
+    verified = verify_all(args)
+    needed: dict[str, list[dict[str, Any]]] = {}
+    for pair in plan["pairs"]:
+        names = record["labels"].get(pair["cell"]) or {}
+        expected = {p: f"{p}_s{pair['run_seed']:03d}_e{pair['epoch']:02d}" for p in PRESETS}
+        if names != expected or any(n not in verified.labels for n in names.values()):
+            raise P1Stop(f"{pair['display_id']}: the plan names labels that are not the verified ones")
+        if pair["key"] not in verified.identity_of_alias or {pair["A"], pair["B"]} != set(PRESETS):
+            raise P1Stop(f"{pair['display_id']}: the plan names an unknown video or assignment")
+        identity = verified.identity_of_alias[pair["key"]]
+        if any(identity in verified.labels[n].empty for n in names.values()):
+            raise P1Stop(f"{pair['display_id']}: a selected video has no prediction")
+        needed.setdefault(pair["key"], []).append(pair)
+    transforms: dict[str, Any] = {}
+    points: dict[str, int] = {}
+    for alias in needed:                                   # pass 1: sizes and transforms, nothing written
+        video = geo.load_video(verified.ctx, verified.identity_of_alias[alias], geo.PURPOSE_PRED, args)
+        if video.input_failure is not None:
+            raise P1Stop(f"{alias}: the video is not evaluable")
+        transforms[alias] = rv.video_transform(video.teacher.points)
+        points[alias] = video.teacher.n_points
+    size = rv.size_estimate([points[p["key"]] for p in plan["pairs"]], rv.tree_bytes(out_dir.parent),
+                            args.private_budget_bytes)
+    if size["tier"] == "over_budget":
+        print(f"prepare-view: STOP the private size estimate exceeds the budget (tier {size['tier']}); nothing written")
+        return 2
+    view_dir = out_dir / VIEW_DIR
+    view_dir.mkdir(mode=0o700)
+    entries: list[dict[str, Any]] = []
+    for alias, pairs in needed.items():                    # pass 2: one video at a time
+        video = geo.load_video(verified.ctx, verified.identity_of_alias[alias], geo.PURPOSE_PRED, args)
+        teacher = video.teacher
+        masks: dict[str, np.ndarray] = {}
+        for pair in pairs:
+            for preset in PRESETS:
+                name = record["labels"][pair["cell"]][preset]
+                if name not in masks:
+                    label = verified.labels[name]
+                    masks[name] = geo.load_prediction(label.ctx, label.run, video, "validation",
+                                                      geo.PURPOSE_PRED).pred_label
+            names = record["labels"][pair["cell"]]
+            arrays = rv.pair_arrays(teacher.points, teacher.frame_order, teacher.gt_positive, teacher.valid_mask,
+                                    masks[names[pair["A"]]], masks[names[pair["B"]]], transforms[alias])
+            entries.append(rv.write_pair(view_dir, pair["display_id"], arrays))
+    manifest_sha = rv.write_exclusive(view_dir / "view_manifest.json", rv.manifest_bytes(plan["plan_sha256"], entries))
+    try:
+        viewer.verify_view_dir(view_dir)                   # the viewer's own check, before anything moves
+    except viewer.ViewerStop as error:
+        raise P1Stop(f"the view data fails the viewer check: {error}") from error
+    private = {"sample_record_sha256": args.sample_record_sha256, "plan_sha256": plan["plan_sha256"],
+               "pins_sha256": verified.pins_sha256, "view_manifest_sha256": manifest_sha,
+               "transforms": transforms, "size": size,
+               "pairs": {p["display_id"]: {"cell": p["cell"], "key": p["key"], "A": p["A"], "B": p["B"],
+                                           "labels": record["labels"][p["cell"]]} for p in plan["pairs"]},
+               "meaning": "Unblinding map and transforms; stays on Ubuntu. Only view/ moves to the viewing machine."}
+    written = write_private(out_dir, PRIVATE_NAME["prepare_view"], _jsonable(private))
+    print(f"prepare-view complete: pairs {len(entries)}/{plan['n_pairs']}; size tier {size['tier']}; "
+          f"zero-range videos {sum(1 for t in transforms.values() if t['zero_range'])}")
+    print(f"plan_sha256 {plan['plan_sha256']}")
+    print(f"view_manifest_sha256 {manifest_sha}")
+    print(f"prepare_record_sha256 {file_sha256(written)}")
+    return 0
+
+
+def review_inputs(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
+    record = hashed_json(Path(args.sample_record), args.sample_record_sha256, "sample record")
+    plan = rv.plan_checked(record, require_full=args.require_full_plan, expected_plan_sha256=None)
+    manifest = hashed_json(Path(args.view_manifest), args.view_manifest_sha256, "view manifest")
+    ids = sorted(p["display_id"] for p in plan["pairs"])
+    if manifest.get("plan_sha256") != plan["plan_sha256"] or [p["display_id"] for p in manifest["pairs"]] != ids:
+        raise P1Stop("the view manifest belongs to another plan")
+    return record, plan, ids
+
+
+def cmd_findings(args: argparse.Namespace) -> int:
+    """The returned log (its transfer hash given) is re-checked; only a complete log is fixed (0400)."""
+    out_dir = geo.private_dir(Path(args.private_out_dir))
+    _record, plan, ids = review_inputs(args)
+    log = Path(args.findings_log)
+    if not re.fullmatch(r"[0-9a-f]{64}", args.findings_log_sha256 or "") or not log.is_file() \
+            or file_sha256(log) != args.findings_log_sha256:
+        raise P1Stop("the findings log is missing or differs from the hash taken on the viewing machine")
+    records = rv.verified_records(log, plan_sha256=plan["plan_sha256"], manifest_sha256=args.view_manifest_sha256,
+                                  ids=ids)
+    rows = rv.table(records, ids)
+    paths = [out_dir / name for name in FINDINGS_FILES]
+    if any(p.exists() for p in paths):
+        raise P1Stop("fixed findings exist in this directory; they are not overwritten")
+    log_sha = rv.write_exclusive(paths[2], log.read_bytes(), 0o400)
+    if log_sha != args.findings_log_sha256:
+        raise P1Stop("the copied findings log differs from the given hash")
+    csv_sha = rv.write_exclusive(paths[0], rv.table_bytes(rows), 0o400)
+    meta_sha = rv.write_exclusive(paths[1], rv.meta_bytes(plan_sha256=plan["plan_sha256"],
+                                                          manifest_sha256=args.view_manifest_sha256,
+                                                          log_sha256=log_sha, csv_sha256=csv_sha, records=records,
+                                                          n_pairs=len(ids)), 0o400)
+    print(f"findings fixed: pairs {len(ids)}/{len(ids)}; q1 corrections "
+          f"{sum(1 for r in records if r['kind'] == 'q1_correction')}")
+    print(f"findings_csv_sha256 {csv_sha}")
+    print(f"findings_meta_sha256 {meta_sha}")
+    print(f"findings_log_sha256 {log_sha}")
+    return 0
+
+
+def cmd_unblind(args: argparse.Namespace) -> int:
+    """Only with the hashes recorded when the findings were fixed; the table is re-derived from the log."""
+    out_dir = geo.private_dir(Path(args.private_out_dir))
+    _record, plan, ids = review_inputs(args)
+    folder = Path(args.findings_dir)
+    given = (args.findings_csv_sha256, args.findings_meta_sha256, args.findings_log_sha256)
+    paths = [folder / name for name in FINDINGS_FILES]
+    for path, digest in zip(paths, given):
+        if not re.fullmatch(r"[0-9a-f]{64}", digest or "") or not path.is_file() or file_sha256(path) != digest:
+            raise P1Stop(f"{path.name} is missing or differs from the fixed hash")
+    meta = json.loads(paths[1].read_text(encoding="utf-8"))
+    expected_meta = {"schema": rv.META_SCHEMA, "plan_sha256": plan["plan_sha256"],
+                     "manifest_sha256": args.view_manifest_sha256, "viewer_version": viewer.VIEWER_VERSION,
+                     "scoring_schema": viewer.SCORING_SCHEMA, "log_sha256": given[2], "csv_sha256": given[0],
+                     "columns": list(rv.CSV_COLUMNS), "n_pairs": len(ids)}
+    if any(meta.get(k) != v for k, v in expected_meta.items()):
+        raise P1Stop("the fixed sidecar does not match this plan, manifest, viewer, schema or log")
+    records = rv.verified_records(paths[2], plan_sha256=plan["plan_sha256"],
+                                  manifest_sha256=args.view_manifest_sha256, ids=ids)
+    rows = rv.table(records, ids)
+    if rv.table_bytes(rows) != paths[0].read_bytes():
+        raise P1Stop("the fixed table is not the one derived from the fixed log")
+    counts = rv.aggregate(rows, plan)
+    shared = {"schema": SCHEMA["unblind"], "plan_sha256": plan["plan_sha256"],
+              "view_manifest_sha256": args.view_manifest_sha256, "findings_csv_sha256": given[0],
+              "findings_meta_sha256": given[1], "findings_log_sha256": given[2], "n_pairs": len(ids),
+              "outcome_meaning": "answers mapped to conditions through the fixed plan; q1 uses the stage-1 answer; "
+                                 "undecidable is its own class; counts are not an improvement rate or a "
+                                 "non-inferiority test",
+              **counts, "limits": list(UNBLIND_LIMITS), "git": {"dirty": geo.git_state()["dirty"]}}
+    private = {"plan_sha256": plan["plan_sha256"], "sample_record_sha256": args.sample_record_sha256,
+               "per_pair": {r["display_id"]: {"cell": p["cell"], "position": p["position"], "A": p["A"],
+                                              "outcomes": {q: rv.outcome(r[q], p) for q in rv.ITEMS}}
+                            for r, p in zip(rows, sorted(plan["pairs"], key=lambda x: x["display_id"]))},
+               "shared": shared}
+    written = write_private(out_dir, PRIVATE_NAME["unblind"], _jsonable(private))
+    if re.search(r"pair_\d{3}", json.dumps(shared)):
+        raise P1Stop("the shareable payload names a pair; nothing was shared")
+    cells = tuple(sorted({p["cell"] for p in plan["pairs"]}))
+    context = ss.SharedContext(n_videos=0, labels=(), fixed_cells=cells, aux_cells=(),
+                               seeds=tuple(sorted({p["run_seed"] for p in plan["pairs"]})), limits=UNBLIND_LIMITS)
+    digest = write_shared(Path(args.shared_json), shared, "unblind", context)
+    print(f"unblind complete: pairs {len(ids)}")
+    print(f"unblind_record_sha256 {file_sha256(written)}")
+    print(f"shared_json_sha256 {digest}")
+    return 0
+
+
+# ----------------------------------------------------------------------------
 # arguments and entry point
 # ----------------------------------------------------------------------------
 
@@ -731,12 +911,39 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     sample.add_argument("--private_out_dir", required=True)
     sample.add_argument("--shared_json", required=True)
     sample.set_defaults(func=cmd_sample)
+
+    prepare = sub.add_parser("prepare-view")
+    verified_inputs(prepare)
+    prepare.add_argument("--sample_record", required=True)
+    prepare.add_argument("--sample_record_sha256", required=True)
+    prepare.add_argument("--expected_plan_sha256", required=True)
+    prepare.add_argument("--require_full_plan", action="store_true")
+    prepare.add_argument("--private_budget_bytes", type=int, default=PRIVATE_BUDGET_BYTES)
+    prepare.add_argument("--private_out_dir", required=True)
+    prepare.set_defaults(func=cmd_prepare_view)
+    for name, func in (("findings", cmd_findings), ("unblind", cmd_unblind)):
+        cmd = sub.add_parser(name)
+        cmd.add_argument("--sample_record", required=True)
+        cmd.add_argument("--sample_record_sha256", required=True)
+        cmd.add_argument("--view_manifest", required=True)
+        cmd.add_argument("--view_manifest_sha256", required=True)
+        cmd.add_argument("--require_full_plan", action="store_true")
+        cmd.add_argument("--private_out_dir", required=True)
+        if name == "findings":
+            cmd.add_argument("--findings_log", required=True, help="the log returned from the viewing machine")
+            cmd.add_argument("--findings_log_sha256", required=True, help="its SHA-256 taken on the viewing machine")
+        else:
+            cmd.add_argument("--findings_dir", required=True, help="the findings session directory")
+            for key in ("csv", "meta", "log"):
+                cmd.add_argument(f"--findings_{key}_sha256", required=True, help="recorded when fixed")
+            cmd.add_argument("--shared_json", required=True)
+        cmd.set_defaults(func=func)
     return parser.parse_args(argv)
 
 
 STOPS = (P1Stop, SplitContractError, InputContractError, GeometryContractError, IdentityError, FixedListError,
          geo.PrivacyError, prov.ProvenanceError, InputUnevaluable, smp.SamplingError, dist.DistanceBudgetError,
-         dist.DistanceConsistencyError, ss.SharedSchemaError)
+         dist.DistanceConsistencyError, ss.SharedSchemaError, rv.ReviewError, viewer.ViewerStop)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

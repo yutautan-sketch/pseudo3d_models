@@ -14,6 +14,16 @@
 #   (report 13.2: a plan made under an earlier assignment rule is replaced only before any viewing, with the same
 #    selected pairs; the earlier record stays in its own session directory)
 #
+#   Visual review (viewer spec v2; report 19). Only after the management has checked the viewer implementation:
+#   MODE=prepare-view RUN_ROOT_M1=... RUN_ROOT_MEMO=... GEOMETRY_PRIVATE_DIR=... SAMPLE_SESSION=<the new sample
+#     session> SAMPLE_RECORD_SHA256=<its sample_record_sha256> bash analyze_stage5_s5_19_p1.sh
+#       -> <session>/view/ (the only directory that moves to the viewing machine) and the private prepare record
+#   MODE=findings PREPARE_SESSION=... VIEW_MANIFEST_SHA256=... SAMPLE_SESSION=... SAMPLE_RECORD_SHA256=... \
+#     FINDINGS_LOG=<the returned log, a file under PRIVATE_WORK> FINDINGS_LOG_SHA256=<hash taken on the Mac> bash ...
+#   MODE=unblind FINDINGS_SESSION=... FINDINGS_CSV_SHA256=... FINDINGS_META_SHA256=... FINDINGS_LOG_SHA256=... \
+#     PREPARE_SESSION=... VIEW_MANIFEST_SHA256=... SAMPLE_SESSION=... SAMPLE_RECORD_SHA256=... bash ...
+#       (the three findings hashes are the ones recorded in the report when the findings were fixed)
+#
 #   RUN_ROOT_M1           the directory holding s519_C0_seed42 and s519_C1-1_seed42 (private; named by the user)
 #   RUN_ROOT_MEMO         the directory holding the seed-100 / 200 runs (private; named by the user)
 #   GEOMETRY_PRIVATE_DIR  the S19-11 diagnose-s519 private directory (private; named by the user)
@@ -50,6 +60,7 @@ INTERMEDIATE_SUFFIX="_ts448_oym96_corr.h5"
 COORDINATE_MODE="pixel"
 PINS="checks/real_h5/s5_19_p1_pins.json"
 PINS_SHA256="6440ca53cad429198088ee4eaf3d296ea21a67e770a38edbaa864d1d29d61577"
+PLAN_SHA256="3c16a3220e09feb4ee658e8a298fe4823b153fd0f25f2c73bc8750c4222f41b8"   # report 14.6 (balanced plan)
 SHARED_DIR="../research/stage5/s5-19.1/shared"
 LIMIT_SECONDS=2400
 GRACE_SECONDS=60
@@ -58,8 +69,8 @@ refuse() { echo "REFUSED: $*"; exit 1; }
 
 MODE="${MODE:-}"
 case "${MODE}" in
-  check-inputs|decompose|distances|sample) ;;
-  *) refuse "set MODE to check-inputs, decompose, sample or distances" ;;
+  check-inputs|decompose|distances|sample|prepare-view|findings|unblind) ;;
+  *) refuse "set MODE to check-inputs, decompose, sample, distances, prepare-view, findings or unblind" ;;
 esac
 
 cd "${STAGE5_DIR_FIXED}" || refuse "stage5_dir_unavailable"
@@ -69,7 +80,7 @@ command -v timeout > /dev/null || refuse "timeout_unavailable"
 HEAD_SHA="$(git --no-optional-locks rev-parse HEAD)" || refuse "rev-parse HEAD"
 # Clean apart from the shared JSONs of earlier S5-19.1 sessions (not yet committed).
 DIRTY="$(git --no-optional-locks status --porcelain --untracked-files=all \
-  | grep -v -E '^\?\? research/stage5/s5-19\.1/shared/[0-9]{8}T[0-9]{6}Z_(check-inputs|decompose|sample|distances)\.json$')"
+  | grep -v -E '^\?\? research/stage5/s5-19\.1/shared/[0-9]{8}T[0-9]{6}Z_(check-inputs|decompose|sample|distances|unblind)\.json$')"
 [[ -z "${DIRTY}" ]] || refuse "the repository is not clean"
 
 COMMON=(--split_manifest "${SPLIT_MANIFEST_PIN}" --train_core_list "${TRAIN_LIST}" --validation_list "${VAL_LIST}"
@@ -81,7 +92,26 @@ if [[ "${MODE}" == "sample" ]]; then
     [[ "${SUPERSEDES_SESSION:-}" =~ ^[0-9]{8}T[0-9]{6}Z_sample$ ]] || refuse "set SUPERSEDES_SESSION to a sample session name"
     [[ "${SUPERSEDES_SAMPLE_RECORD_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || refuse "set SUPERSEDES_SAMPLE_RECORD_SHA256"
   fi
+elif [[ "${MODE}" == "findings" || "${MODE}" == "unblind" ]]; then
+  [[ "${SAMPLE_SESSION:-}" =~ ^[0-9]{8}T[0-9]{6}Z_sample$ ]] || refuse "set SAMPLE_SESSION to the sample session name"
+  [[ "${PREPARE_SESSION:-}" =~ ^[0-9]{8}T[0-9]{6}Z_prepare-view$ ]] || refuse "set PREPARE_SESSION"
+  for name in SAMPLE_RECORD_SHA256 VIEW_MANIFEST_SHA256; do
+    [[ "${!name:-}" =~ ^[0-9a-f]{64}$ ]] || refuse "set ${name}"
+  done
+  if [[ "${MODE}" == "findings" ]]; then
+    [[ "${FINDINGS_LOG:-}" == "${PRIVATE_WORK}/"* && -f "${FINDINGS_LOG:-}" ]] || refuse "set FINDINGS_LOG to the returned log (a file under the private work directory)"
+    [[ "${FINDINGS_LOG_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || refuse "set FINDINGS_LOG_SHA256 (taken on the viewing machine)"
+  else
+    [[ "${FINDINGS_SESSION:-}" =~ ^[0-9]{8}T[0-9]{6}Z_findings$ ]] || refuse "set FINDINGS_SESSION"
+    for name in FINDINGS_CSV_SHA256 FINDINGS_META_SHA256 FINDINGS_LOG_SHA256; do
+      [[ "${!name:-}" =~ ^[0-9a-f]{64}$ ]] || refuse "set ${name} (recorded when the findings were fixed)"
+    done
+  fi
 else
+  if [[ "${MODE}" == "prepare-view" ]]; then
+    [[ "${SAMPLE_SESSION:-}" =~ ^[0-9]{8}T[0-9]{6}Z_sample$ ]] || refuse "set SAMPLE_SESSION to the sample session name"
+    [[ "${SAMPLE_RECORD_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || refuse "set SAMPLE_RECORD_SHA256"
+  fi
   for name in RUN_ROOT_M1 RUN_ROOT_MEMO GEOMETRY_PRIVATE_DIR; do
     value="${!name:-}"
     [[ "${value}" == /* && -d "${value}" ]] || refuse "set ${name} to an existing absolute directory"
@@ -100,10 +130,21 @@ exec 2>> "${PRIV}/outer_stderr_DO_NOT_SHARE.txt"
 
 echo "== S5-19.1 ${MODE}: session ${SESSION}"
 echo "started $(date -u +%Y-%m-%dT%H:%M:%SZ); HEAD ${HEAD_SHA}; limit ${LIMIT_SECONDS} s (+${GRACE_SECONDS} s)"
-sha256sum analyze_stage5_s5_19_p1.py analyze_stage5_s5_19_p1.sh stage5/s519p1/*.py evaluate_stage5_geometry.py \
+sha256sum analyze_stage5_s5_19_p1.py analyze_stage5_s5_19_p1.sh view_stage5_s5_19_p1.py stage5/s519p1/*.py \
+  evaluate_stage5_geometry.py \
   stage5/s519/evaluation_records.py "${PINS}"
 
+SAMPLE_RECORD="${PRIVATE_WORK}/${SAMPLE_SESSION:-none}/s5_19_p1_sample_DO_NOT_SHARE.json"
+REVIEW=(--sample_record "${SAMPLE_RECORD}" --sample_record_sha256 "${SAMPLE_RECORD_SHA256:-}" --require_full_plan
+        --view_manifest "${PRIVATE_WORK}/${PREPARE_SESSION:-none}/view/view_manifest.json"
+        --view_manifest_sha256 "${VIEW_MANIFEST_SHA256:-}")
 case "${MODE}" in
+  findings)
+    ARGS=(findings "${REVIEW[@]}" --findings_log "${FINDINGS_LOG}" --findings_log_sha256 "${FINDINGS_LOG_SHA256}") ;;
+  unblind)
+    ARGS=(unblind "${REVIEW[@]}" --findings_dir "${PRIVATE_WORK}/${FINDINGS_SESSION}"
+          --findings_csv_sha256 "${FINDINGS_CSV_SHA256}" --findings_meta_sha256 "${FINDINGS_META_SHA256}"
+          --findings_log_sha256 "${FINDINGS_LOG_SHA256}") ;;
   sample)
     ARGS=(sample --decompose_record "${PRIVATE_WORK}/${DECOMPOSE_SESSION}/s5_19_p1_decompose_DO_NOT_SHARE.json"
           --decompose_record_sha256 "${DECOMPOSE_RECORD_SHA256}")
@@ -115,9 +156,15 @@ case "${MODE}" in
     ARGS=("${MODE}" "${COMMON[@]}" --pins "${PINS}" --run_root_m1 "${RUN_ROOT_M1}" --run_root_memo "${RUN_ROOT_MEMO}"
           --geometry_private_dir "${GEOMETRY_PRIVATE_DIR}" --intermediate_root "${INTERMEDIATE_ROOT}"
           --intermediate_suffix "${INTERMEDIATE_SUFFIX}")
-    [[ "${MODE}" == "distances" ]] && ARGS+=(--coordinate_mode "${COORDINATE_MODE}") ;;
+    [[ "${MODE}" == "distances" ]] && ARGS+=(--coordinate_mode "${COORDINATE_MODE}")
+    [[ "${MODE}" == "prepare-view" ]] && ARGS+=(--sample_record "${SAMPLE_RECORD}"
+      --sample_record_sha256 "${SAMPLE_RECORD_SHA256}" --expected_plan_sha256 "${PLAN_SHA256}" --require_full_plan) ;;
 esac
-ARGS+=(--private_out_dir "${PRIV}" --shared_json "${SHARED_JSON}")
+ARGS+=(--private_out_dir "${PRIV}")
+case "${MODE}" in
+  prepare-view|findings) ;;                         # private only: nothing is shared
+  *) ARGS+=(--shared_json "${SHARED_JSON}") ;;
+esac
 
 T0="$(date +%s)"
 timeout --kill-after="${GRACE_SECONDS}" "${LIMIT_SECONDS}" "${PYTHON}" analyze_stage5_s5_19_p1.py "${ARGS[@]}" \

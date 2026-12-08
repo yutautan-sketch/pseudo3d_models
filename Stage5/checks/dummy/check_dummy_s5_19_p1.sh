@@ -26,7 +26,7 @@ echo "  python : ${PYTHON}"
 "${PYTHON}" -c 'import numpy; print("  numpy  :", numpy.__version__)'
 
 RC=0
-for name in core cli; do
+for name in core cli view; do
   echo "== ${name}"
   "${PYTHON}" "checks/dummy/check_dummy_s5_19_p1_${name}.py"
   rc=$?
