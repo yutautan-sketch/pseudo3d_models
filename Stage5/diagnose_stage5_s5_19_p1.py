@@ -289,8 +289,9 @@ class IdentityCheck:
         saved = geo.load_prediction(label.ctx, label.run, video, "validation", geo.PURPOSE_PRED)
         s = mine.supervised
         self.points += int(s.sum())
-        self.agree += int(np.sum(saved.labels[s] == (mine.pred_label[s] == 1)))
-        diff = np.abs(saved.prob[s] - mine.prob_femur[s].astype(np.float64))
+        # stage5.utils.geometry_inputs.PredictionArrays: pred_label [N] bool, prob_femur [N] float64 (from float32)
+        self.agree += int(np.sum(saved.pred_label[s] == (mine.pred_label[s] == 1)))
+        diff = np.abs(saved.prob_femur[s] - mine.prob_femur[s].astype(np.float64))
         self.max_diff = max(self.max_diff, float(diff.max(initial=0.0)))
 
     def result(self) -> dict[str, Any]:

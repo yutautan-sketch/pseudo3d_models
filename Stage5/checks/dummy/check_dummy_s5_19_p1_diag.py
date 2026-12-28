@@ -439,6 +439,63 @@ def test_cli_helpers() -> None:
                         "--shared_json", str(tmp / "bad.json")]) == 2, "a wrong NPZ hash stops (exit 2)")
 
 
+def test_identity_check() -> None:
+    """The identity check against the REAL reader classes (PredictionArrays, the evaluation accumulator); only
+    the two file readers are replaced by synthetic arrays (the real-data run stopped on this path, report 41)."""
+    import diagnose_stage5_s5_19_p1 as cli
+    from stage5.utils.geometry_inputs import PredictionArrays
+
+    print("[I] identity check with the real reader classes")
+    rng = np.random.default_rng(23)
+    n = 500
+    windows = []
+    for start in (0, 200):
+        idx = np.arange(start, start + 300)
+        labels = (rng.random(300) < 0.1).astype(np.int64)
+        windows.append({"index": idx, "labels": labels, "valid": np.ones(300, bool)})
+    labels = np.zeros(n, np.int64)
+    for w in windows:
+        labels[w["index"]] = w["labels"]
+    for w in windows:
+        w["labels"] = labels[w["index"]]
+    probs = []
+    for w in windows:
+        p1 = rng.random(300).astype(np.float32)
+        probs.append(np.stack([1 - p1, p1], axis=1).astype(np.float32))
+    total = np.zeros((n, 2))
+    votes = np.zeros(n)
+    for w, p in zip(windows, probs):
+        total[w["index"]] += p.astype(np.float64)
+        votes[w["index"]] += 1
+    agg = (total / votes[:, None]).astype(np.float32)
+    saved_ok = PredictionArrays(np.argmax(agg, axis=1) == 1, agg[:, 1].astype(np.float64), votes.astype(np.int64), 0)
+
+    class Teacher:
+        n_points = n
+
+    class Video:
+        teacher = Teacher()
+
+    class Label:
+        ctx = run = None
+
+    originals = (cli.geo.load_video, cli.geo.load_prediction)
+    try:
+        for saved, expect, what in ((saved_ok, True, "identical"),
+                                    (PredictionArrays(saved_ok.pred_label, saved_ok.prob_femur + 2e-4,
+                                                      saved_ok.vote_count, 0), False, "prob shifted by 2e-4")):
+            cli.geo.load_video = lambda *a, **k: Video()
+            cli.geo.load_prediction = lambda *a, _s=saved, **k: _s
+            check_ = cli.IdentityCheck()
+            check_.video(None, Label(), "x", None, n, windows, probs)
+            r = check_.result()
+            check(r["passed"] is expect and r["points"] == n, f"identity check through PredictionArrays: {what}")
+            if expect:
+                check(r["argmax_agreement"] == 1.0 and r["max_abs_prob_diff"] == 0.0, "identical -> exact")
+    finally:
+        cli.geo.load_video, cli.geo.load_prediction = originals
+
+
 def test_shared_shapes(cli, tmp: Path) -> None:
     """Report 38.2 DIAG-R1: the shapes of all four commands through write_shared, and refusals on that path."""
     import copy
@@ -525,7 +582,8 @@ def test_shared_shapes(cli, tmp: Path) -> None:
 
 
 def main() -> int:
-    for test in (test_metrics, test_bootstrap, test_ball, test_d3, test_probe, test_shareable, test_cli_helpers):
+    for test in (test_metrics, test_bootstrap, test_ball, test_d3, test_probe, test_shareable, test_identity_check,
+                 test_cli_helpers):
         test()
     print(f"checks: {CHECKS}, failures: {len(FAILURES)}")
     if FAILURES:
