@@ -93,6 +93,9 @@ def test_metrics() -> None:
     r = dg.rank(np.array([0.1, 0.2]), np.array([True, True]), np.array([0, 0]))
     check(dg.weighted_ap(r, np.ones(1)) is None, "AP undefined without negatives")
     check(raises(dg.DiagError, dg.rank, np.array([np.nan, 1.0]), np.array([1, 0]), np.array([0, 0])), "NaN score")
+    empty = dg.rank(np.zeros(0), np.zeros(0, bool), np.zeros(0, int))
+    check(empty.ends.size == 0 and dg.weighted_ap(empty, np.ones(3)) is None
+          and dg.weighted_auroc(empty, np.ones(3)) is None, "R2: an empty set ranks and is undefined (no crash)")
 
 
 def test_bootstrap() -> None:
@@ -122,6 +125,13 @@ def test_bootstrap() -> None:
     check(dg.verdict({"lo": 0.004, "hi": 0.2}) == {"result": "above", "near_boundary": True}, "above near")
     check(dg.verdict({"lo": -0.2, "hi": -0.005}) == {"result": "below", "near_boundary": True}, "below near")
     check(dg.verdict({"lo": -0.1, "hi": 0.1}) == {"result": "not_detected", "near_boundary": False}, "not detected")
+    # report 38.2 DIAG-R4: near_boundary is independent of the verdict
+    check(dg.verdict({"lo": -0.001, "hi": 0.1}) == {"result": "not_detected", "near_boundary": True},
+          "R4: an interval containing 0 with an end within 0.005 is near the boundary")
+    check(dg.verdict({"lo": -0.1, "hi": 0.004}) == {"result": "not_detected", "near_boundary": True}, "R4: upper end")
+    check(dg.verdict({"lo": 0.0, "hi": 0.2}) == {"result": "not_detected", "near_boundary": True}, "R4: an end at 0")
+    check(dg.verdict({"lo": 0.005, "hi": 0.2}) == {"result": "above", "near_boundary": True}, "R4: exactly 0.005")
+    check(dg.verdict({"lo": 0.0051, "hi": 0.2})["near_boundary"] is False, "R4: just outside 0.005")
     rng = np.random.default_rng(5)
     t, a, b = rng.normal(1, 0.1, 500), rng.normal(0.5, 0.3, 500), rng.normal(0.6, 0.3, 500)
     out = dg.paired_comparison(1.0, [0.5, 0.6], t, [a, b])
@@ -265,7 +275,37 @@ def test_probe() -> None:
     final.fit(x, y)
     xv = rng.normal(size=(50, 6))
     check(np.allclose(dg.probe_score(fit, xv), final.decision_function(xv), rtol=1e-5, atol=1e-6), "final refit on all of T")
-    check(raises(dg.DiagError, dg.fit_probe, x[:20], y[:20], np.arange(20) % 3), "fewer videos than folds")
+    check(fit["status"] == "ok" and fit["folds_used"] == dg.PROBE_FOLDS and fit["not_converged"] == 0, "status ok")
+    few = dg.fit_probe(x[:20], y[:20], np.arange(20) % 3)
+    check(few["status"] == "too_few_videos" and few["model"] is None, "R3: fewer videos than folds -> no model")
+    check(dg.fit_probe(x, np.zeros(n, int), groups)["status"] == "one_class", "R3: T with one class")
+    y_video = (groups < 2).astype(int)                     # only 2 of 24 videos positive: some test folds lack them
+    one = dg.fit_probe(x, y_video, groups)
+    check(one["status"] == "fold_one_class" and one["fold_one_class"] > 0 and one["C"] is None
+          and one["model"] is None, "R3: a one-class fold is not dropped silently (no C from the rest)")
+    check(raises(dg.DiagError, dg.probe_score, one, x[:3]), "R3: a failed probe has no score")
+    saved = dg.PROBE_MAX_ITER
+    try:
+        dg.PROBE_MAX_ITER = 1                              # synthetic only: force non-convergence
+        nc = dg.fit_probe(x, y, groups)
+    finally:
+        dg.PROBE_MAX_ITER = saved
+    check(nc["status"] == "not_converged" and nc["not_converged"] > 0 and nc["model"] is None,
+          "R3: CV non-convergence is detected and not a success")
+    original, calls = dg._fit_logistic, {"n": 0}
+
+    def final_fails(xx, yy, c, seed):
+        calls["n"] += 1
+        model, _ok = original(xx, yy, c, seed)
+        return model, calls["n"] <= dg.PROBE_FOLDS * len(dg.PROBE_CS)   # the last (final refit) "does not converge"
+
+    dg._fit_logistic = final_fails
+    try:
+        fr = dg.fit_probe(x, y, groups)
+    finally:
+        dg._fit_logistic = original
+    check(fr["status"] == "not_converged" and fr["model"] is None and calls["n"] == dg.PROBE_FOLDS * len(dg.PROBE_CS) + 1,
+          "R3: final-refit non-convergence is detected")
     cand = np.arange(10000)
     a = dg.uniform_indices(cand, 4096, dg.window_rng(1, 2, 3))
     b = dg.uniform_indices(cand, 4096, dg.window_rng(1, 2, 3))
@@ -296,13 +336,7 @@ def test_cli_helpers() -> None:
     print("[C] CLI helpers and d2-probe end to end")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        out = tmp / "shared.json"
-        digest = cli.write_shared(out, {"schema": "stage5_s5_19_1_d1_v1", "n": 1})
-        check(out.is_file() and len(digest) == 64, "shared JSON written")
-        check(raises(cli.DiagStop, cli.write_shared, out, {"schema": "stage5_s5_19_1_d1_v1"}), "no overwrite")
-        check(raises((dg.DiagError, geo.PrivacyError), cli.write_shared, tmp / "b.json", {"p": "/home/x/y"}),
-              "path refused")
-        check(not (tmp / "b.json").exists(), "nothing written after a refusal")
+        test_shared_shapes(cli, tmp)
         priv = tmp / "private"
         old = os.umask(0o022)
         try:
@@ -312,12 +346,18 @@ def test_cli_helpers() -> None:
         check(stat.S_IMODE(npz.stat().st_mode) == 0o600, "private NPZ 0600 under umask 022")
         check(raises(cli.DiagStop, cli.write_npz, priv, "x_DO_NOT_SHARE.npz", {"a": np.arange(3)}), "NPZ not overwritten")
 
+        budget_root = tmp / "budget_root"          # its own empty root: other files of this test do not count
+        budget_root.mkdir()
+        (budget_root / "used.bin").write_bytes(b"x" * 9_000)
+
         class A:
-            diag_private_root = str(tmp)
+            diag_private_root = str(budget_root)
             private_budget_bytes = 10_000
 
         check(raises(cli.DiagStop, cli.check_capacity, A, 10 ** 6), "capacity refusal before writing")
-        check(cli.check_capacity(A, 10)["planned"] == 10, "capacity within budget")
+        check(cli.check_capacity(A, 10) == {"used_before": 9_000, "planned": 10, "budget": 10_000},
+              "capacity within budget counts what is already used")
+        check(raises(cli.DiagStop, cli.check_capacity, A, 1_001), "capacity: used + planned over the budget refused")
 
         # d2-probe end to end on a synthetic feature NPZ
         rng = np.random.default_rng(13)
@@ -365,9 +405,123 @@ def test_cli_helpers() -> None:
                   f"random-control comparisons stopped only when FPS differs (fps_equal={fps_equal})")
             check(fa["stem"]["all_frames"]["result"] == "above", "a planted signal is detected (family A, stem)")
             check(close(payload["interval_level"], 0.99375, 1e-12), "shared interval level")
+        # R2 / R3 through the CLI: sa4 GT frames empty, sa2 GT frames one class, T_sa4 one class (probe fails)
+        degenerate = dict(arrays)
+        degenerate["fps_all_equal"] = np.asarray(True)
+        degenerate["E_sa4__gt_frame"] = np.zeros_like(arrays["E_sa4__gt_frame"])
+        degenerate["E_sa2__gt_frame"] = ~arrays["E_sa2__positive"]
+        degenerate["T_sa4__positive"] = np.zeros_like(arrays["T_sa4__positive"])
+        path_d = tmp / "features_degenerate.npz"
+        np.savez(path_d, **degenerate)
+        shared_d = tmp / "probe_degenerate.json"
+        rc = cli.main(["d2-probe", "--features_npz", str(path_d), "--features_npz_sha256", file_sha256(path_d),
+                       "--replicates", "200", "--diag_private_root", str(tmp),
+                       "--private_out_dir", str(tmp / "session_degenerate"), "--shared_json", str(shared_d)])
+        check(rc == 0 and shared_d.is_file(), "R2/R3: d2-probe completes with empty / one-class sets and a failed probe")
+        if rc == 0:
+            pd = json.loads(shared_d.read_text())
+            fa, fb, pt = pd["family_a"], pd["family_b"], pd["point"]
+            check(pt["sa4"]["gt_frames"] == {"points": 0, "positives": 0, "status": "not_computable", "reason": "empty"},
+                  "R2: the empty set is recorded with its count and reason")
+            check(fa["sa4"]["gt_frames"] == {"status": "not_computable", "reason": "empty"}
+                  and fb["sa4"]["gt_frames"]["reason"] == "empty", "R2: comparisons on the empty set: not computable")
+            check(pt["sa2"]["gt_frames"]["reason"] == "one_class" and fa["sa2"]["gt_frames"]["reason"] == "one_class",
+                  "R2: a one-class set is told apart from an empty one")
+            check(pd["probes"]["e_sa4__trained_sa4"]["status"] == "one_class"
+                  and fa["sa4"]["all_frames"] == {"status": "not_computable", "reason": "probe_failed"}
+                  and fb["sa4"]["all_frames"]["reason"] == "probe_failed", "R3: a failed probe -> its comparisons")
+            check(fa["stem"]["all_frames"]["status"] == "ok" and fa["sa2"]["all_frames"]["status"] == "ok"
+                  and fb["decoder_final"]["gt_frames"]["status"] == "ok", "R2: the other comparisons are kept")
+            check(pd["bootstrap"]["sa4"]["gt_frames"] == {"status": "not_run", "redraws": 0, "reason": "empty"},
+                  "R2: no bootstrap on an empty set")
         check(cli.main(["d2-probe", "--features_npz", str(path), "--features_npz_sha256", "0" * 64,
                         "--diag_private_root", str(tmp), "--private_out_dir", str(tmp / "s_bad"),
                         "--shared_json", str(tmp / "bad.json")]) == 2, "a wrong NPZ hash stops (exit 2)")
+
+
+def test_shared_shapes(cli, tmp: Path) -> None:
+    """Report 38.2 DIAG-R1: the shapes of all four commands through write_shared, and refusals on that path."""
+    import copy
+
+    from stage5.utils.split_identity import file_sha256  # noqa: F401  (import check only)
+
+    rng = np.random.default_rng(17)
+    # d1 from the same builders the command uses
+    support = rng.uniform(-0.2, 0.2, (3000, 3)).astype(np.float32)
+    res = dg.ball_first_k(support, np.repeat(np.arange(15), 200), np.arange(0, 3000, 50))
+    half = {k: v[:30] for k, v in res.items()}
+    rest = {k: v[30:] for k, v in res.items()}
+    feat_pos = [rng.random(500) < 0.2 for _ in range(3)]
+    d1 = cli.d1_shared(videos=3, windows=7, m_values=[2, 3, 2], queries={"positive": [half], "background": [rest]},
+                       extents=[np.array([0.3, 0.4])], undefined={"fewer_than_two": 1, "single_position": 0},
+                       feat_score={"intensity": [rng.random(500) for _ in range(3)],
+                                   "confidence": [rng.random(500) for _ in range(3)]},
+                       feat_pos=feat_pos, feat_group=[np.full(500, k) for k in range(3)])
+    d1_empty = cli.d1_shared(videos=1, windows=1, m_values=[1], queries={"positive": [], "background": []},
+                             extents=[], undefined={"fewer_than_two": 0, "single_position": 0},
+                             feat_score={"intensity": [], "confidence": []}, feat_pos=[], feat_group=[])
+    hexa = "0" * 64
+    ident = {"points": 10, "argmax_agreement": 1.0, "max_abs_prob_diff": 0.0, "argmax_threshold": 0.999,
+             "prob_threshold": 1e-4, "passed": True}
+    cap = {"used_before": 0, "planned": 10, "budget": 10 ** 9}
+    sets = ("e", "e_sa2", "e_sa4", "t", "t_sa2", "t_sa4")
+    d2e = cli.d2_extract_shared(checkpoint_sha256=hexa, pins_sha256=hexa, identity=ident,
+                                fps_stats={"windows": 4, "equal": 4, "by_stage_unequal": {s: 0 for s in
+                                                                                          ("sa1", "sa2", "sa3", "sa4")}},
+                                counts={k: 5 for k in sets}, positives={k: 1 for k in sets}, m_train=[1, 2, 0],
+                                run_seed=42, npz_sha256=hexa, npz_bytes=100, capacity=cap, gpu_seconds=1.5)
+    z = {c: rng.normal(size=400) for c in "abcd"}
+    pv = [{"c": dg.d3_video(rng.normal(size=50), np.zeros(50)), "d": dg.d3_video(np.full(50, 1e-5), np.zeros(50))}
+          for _ in range(3)]
+    block = cli.d3_checkpoint_shared(checkpoint_sha256=hexa, identity=ident, repeat_max=0.0, z=z,
+                                     positive=rng.random(400) < 0.3, group=np.repeat(np.arange(3), [100, 150, 150]),
+                                     n_videos=3, per_video=pv)
+    d3 = cli.d3_shared(pins_sha256=hexa, checkpoints={"e05": block, "e10": block, "e20": block}, npz_sha256=hexa,
+                       capacity=cap, gpu_seconds=2.0)
+    for name, payload in (("d1", d1), ("d1", d1_empty), ("d2_extract", d2e), ("d3", d3)):
+        out = tmp / f"shape_{name}_{id(payload)}.json"
+        try:
+            cli.write_shared(out, payload, name)
+            ok = out.is_file()
+        except Exception as error:  # noqa: BLE001
+            print(f"    {name}: {error}")
+            ok = False
+        check(ok, f"R1: the {name} shape built by the command passes write_shared")
+    check(raises(cli.DiagStop, cli.write_shared, tmp / f"shape_d1_{id(d1)}.json", d1, "d1"), "no overwrite")
+
+    def refused(payload, command: str, what: str) -> None:
+        out = tmp / f"refused_{abs(hash(what))}.json"
+        check(raises(dg.DiagError, cli.write_shared, out, payload, command) and not out.exists(),
+              f"R1: refused through write_shared and nothing written: {what}")
+
+    bad = copy.deepcopy(d1)
+    bad["queries"]["positive"]["n_in"]["quantiles"]["p50"] = np.array([1.0, 2.0])
+    refused(bad, "d1", "a numpy array (before conversion)")
+    bad = copy.deepcopy(d1)
+    bad["queries"]["positive"]["n_in"]["quantiles"]["p50"] = [1.0, 2.0]
+    refused(bad, "d1", "a list of numbers")
+    bad = copy.deepcopy(d1)
+    bad["per_video"] = {"v00": 1}
+    refused(bad, "d1", "an unknown top-level key")
+    bad = copy.deepcopy(d3)
+    bad["checkpoints"]["e10"]["own_window"]["values"] = [0.1, 0.2, 0.3]
+    refused(bad, "d3", "per-video values as a list")
+    bad = copy.deepcopy(d3)
+    bad["checkpoints"]["e07"] = block
+    refused(bad, "d3", "a key outside the closed set")
+    bad = copy.deepcopy(d2e)
+    bad["points"]["validation_03"] = 5
+    refused(bad, "d2_extract", "a per-video map entry")
+    bad = copy.deepcopy(d2e)
+    bad["npz_bytes"] = "100"
+    refused(bad, "d2_extract", "a wrong type")
+    bad = copy.deepcopy(d2e)
+    bad["limits"] = list(bad["limits"]) + [1.0]
+    refused(bad, "d2_extract", "a number inside the limit strings")
+    bad = copy.deepcopy(d2e)
+    del bad["fps"]
+    refused(bad, "d2_extract", "a missing key")
+    refused(d1, "d3", "one command's payload under another command's shape")
 
 
 def main() -> int:

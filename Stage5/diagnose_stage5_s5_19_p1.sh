@@ -87,7 +87,7 @@ exec 2>> "${PRIV}/outer_stderr_DO_NOT_SHARE.txt"
 echo "== S5-19.1 S19.1-3 ${MODE}: session ${SESSION}"
 echo "started $(date -u +%Y-%m-%dT%H:%M:%SZ); HEAD ${HEAD_SHA}; limit ${LIMIT_SECONDS} s (+${GRACE_SECONDS} s)"
 sha256sum diagnose_stage5_s5_19_p1.py diagnose_stage5_s5_19_p1.sh analyze_stage5_s5_19_p1.py \
-  stage5/s519p1/diag.py stage5/s519p1/diag_model.py evaluate_stage5_geometry.py "${PINS}"
+  stage5/s519p1/diag.py stage5/s519p1/diag_model.py stage5/s519p1/diag_schema.py evaluate_stage5_geometry.py "${PINS}"
 
 COMMON=(--split_manifest "${SPLIT_MANIFEST_PIN}" --train_core_list "${TRAIN_LIST}" --validation_list "${VAL_LIST}"
         --train_sanity_list "${SANITY_LIST}")

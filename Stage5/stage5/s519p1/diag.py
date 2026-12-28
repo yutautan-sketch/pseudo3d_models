@@ -95,7 +95,8 @@ def rank(score: np.ndarray, positive: np.ndarray, group: np.ndarray) -> Ranked:
         raise DiagError("a score is not finite")
     order = np.argsort(-score, kind="mergesort")
     s = score[order]
-    ends = np.flatnonzero(np.r_[s[1:] != s[:-1], True])
+    # an empty set has no threshold at all (report 38.2 DIAG-R2); its AP / AUROC are undefined (None)
+    ends = np.flatnonzero(np.r_[s[1:] != s[:-1], True]) if s.size else np.zeros(0, dtype=np.int64)
     return Ranked(order, ends, np.asarray(positive, dtype=bool)[order], np.asarray(group, dtype=np.int64)[order])
 
 
@@ -167,15 +168,11 @@ def interval(values: np.ndarray, *, comparisons: int = FAMILY_COMPARISONS, level
 
 
 def verdict(iv: Mapping[str, float], *, boundary: float = BOUNDARY_AP) -> dict[str, Any]:
-    """above / below / not_detected; 'near_boundary' when the nearer end is within `boundary` of 0."""
+    """above / below / not_detected; independently of that, 'near_boundary' when EITHER end of the interval is
+    within `boundary` of 0 (plan §14.3; report 38.2 DIAG-R4: also for an interval that contains 0)."""
     lo, hi = iv["lo"], iv["hi"]
-    if lo > 0:
-        result, end = "above", lo
-    elif hi < 0:
-        result, end = "below", hi
-    else:
-        result, end = "not_detected", None
-    return {"result": result, "near_boundary": bool(end is not None and abs(end) <= boundary)}
+    result = "above" if lo > 0 else ("below" if hi < 0 else "not_detected")
+    return {"result": result, "near_boundary": bool(min(abs(lo), abs(hi)) <= boundary)}
 
 
 def replicate_values(ranked: Ranked, weights: np.ndarray,
@@ -295,19 +292,47 @@ def quantile_summary(values: np.ndarray, undefined: Mapping[str, int] | None = N
 # ----------------------------------------------------------------------------
 
 
+PROBE_MAX_ITER = 2000
+
+
+def _fit_logistic(x: np.ndarray, y: np.ndarray, c: float, seed: int):
+    """One L2 logistic regression; returns (model, converged). Convergence = no ConvergenceWarning and fewer
+    iterations than the fixed limit (report 38.2 DIAG-R3: never accepted silently, never retried)."""
+    import warnings
+
+    from sklearn.exceptions import ConvergenceWarning
+    from sklearn.linear_model import LogisticRegression
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ConvergenceWarning)
+        model = LogisticRegression(C=c, max_iter=PROBE_MAX_ITER, random_state=seed).fit(x, y)
+    warned = any(issubclass(w.category, ConvergenceWarning) for w in caught)
+    return model, bool(not warned and int(np.max(model.n_iter_)) < PROBE_MAX_ITER)
+
+
 def fit_probe(x: np.ndarray, y: np.ndarray, groups: np.ndarray, *, cs: Sequence[float] = PROBE_CS,
               folds: int = PROBE_FOLDS, seed: int = DIAG_SEED) -> dict[str, Any]:
     """L2 logistic regression. C from grouped (video) k-fold CV on T with AP; each fold standardizes with its
-    own training part. The final model is refit on all of T with T's mean / std. Validation is never seen."""
-    from sklearn.linear_model import LogisticRegression
+    own training part. The final model is refit on all of T with T's mean / std. Validation is never seen.
+
+    status (report 38.2 DIAG-R3; the folds, Cs and iteration limit are never changed automatically):
+      ok              all `folds` folds had both classes on both sides, every fit converged
+      too_few_videos  fewer videos than folds;  one_class  T itself lacks a class
+      fold_one_class  a fold's training or test side lacks a class (no C is chosen from the remaining folds)
+      not_converged   any CV or final fit did not converge
+    Only status 'ok' returns a model."""
     from sklearn.metrics import average_precision_score
     from sklearn.model_selection import GroupKFold
 
     x = np.asarray(x, dtype=np.float64)
     y = np.asarray(y, dtype=np.int64)
     groups = np.asarray(groups)
+    base = {"C": None, "cv_ap": {}, "folds_planned": folds, "folds_used": 0, "fold_one_class": 0,
+            "not_converged": 0, "model": None}
+    if y.size == 0 or len(np.unique(y)) < 2:
+        return {**base, "status": "one_class"}
     if len(np.unique(groups)) < folds:
-        raise DiagError("fewer training videos than probe folds")
+        return {**base, "status": "too_few_videos"}
 
     def standardize(train: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         mean, std = train.mean(axis=0), train.std(axis=0)
@@ -315,23 +340,32 @@ def fit_probe(x: np.ndarray, y: np.ndarray, groups: np.ndarray, *, cs: Sequence[
 
     scores: dict[float, list[float]] = {c: [] for c in cs}
     for train_idx, test_idx in GroupKFold(n_splits=folds).split(x, y, groups):
+        if len(np.unique(y[test_idx])) < 2 or len(np.unique(y[train_idx])) < 2:
+            base["fold_one_class"] += 1
+            continue
+        base["folds_used"] += 1
         mean, std = standardize(x[train_idx])
         xt, xv = (x[train_idx] - mean) / std, (x[test_idx] - mean) / std
         for c in cs:
-            if len(np.unique(y[test_idx])) < 2 or len(np.unique(y[train_idx])) < 2:
-                continue
-            model = LogisticRegression(C=c, max_iter=2000, random_state=seed).fit(xt, y[train_idx])
+            model, converged = _fit_logistic(xt, y[train_idx], c, seed)
+            base["not_converged"] += int(not converged)
             scores[c].append(float(average_precision_score(y[test_idx], model.decision_function(xv))))
-    usable = {c: float(np.mean(v)) for c, v in scores.items() if v}
-    if not usable:
-        raise DiagError("no probe fold had both classes")
-    best = max(cs, key=lambda c: (usable.get(c, -math.inf), -c))   # tie -> the stronger regularization
+    if base["fold_one_class"]:
+        return {**base, "status": "fold_one_class"}
+    base["cv_ap"] = {c: float(np.mean(v)) for c, v in scores.items()}
+    if base["not_converged"]:
+        return {**base, "status": "not_converged"}
+    best = max(cs, key=lambda c: (base["cv_ap"][c], -c))   # tie -> the stronger regularization
     mean, std = standardize(x)
-    model = LogisticRegression(C=best, max_iter=2000, random_state=seed).fit((x - mean) / std, y)
-    return {"C": best, "cv_ap": usable, "mean": mean, "std": std, "model": model}
+    model, converged = _fit_logistic((x - mean) / std, y, best, seed)
+    if not converged:
+        return {**base, "C": best, "not_converged": 1, "status": "not_converged"}
+    return {**base, "status": "ok", "C": best, "mean": mean, "std": std, "model": model}
 
 
 def probe_score(probe: Mapping[str, Any], x: np.ndarray) -> np.ndarray:
+    if probe.get("status") != "ok":
+        raise DiagError("a probe that did not succeed has no score")
     return probe["model"].decision_function((np.asarray(x, dtype=np.float64) - probe["mean"]) / probe["std"])
 
 
@@ -378,7 +412,8 @@ SHARED_STRINGS = frozenset({
     "all_frames", "gt_frames", "stem", "sa2", "sa4", "decoder_final", "head", "trained", "random_init",
     "input_only", "coord_only", "intensity", "confidence", "positive", "background", "fewer_than_two",
     "single_position", "not_saturated", "single_frame", "same_position", "own_window", "other_video",
-    "repeat", "stopped", "not_run",
+    "repeat", "stopped", "not_run", "empty", "one_class", "redraw_limit", "probe_failed", "too_few_videos",
+    "fold_one_class", "not_converged",
 })
 _KEY = __import__("re").compile(r"^[a-z0-9_]+$")
 _TEXT = __import__("re").compile(r"^(?:stage5_s5_19_1_[a-z0-9_]+_v\d+|[0-9a-f]{64}|s5_19_1_[a-z0-9_]+)$")

@@ -18,6 +18,7 @@ import numpy as np  # noqa: E402
 import analyze_stage5_s5_19_p1 as an  # noqa: E402
 import evaluate_stage5_geometry as geo  # noqa: E402
 from stage5.s519p1 import diag as dg  # noqa: E402
+from stage5.s519p1 import diag_schema as dsch  # noqa: E402
 from stage5.utils.split_identity import file_sha256  # noqa: E402
 
 # ----------------------------------------------------------------------------
@@ -40,8 +41,12 @@ from stage5.utils.split_identity import file_sha256  # noqa: E402
 #               (d) the next video's context (cyclic). (a) passes the same identity check as D2.
 #
 # Private outputs: 0600 records and NPZ in the session directory, never overwritten; the size of each write is
-# checked against the remaining new 1 GB S19.1-3 budget before it is made. Shared JSON: aggregates only, through
-# diag.check_shareable (closed key / string set), geo.assert_shareable (identity, path) and the alias check.
+# checked against the remaining new 1 GB S19.1-3 budget before it is made. Shared JSON: aggregates only. Raw arrays
+# are refused before any conversion, then the command's exact shape (stage5/s519p1/diag_schema.py: keys, types,
+# levels; lists only for the limit strings), diag.check_shareable (closed strings, finite numbers),
+# geo.assert_shareable (identity, path) and the alias check (report 38.2 DIAG-R1). In d2-extract / d3 the shared
+# shape is checked before the NPZ is written; d2-probe records empty / one-class sets, redraw limits and failed
+# probes as not_computable with a reason and keeps the other comparisons (DIAG-R2 / R3).
 # stdout carries counts, hashes and pass / fail flags only.
 # ----------------------------------------------------------------------------
 
@@ -187,26 +192,51 @@ def check_capacity(args: argparse.Namespace, planned: int) -> dict[str, int]:
     return {"used_before": used, "planned": planned, "budget": int(args.private_budget_bytes)}
 
 
-def write_npz(directory: Path, name: str, arrays: Mapping[str, np.ndarray]) -> Path:
-    target = geo.private_dir(Path(directory)) / name
+def npz_buffer(arrays: Mapping[str, np.ndarray]) -> bytes:
     buffer = io.BytesIO()
     np.savez(buffer, **arrays)
+    return buffer.getvalue()
+
+
+def write_npz(directory: Path, name: str, data: bytes | Mapping[str, np.ndarray]) -> Path:
+    """Exclusive create, 0600 from creation; `data` is the NPZ bytes (or the arrays)."""
+    if not isinstance(data, (bytes, bytearray)):
+        data = npz_buffer(data)
+    target = geo.private_dir(Path(directory)) / name
     try:
         fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError as error:
         raise DiagStop(f"{name} exists; private files are not overwritten") from error
     os.fchmod(fd, 0o600)
     with os.fdopen(fd, "wb") as handle:
-        handle.write(buffer.getbuffer())
+        handle.write(data)
     return target
 
 
-def npz_bytes(arrays: Mapping[str, np.ndarray]) -> int:
-    return int(sum(np.asarray(a).nbytes for a in arrays.values()) + 1024 * (len(arrays) + 1))
+def sha256_bytes(data: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()
 
 
-def write_shared(path: Path, payload: dict[str, Any]) -> str:
+def precheck_shared(command: str, shared: Mapping[str, Any]) -> None:
+    """The shared shape BEFORE any private file of the command is written (a refusal costs no retry of the
+    GPU part beyond this run, and leaves no orphan file)."""
+    dsch.reject_raw(shared)
+    dsch.validate(shared_schemas()[command], an._jsonable(shared))
+
+
+def shared_schemas() -> dict[str, Any]:
+    return dsch.build(SCHEMA, LIMITS, tuple(POSITIONS), RANGES, tuple(f"e{t:02d}" for t in (5, 10, 20)))
+
+
+def write_shared(path: Path, payload: dict[str, Any], command: str) -> str:
+    """Report 38.2 DIAG-R1: (1) raw arrays refused before any conversion, (2) the command's exact shape (keys,
+    types, levels; lists only for the limit strings), (3) closed strings / finite numbers, (4) no identity or
+    path, (5) no alias; only then is the file created (never overwritten)."""
+    dsch.reject_raw(payload)
     payload = an._jsonable(payload)
+    dsch.validate(shared_schemas()[command], payload)
     dg.check_shareable(payload)
     text = geo.assert_shareable(payload)
     an.assert_no_alias(text)
@@ -222,9 +252,11 @@ def write_shared(path: Path, payload: dict[str, Any]) -> str:
 
 
 def finish(args: argparse.Namespace, command: str, private: dict[str, Any], shared: dict[str, Any]) -> int:
+    # the shared shape is checked BEFORE the private record is written, so a refusal leaves nothing behind
+    precheck_shared(command, shared)
     check_capacity(args, len(json.dumps(an._jsonable(private))) + 4096)
     record = an.write_private(Path(args.private_out_dir), PRIVATE_NAME[command], an._jsonable(private))
-    digest = write_shared(Path(args.shared_json), shared)
+    digest = write_shared(Path(args.shared_json), shared, command)
     print(f"private_record_sha256 {file_sha256(record)}")
     print(f"shared_json_sha256 {digest}")
     return 0
@@ -332,47 +364,63 @@ def cmd_d1(args: argparse.Namespace) -> int:
         per_video[geo_alias(ctx, entry.h5_index)] = {"windows": len(windows), "gt_frames": int(gt_frames.size),
                                                      "supervised_points": int(supervised.sum())}
 
-    def summary(parts: list[dict[str, np.ndarray]]) -> dict[str, Any]:
-        cat = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]} if parts else None
-        if cat is None:
-            return {"n": 0}
-        sat = cat["n_in"] >= dg.NSAMPLE
-        f_und = {F_REASON[c]: int(np.sum(cat["f_reason"] == c)) for c in F_REASON}
-        s_und = {S_REASON[c]: int(np.sum(cat["s_reason"] == c)) for c in S_REASON}
-        f_q = dg.quantile_summary(cat["f_cov"], f_und)
-        out = {"n": int(sat.size), "saturated": int(sat.sum()), "saturated_rate": float(sat.mean()),
-               "self_selected_rate": float(cat["self_selected"].mean()),
-               "self_selected_rate_saturated": float(cat["self_selected"][sat].mean()) if sat.any() else None,
-               "n_in": dg.quantile_summary(cat["n_in"].astype(np.float64)),
-               "f_cov": f_q, "s_cov": dg.quantile_summary(cat["s_cov"], s_und)}
-        f_med = float(np.median(cat["f_cov"][np.isfinite(cat["f_cov"])])) if f_q["n"] else None
-        out["exploratory_rule"] = {"saturated_majority": bool(sat.mean() > 0.5),
-                                   "f_cov_median_below_half": bool(f_med is not None and f_med < 0.5)}
-        out["exploratory_rule"]["met"] = all(out["exploratory_rule"].values())
-        return out
-
-    ext_all = np.concatenate(extents) if extents else np.zeros(0)
-    pos = np.concatenate(feat_pos)
-    group = np.concatenate(feat_group)
-    features = {}
-    for name, parts in feat_score.items():
-        r = dg.rank(np.concatenate(parts), pos, group)
-        ones = np.ones(len(feat_pos))
-        features[name] = {"ap": dg.weighted_ap(r, ones), "auroc": dg.weighted_auroc(r, ones)}
-    shared = {
-        "schema": SCHEMA["d1"], "videos": len(index.videos), "windows": n_windows,
-        "m_min": int(min(m_values)), "m_equal_one": int(sum(1 for m in m_values if m == 1)),
-        "radius": dg.SA1_RADIUS, "nsample": dg.NSAMPLE, "query_per_class": dg.D1_QUERY_PER_CLASS,
-        "seed": dg.DIAG_SEED, "queries": {k: summary(v) for k, v in queries.items()},
-        "gt_extent": dg.quantile_summary(ext_all, undefined),
-        "radius_over_gt_extent": dg.quantile_summary(dg.SA1_RADIUS / ext_all[ext_all > 0], undefined),
-        "input_features": {"points": int(pos.size), "positive_rate": float(pos.mean()), **features},
-        "limits": list(LIMITS[:2]),
-    }
+    shared = d1_shared(videos=len(index.videos), windows=n_windows, m_values=m_values, queries=queries,
+                       extents=extents, undefined=undefined, feat_score=feat_score, feat_pos=feat_pos,
+                       feat_group=feat_group)
     private = {"per_video": per_video, "shared": shared}
     print(f"d1 complete: videos {len(index.videos)}, windows {n_windows}, queries "
-          f"{shared['queries']['positive'].get('n', 0)} + {shared['queries']['background'].get('n', 0)}")
+          f"{shared['queries']['positive']['n']} + {shared['queries']['background']['n']}")
     return finish(args, "d1", private, shared)
+
+
+def d1_shared(*, videos: int, windows: int, m_values: Sequence[int], queries: Mapping[str, Sequence[Any]],
+              extents: Sequence[np.ndarray], undefined: Mapping[str, int], feat_score: Mapping[str, Sequence[np.ndarray]],
+              feat_pos: Sequence[np.ndarray], feat_group: Sequence[np.ndarray]) -> dict[str, Any]:
+    ext_all = np.concatenate(list(extents)) if len(extents) else np.zeros(0)
+    pos = np.concatenate(list(feat_pos)) if len(feat_pos) else np.zeros(0, bool)
+    group = np.concatenate(list(feat_group)) if len(feat_group) else np.zeros(0, np.int64)
+    features = {}
+    ones = np.ones(max(len(feat_pos), 1))
+    for name in ("intensity", "confidence"):
+        parts = list(feat_score[name])
+        r = dg.rank(np.concatenate(parts) if parts else np.zeros(0), pos, group)
+        features[name] = {"ap": dg.weighted_ap(r, ones), "auroc": dg.weighted_auroc(r, ones)}
+    return {
+        "schema": SCHEMA["d1"], "videos": int(videos), "windows": int(windows),
+        "m_min": int(min(m_values)) if len(m_values) else 0, "m_equal_one": int(sum(1 for m in m_values if m == 1)),
+        "radius": dg.SA1_RADIUS, "nsample": dg.NSAMPLE, "query_per_class": dg.D1_QUERY_PER_CLASS,
+        "seed": dg.DIAG_SEED, "queries": {k: query_summary(queries[k]) for k in ("positive", "background")},
+        "gt_extent": dg.quantile_summary(ext_all, undefined),
+        "radius_over_gt_extent": dg.quantile_summary(dg.SA1_RADIUS / ext_all[ext_all > 0], undefined),
+        "input_features": {"points": int(pos.size), "positive_rate": float(pos.mean()) if pos.size else None,
+                           **features},
+        "limits": list(LIMITS[:2]),
+    }
+
+
+_BALL_KEYS = ("n_in", "self_selected", "f_cov", "s_cov", "f_reason", "s_reason")
+
+
+def query_summary(parts: Sequence[Mapping[str, np.ndarray]]) -> dict[str, Any]:
+    """D1 aggregate of the ball_first_k results of one query class; the same shape when there is no query."""
+    cat = {k: (np.concatenate([p[k] for p in parts]) if parts else np.zeros(0)) for k in _BALL_KEYS}
+    n_in = cat["n_in"].astype(np.float64)
+    sat = n_in >= dg.NSAMPLE
+    self_sel = cat["self_selected"].astype(bool)
+    f_und = {F_REASON[c]: int(np.sum(cat["f_reason"] == c)) for c in F_REASON}
+    s_und = {S_REASON[c]: int(np.sum(cat["s_reason"] == c)) for c in S_REASON}
+    f_q = dg.quantile_summary(cat["f_cov"], f_und)
+    finite_f = cat["f_cov"][np.isfinite(cat["f_cov"])]
+    f_med = float(np.median(finite_f)) if finite_f.size else None
+    rule = {"saturated_majority": bool(sat.size and sat.mean() > 0.5),
+            "f_cov_median_below_half": bool(f_med is not None and f_med < 0.5)}
+    rule["met"] = all(rule.values())
+    return {"n": int(sat.size), "saturated": int(sat.sum()),
+            "saturated_rate": float(sat.mean()) if sat.size else None,
+            "self_selected_rate": float(self_sel.mean()) if self_sel.size else None,
+            "self_selected_rate_saturated": float(self_sel[sat].mean()) if sat.any() else None,
+            "n_in": dg.quantile_summary(n_in), "f_cov": f_q, "s_cov": dg.quantile_summary(cat["s_cov"], s_und),
+            "exploratory_rule": rule}
 
 
 def geo_alias(ctx, h5_index: int) -> str:
@@ -506,28 +554,45 @@ def cmd_d2_extract(args: argparse.Namespace) -> int:
         arrays.update(buffer.arrays(name))
     fps_equal = fps_stats["equal"] == fps_stats["windows"]
     arrays["fps_all_equal"] = np.asarray(fps_equal)
-    capacity = check_capacity(args, npz_bytes(arrays))
-    npz = write_npz(out_dir, NPZ_NAME["d2_extract"], arrays)
-    npz_sha = file_sha256(npz)
+    data = npz_buffer(arrays)
+    npz_sha = sha256_bytes(data)
+    capacity = check_capacity(args, len(data) + 64 * 1024)
     counts = {name.lower(): int(arrays[f"{name}__group"].size) for name in buffers}
     positives = {name.lower(): int(arrays[f"{name}__positive"].sum()) for name in buffers}
     m = np.asarray(m_train)
-    shared = {
-        "schema": SCHEMA["d2_extract"], "checkpoint_sha256": entry["target"].checkpoint_sha256,
-        "pins_sha256": entry["pins_sha256"], "identity_check": check,
-        "fps": {"windows": fps_stats["windows"], "equal": fps_stats["equal"], "all_equal": fps_equal,
-                "by_stage_unequal": fps_stats["by_stage_unequal"]},
-        "points": counts, "positives": positives,
-        "train24_m": {"videos": int(m.size), "m_min": int(m.min()), "m_equal_one": int(np.sum(m == 1)),
-                      "m_equal_zero": int(np.sum(m == 0)), "windows": int(m.sum())},
-        "random_init": {"run_seed": entry["target"].seed, "s3dis_start": False},
-        "npz_sha256": npz_sha, "npz_bytes": int(npz.stat().st_size), "capacity": capacity,
-        "gpu_seconds": gpu_seconds, "limits": list(LIMITS),
-    }
+    shared = d2_extract_shared(checkpoint_sha256=entry["target"].checkpoint_sha256, pins_sha256=entry["pins_sha256"],
+                               identity=check, fps_stats=fps_stats, counts=counts, positives=positives,
+                               m_train=m_train, run_seed=entry["target"].seed, npz_sha256=npz_sha,
+                               npz_bytes=len(data), capacity=capacity, gpu_seconds=gpu_seconds)
+    precheck_shared("d2_extract", shared)
+    npz = write_npz(out_dir, NPZ_NAME["d2_extract"], data)
+    if file_sha256(npz) != npz_sha:
+        raise DiagStop("the written NPZ differs from the bytes that were hashed")
     private = {"npz": npz.name, "npz_sha256": npz_sha, "train24_m": m.tolist(), "shared": shared}
     print(f"d2-extract complete: windows {fps_stats['windows']}, fps equal {fps_equal}, points {counts}")
     print(f"npz_sha256 {npz_sha}")
     return finish(args, "d2_extract", private, shared)
+
+
+def d2_extract_shared(*, checkpoint_sha256: str, pins_sha256: str, identity: Mapping[str, Any],
+                      fps_stats: Mapping[str, Any], counts: Mapping[str, int], positives: Mapping[str, int],
+                      m_train: Sequence[int], run_seed: int, npz_sha256: str, npz_bytes: int,
+                      capacity: Mapping[str, int], gpu_seconds: float) -> dict[str, Any]:
+    m = np.asarray(m_train, dtype=np.int64)
+    return {
+        "schema": SCHEMA["d2_extract"], "checkpoint_sha256": checkpoint_sha256, "pins_sha256": pins_sha256,
+        "identity_check": dict(identity),
+        "fps": {"windows": int(fps_stats["windows"]), "equal": int(fps_stats["equal"]),
+                "all_equal": bool(fps_stats["equal"] == fps_stats["windows"]),
+                "by_stage_unequal": dict(fps_stats["by_stage_unequal"])},
+        "points": dict(counts), "positives": dict(positives),
+        "train24_m": {"videos": int(m.size), "m_min": int(m.min()) if m.size else 0,
+                      "m_equal_one": int(np.sum(m == 1)), "m_equal_zero": int(np.sum(m == 0)),
+                      "windows": int(m.sum())},
+        "random_init": {"run_seed": int(run_seed), "s3dis_start": False},
+        "npz_sha256": npz_sha256, "npz_bytes": int(npz_bytes), "capacity": dict(capacity),
+        "gpu_seconds": float(gpu_seconds), "limits": list(LIMITS),
+    }
 
 
 # ----------------------------------------------------------------------------
@@ -542,21 +607,34 @@ def load_npz(path: Path, sha256: str) -> dict[str, np.ndarray]:
         return {k: payload[k] for k in payload.files}
 
 
-def cmd_d2_probe(args: argparse.Namespace) -> int:
-    data = load_npz(Path(args.features_npz), args.features_npz_sha256)
+def _cv_key(c: float) -> str:
+    return f"c_{c:g}".replace(".", "_")
+
+
+def d2_probe_compute(data: Mapping[str, np.ndarray], *, replicates: int) -> dict[str, Any]:
+    """Probes, point values, bootstrap and both families. Every (position, range) set ends in a recorded status:
+    ok, or not_computable with its reason (empty set, one class, redraw limit, a probe that did not succeed),
+    or stopped (FPS differs); one set never stops the others (report 38.2 DIAG-R2 / R3)."""
     fps_equal = bool(data["fps_all_equal"])
-    n_groups = int(data["E__group"].max()) + 1
+    n_groups = int(data["E__group"].max()) + 1 if data["E__group"].size else 0
     probes: dict[str, Any] = {}
     scores: dict[tuple[str, str], np.ndarray] = {}
+    failed: set[tuple[str, str]] = set()
 
     def probe(name: str, eval_set: str, train_set: str, columns) -> None:
-        if (eval_set, name) in scores:
+        if (eval_set, name) in scores or (eval_set, name) in failed:
             return
-        x_t = columns(train_set)
-        fit = dg.fit_probe(x_t, data[f"{train_set}__positive"].astype(np.int64), data[f"{train_set}__group"])
-        scores[(eval_set, name)] = dg.probe_score(fit, columns(eval_set))
-        probes[f"{eval_set.lower()}__{name}"] = {"c": fit["C"], "cv_ap": {f"c_{c:g}".replace(".", "_"): v
-                                                                   for c, v in fit["cv_ap"].items()}}
+        fit = dg.fit_probe(columns(train_set), data[f"{train_set}__positive"].astype(np.int64),
+                           data[f"{train_set}__group"])
+        probes[f"{eval_set.lower()}__{name}"] = {
+            "status": fit["status"], "c": fit["C"], "cv_ap": {_cv_key(c): v for c, v in fit["cv_ap"].items()},
+            "folds_planned": fit["folds_planned"], "folds_used": fit["folds_used"],
+            "fold_one_class": fit["fold_one_class"], "not_converged": fit["not_converged"]}
+        if fit["status"] != "ok":
+            failed.add((eval_set, name))
+            return
+        scores[(eval_set, name)] = dg.probe_score(fit, columns(eval_set)) if data[f"{eval_set}__group"].size \
+            else np.zeros(0)
 
     for position, (eval_set, train_set) in POSITIONS.items():
         for net in ("trained", "random"):
@@ -568,57 +646,78 @@ def cmd_d2_probe(args: argparse.Namespace) -> int:
         probe("coord_only", eval_set, train_set, lambda s: data[f"{s}__input"][:, :3].astype(np.float64))
         scores[(eval_set, "head")] = data[f"{eval_set}__head"].astype(np.float64)
 
-    point: dict[str, Any] = {}
-    families: dict[str, Any] = {"a": {}, "b": {}}
-    redraws: dict[str, Any] = {}
-    replicate_cache: dict[tuple[str, str, str], np.ndarray] = {}
+    point: dict[str, Any] = {p: {} for p in POSITIONS}
+    families: dict[str, Any] = {"a": {p: {} for p in POSITIONS}, "b": {p: {} for p in POSITIONS}}
+    redraws: dict[str, Any] = {p: {} for p in POSITIONS}
+    cache: dict[tuple[str, str, str], np.ndarray] = {}
     for position, (eval_set, _train) in POSITIONS.items():
         positive = data[f"{eval_set}__positive"].astype(bool)
         group = data[f"{eval_set}__group"].astype(np.int64)
+        trained, random_name = f"trained_{position}", f"random_{position}"
+        controls_all = (random_name, "input_only", "coord_only")
         for range_name in RANGES:
-            mask = np.ones(positive.size, bool) if range_name == "all_frames" else data[f"{eval_set}__gt_frame"]
+            mask = np.ones(positive.size, bool) if range_name == "all_frames" \
+                else data[f"{eval_set}__gt_frame"].astype(bool)
             pos, grp = positive[mask], group[mask]
-            names = [n for (s, n) in scores if s == eval_set and (n.endswith(position) or n in
-                                                                   ("input_only", "coord_only", "head"))]
-            ranked = {n: dg.rank(scores[(eval_set, n)][mask], pos, grp) for n in names}
-            ones = np.ones(n_groups)
-            values = {n: {"ap": dg.weighted_ap(r, ones), "auroc": dg.weighted_auroc(r, ones)} for n, r in ranked.items()}
-            point.setdefault(position, {})[range_name] = {"points": int(pos.size), "positives": int(pos.sum()),
-                                                          **values}
-            p_per, n_per = dg.class_weights_per_group(pos, grp, n_groups)
-            boot = dg.bootstrap_weights(n_groups, [p_per], [n_per], replicates=args.replicates)
-            redraws.setdefault(position, {})[range_name] = {"status": boot["status"], "redraws": boot["redraws"]}
-            trained = f"trained_{position}"
-            controls = [n for n in (f"random_{position}", "input_only", "coord_only") if n in ranked]
-            a_ok = f"random_{position}" in ranked
-            if boot["status"] != "ok":
-                families["a"].setdefault(position, {})[range_name] = {"status": "not_computable"}
-                families["b"].setdefault(position, {})[range_name] = {"status": "not_computable"}
-                continue
+            names = [n for n in (trained, *controls_all, "head") if (eval_set, n) in scores]
+            set_reason = "empty" if pos.size == 0 else ("one_class" if pos.all() or not pos.any() else None)
+            entry: dict[str, Any] = {"points": int(pos.size), "positives": int(pos.sum()),
+                                     "status": "not_computable" if set_reason else "ok"}
+            if set_reason:
+                entry["reason"] = set_reason
+            ranked: dict[str, Any] = {}
+            values: dict[str, Any] = {}
+            if not set_reason:
+                ones = np.ones(n_groups)
+                for n in names:
+                    ranked[n] = dg.rank(scores[(eval_set, n)][mask], pos, grp)
+                    values[n] = {"ap": dg.weighted_ap(ranked[n], ones), "auroc": dg.weighted_auroc(ranked[n], ones)}
+                entry.update(values)
+            point[position][range_name] = entry
+
+            boot = None
+            if set_reason:
+                redraws[position][range_name] = {"status": "not_run", "redraws": 0, "reason": set_reason}
+            else:
+                p_per, n_per = dg.class_weights_per_group(pos, grp, n_groups)
+                boot = dg.bootstrap_weights(n_groups, [p_per], [n_per], replicates=replicates)
+                redraws[position][range_name] = {"status": boot["status"], "redraws": boot["redraws"]}
+                if boot["status"] != "ok":
+                    redraws[position][range_name]["reason"] = "redraw_limit"
+            set_problem = set_reason or (None if boot and boot["status"] == "ok" else "redraw_limit")
 
             def reps(name: str) -> np.ndarray:
                 key = (eval_set, range_name, name)
-                if key not in replicate_cache:
-                    replicate_cache[key] = dg.replicate_values(ranked[name], boot["weights"])
-                return replicate_cache[key]
+                if key not in cache:
+                    cache[key] = dg.replicate_values(ranked[name], boot["weights"])
+                return cache[key]
 
-            if a_ok:
-                result = dg.paired_comparison(values[trained]["ap"], [values[c]["ap"] for c in controls],
-                                              reps(trained), [reps(c) for c in controls])
-                families["a"].setdefault(position, {})[range_name] = {"status": "ok", **result}
+            def compare(target: str, others: Sequence[str]) -> dict[str, Any]:
+                if set_problem:
+                    return {"status": "not_computable", "reason": set_problem}
+                if any(n not in ranked for n in (target, *others)):
+                    return {"status": "not_computable", "reason": "probe_failed"}
+                return {"status": "ok", **dg.paired_comparison(values[target]["ap"], [values[o]["ap"] for o in others],
+                                                               reps(target), [reps(o) for o in others])}
+
+            if position in FPS_DEPENDENT and not fps_equal:
+                families["a"][position][range_name] = {"status": "stopped", "reason": "stopped"}
             else:
-                families["a"].setdefault(position, {})[range_name] = {"status": "stopped"}
-            result = dg.paired_comparison(values[trained]["ap"], [values["head"]["ap"]], reps(trained), [reps("head")])
-            families["b"].setdefault(position, {})[range_name] = {"status": "ok", **result}
+                families["a"][position][range_name] = compare(trained, controls_all)
+            families["b"][position][range_name] = compare(trained, ("head",))
         print(f"d2-probe: {position} done")
-    shared = {"schema": SCHEMA["d2_probe"], "npz_sha256": args.features_npz_sha256, "fps_all_equal": fps_equal,
-              "replicates": args.replicates, "seed": dg.DIAG_SEED, "comparisons_per_family": dg.FAMILY_COMPARISONS,
-              "interval_level": 1 - (1 - dg.INTERVAL_LEVEL) / dg.FAMILY_COMPARISONS, "boundary_ap": dg.BOUNDARY_AP,
-              "max_redraw": dg.MAX_REDRAW, "probes": probes, "point": point, "bootstrap": redraws,
-              "family_a": families["a"], "family_b": families["b"], "limits": list(LIMITS)}
-    private = {"shared": shared}
+    return {"schema": SCHEMA["d2_probe"], "fps_all_equal": fps_equal, "replicates": int(replicates),
+            "seed": dg.DIAG_SEED, "comparisons_per_family": dg.FAMILY_COMPARISONS,
+            "interval_level": 1 - (1 - dg.INTERVAL_LEVEL) / dg.FAMILY_COMPARISONS, "boundary_ap": dg.BOUNDARY_AP,
+            "max_redraw": dg.MAX_REDRAW, "probes": probes, "point": point, "bootstrap": redraws,
+            "family_a": families["a"], "family_b": families["b"], "limits": list(LIMITS)}
+
+
+def cmd_d2_probe(args: argparse.Namespace) -> int:
+    data = load_npz(Path(args.features_npz), args.features_npz_sha256)
+    shared = {"npz_sha256": args.features_npz_sha256, **d2_probe_compute(data, replicates=args.replicates)}
     print("d2-probe complete")
-    return finish(args, "d2_probe", private, shared)
+    return finish(args, "d2_probe", {"shared": shared}, shared)
 
 
 # ----------------------------------------------------------------------------
@@ -701,36 +800,52 @@ def cmd_d3(args: argparse.Namespace) -> int:
             raise DiagStop("condition (b) differs from (a) by more than 1e-5 (D3 stops)")
         pos = np.concatenate(e_pos)
         grp = np.concatenate(e_grp).astype(np.int64)
-        ones = np.ones(len(videos))
         z_all = {c: np.concatenate(z_rows[c]).astype(np.float64) for c in z_rows}
-        descriptive = {}
-        for c in z_rows:
-            r = dg.rank(z_all[c], pos, grp)
-            descriptive[c] = {"ap": dg.weighted_ap(r, ones), "auroc": dg.weighted_auroc(r, ones),
-                              "positive_predictions": int(np.sum(z_all[c] > 0))}
         key = f"e{entry['target'].epoch:02d}"
-        shared_ckpt[key] = {
-            "checkpoint_sha256": entry["target"].checkpoint_sha256, "identity_check": check,
-            "repeat_max_abs": repeat_max, "points": int(pos.size), "positives": int(pos.sum()),
-            "own_window": dg.d3_summary([p["c"] for p in per_video]),
-            "other_video": dg.d3_summary([p["d"] for p in per_video]),
-            "descriptive": descriptive,
-        }
+        shared_ckpt[key] = d3_checkpoint_shared(checkpoint_sha256=entry["target"].checkpoint_sha256,
+                                                identity=check, repeat_max=repeat_max, z=z_all, positive=pos,
+                                                group=grp, n_videos=len(videos), per_video=per_video)
         for c in z_rows:
             arrays[f"{key}__z_{c}"] = np.concatenate(z_rows[c])
         arrays[f"{key}__positive"], arrays[f"{key}__group"] = pos, grp.astype(np.int16)
         del model
         torch.cuda.empty_cache()
-    capacity = check_capacity(args, npz_bytes(arrays))
-    npz = write_npz(out_dir, NPZ_NAME["d3"], arrays)
-    shared = {"schema": SCHEMA["d3"], "pins_sha256": entries[D3_LABELS[0]]["pins_sha256"],
-              "rule": {"rms_factor": dg.D3_RMS_FACTOR, "rms_floor": dg.D3_RMS_FLOOR, "upper": dg.D3_UPPER,
-                       "lower": dg.D3_LOWER, "repeat_stop": D3_REPEAT_STOP},
-              "checkpoints": shared_ckpt, "npz_sha256": file_sha256(npz), "capacity": capacity,
-              "gpu_seconds": time.time() - t0, "limits": list(LIMITS[:3])}
+    data = npz_buffer(arrays)
+    npz_sha = sha256_bytes(data)
+    capacity = check_capacity(args, len(data) + 64 * 1024)
+    shared = d3_shared(pins_sha256=entries[D3_LABELS[0]]["pins_sha256"], checkpoints=shared_ckpt,
+                       npz_sha256=npz_sha, capacity=capacity, gpu_seconds=time.time() - t0)
+    precheck_shared("d3", shared)
+    npz = write_npz(out_dir, NPZ_NAME["d3"], data)
+    if file_sha256(npz) != npz_sha:
+        raise DiagStop("the written NPZ differs from the bytes that were hashed")
     private = {"npz": npz.name, "shared": shared}
     print("d3 complete")
     return finish(args, "d3", private, shared)
+
+
+def d3_checkpoint_shared(*, checkpoint_sha256: str, identity: Mapping[str, Any], repeat_max: float,
+                         z: Mapping[str, np.ndarray], positive: np.ndarray, group: np.ndarray, n_videos: int,
+                         per_video: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    ones = np.ones(n_videos)
+    descriptive = {}
+    for c in ("a", "b", "c", "d"):
+        r = dg.rank(z[c], positive, group)
+        descriptive[c] = {"ap": dg.weighted_ap(r, ones), "auroc": dg.weighted_auroc(r, ones),
+                          "positive_predictions": int(np.sum(z[c] > 0))}
+    return {"checkpoint_sha256": checkpoint_sha256, "identity_check": dict(identity),
+            "repeat_max_abs": float(repeat_max), "points": int(positive.size), "positives": int(positive.sum()),
+            "own_window": dg.d3_summary([p["c"] for p in per_video]),
+            "other_video": dg.d3_summary([p["d"] for p in per_video]), "descriptive": descriptive}
+
+
+def d3_shared(*, pins_sha256: str, checkpoints: Mapping[str, Any], npz_sha256: str, capacity: Mapping[str, int],
+              gpu_seconds: float) -> dict[str, Any]:
+    return {"schema": SCHEMA["d3"], "pins_sha256": pins_sha256,
+            "rule": {"rms_factor": dg.D3_RMS_FACTOR, "rms_floor": dg.D3_RMS_FLOOR, "upper": dg.D3_UPPER,
+                     "lower": dg.D3_LOWER, "repeat_stop": D3_REPEAT_STOP},
+            "checkpoints": dict(checkpoints), "npz_sha256": npz_sha256, "capacity": dict(capacity),
+            "gpu_seconds": float(gpu_seconds), "limits": list(LIMITS[:3])}
 
 
 # ----------------------------------------------------------------------------
