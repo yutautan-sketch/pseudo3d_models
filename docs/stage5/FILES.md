@@ -2,8 +2,10 @@
 
 ## 全体管理・共通資料
 
-- `s5-19.1/stage5_s5_19_1_investigation_policy.md`: S5-19.1追加調査の初版ポリシー。目視・補助幾何・特徴利用・必要時のloss再比較、共有境界とS5-20への復帰条件。S5-19の正式判定・クローズとは別管理。
-- `s5-19.1/stage5_s5_19_1_3_diagnostic_plan.md`: S19.1-3の特徴・context利用の限定診断計画。入出力経路、診断目的・終了条件・予算境界を整理し、具体的な検証手順は実装チャットで策定する。
+- `s5-19.1/stage5_s5_19_1_report_to_policy_chat.md`: 追加調査の履歴・総括・管理判断。§50.5で案A採用、C0保持でS5-20計画へ復帰。
+
+- `s5-19.1/stage5_s5_19_1_investigation_policy.md`: S5-19.1追加調査の現行ポリシー（版11、2026-12-29クローズ・案A採用）。目視・補助幾何・特徴利用・必要時のloss再比較、共有境界とS5-20への復帰条件。S5-19の正式判定・クローズとは別管理。
+- `s5-19.1/stage5_s5_19_1_3_diagnostic_plan.md`: S19.1-3の特徴・context利用の限定診断計画。入出力経路、診断目的・終了条件・予算境界を整理し、D1〜D3は実施・受け入れ済み。
 
 - `s5-19/stage5_s5_19_summary_report.md`: S5-19 summary report (closed 2026-12-02, report section 373) -- under the pre-fixed rules all 8 context conditions (Mean / Self-Attention, 4 positions) were rejected for non-deterioration and C0 (no context) is kept; C1-1 met the improvement conditions but not non-deterioration; execution paths (seed 42 M-1, seeds 100 / 200 geometry memo) and provenance, time / resource record, required reports, limits, hand-over to S5-20. Shared aggregates in research/stage5/s5-19.
 - `s5-18/stage5_s5_18_summary_report.md`: S5-18 summary report (S18-6) -- CE + Dice improved several metrics over CE but did not meet the pre-fixed overall criterion (machine decision keep_ce); S5-19 starts with CE as the base loss, comparison conditions, paired results per fixed epoch, auxiliary best, limits, execution incidents, shared artifacts, hand-over to S5-19.

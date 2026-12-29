@@ -6,6 +6,10 @@
 Step 0の担当開始には[実装依頼書](s5-16/stage5_step0_implementation_handoff.md)、
 残務・管理返信・実行結果には[Step 0報告書](s5-16/stage5_step0_report_to_policy_chat.md)を使用します。
 
+## S5-19.1（2026-12-29クローズ）
+
+[Policy版11](s5-19.1/stage5_s5_19_1_investigation_policy.md)／[調査報告書](s5-19.1/stage5_s5_19_1_report_to_policy_chat.md)§45・49・50／[診断計画](s5-19.1/stage5_s5_19_1_3_diagnostic_plan.md)。案A採用によりC0を保持してS5-20の計画準備へ復帰。基礎性能の課題とcontext再評価の可能性を引き継ぐ。実行開始・封印解除は別承認。
+
 ## 全体管理・共通資料
 
 - [FILES.md](FILES.md)：Stage5 File Layout
