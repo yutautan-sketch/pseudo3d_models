@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage 5 結果ビューア</title>
+<style>
+:root { --bg: #14171c; --side: #1d2128; --line: #333a45; --text: #e6e9ee; --dim: #a3adba; --accent: #6cb0ff; --bad: #ff9a8a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.5 system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+body { display: grid; grid-template-columns: 312px minmax(0, 1fr); }
+aside { background: var(--side); border-right: 1px solid var(--line); padding: 12px; overflow-y: auto; height: 100vh; }
+h1 { font-size: 15px; margin: 0 0 8px; }
+fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 10px; padding: 8px 10px 10px; }
+legend { padding: 0 4px; font-weight: 600; }
+.row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px; align-items: center; margin-top: 6px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.triple { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+label { color: var(--dim); }
+.checks label { color: var(--text); }
+select, input[type=number], button { width: 100%; background: #272d37; color: var(--text); border: 1px solid #465061;
+  border-radius: 4px; padding: 4px 6px; font: inherit; }
+button { cursor: pointer; }
+button:hover:enabled { border-color: var(--accent); }
+:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type=range] { width: 100%; }
+.buttons { display: flex; gap: 6px; margin-top: 6px; }
+main { position: relative; height: 100vh; min-width: 0; }
+canvas#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.view { position: absolute; top: 0; bottom: 0; pointer-events: none; overflow: hidden; }
+#view0 { left: 0; width: 100%; }
+#view1 { left: 50%; width: 50%; border-left: 1px solid #5a6577; }
+body.two #view0 { width: 50%; }
+body:not(.two) #view1, body:not(.two) #panel1 { display: none; }
+.info { position: absolute; left: 10px; top: 10px; max-width: calc(100% - 20px); background: rgba(15, 18, 23, .82);
+  border-radius: 6px; padding: 6px 10px; white-space: pre-line; font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 11px; height: 11px; border-radius: 2px; display: inline-block; }
+.legend canvas { width: 130px; height: 10px; }
+.none { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(80%, 440px); color: var(--bad);
+  background: rgba(15, 18, 23, .92); border: 1px solid var(--bad); border-radius: 6px; padding: 12px 14px; white-space: pre-line; }
+.none:empty, #fatal:empty, #note:empty, #loading:empty { display: none; }
+#note, #loading { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: 90%; background: rgba(15, 18, 23, .92);
+  border-radius: 6px; padding: 6px 12px; pointer-events: none; }
+#loading { bottom: 54px; color: var(--accent); }
+#fatal { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); color: var(--bad);
+  white-space: pre-line; padding: 24px; text-align: center; z-index: 2; }
+#report, #detail { width: 100%; height: 190px; background: #11141a; color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+  font: 11px/1.45 ui-monospace, Menlo, monospace; margin-top: 6px; }
+.dim { color: var(--dim); }
+.warn { color: var(--bad); margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Stage 5 結果ビューア</h1>
+  <fieldset>
+    <legend>動画と画面</legend>
+    <div class="row"><label for="video">動画</label><select id="video"></select></div>
+    <div class="row"><label for="screens">画面</label><select id="screens"><option value="1">1画面</option><option value="2">2画面で比較</option></select></div>
+    <p class="dim" id="origin"></p>
+  </fieldset>
+  <fieldset id="panel0"><legend>画面A</legend></fieldset>
+  <fieldset id="panel1"><legend>画面B</legend></fieldset>
+  <fieldset>
+    <legend>表示する点</legend>
+    <div class="checks">
+      <label><input type="checkbox" id="showGt" checked> GT</label>
+      <label><input type="checkbox" id="showPos" checked> 予測陽性</label>
+      <label><input type="checkbox" id="showBg" checked> 背景</label>
+      <label><input type="checkbox" id="showIgnore"> ignore</label>
+    </div>
+    <div class="row"><label for="size">点の大きさ</label><input type="range" id="size" min="1" max="10" step="0.5" value="2"></div>
+    <div class="row"><label for="alpha">背景の濃さ</label><input type="range" id="alpha" min="0.02" max="1" step="0.02" value="0.3"></div>
+    <div class="row"><label for="thin">背景の間引き</label><select id="thin"><option value="1">しない</option><option value="2">1/2を描く</option><option value="4">1/4を描く</option><option value="10">1/10を描く</option></select></div>
+    <div class="row"><label for="thr">閾値</label><div class="pair"><input type="number" id="thr" min="0" max="1" step="0.01" placeholder="既定"><button id="thrReset">既定に戻す</button></div></div>
+  </fieldset>
+  <fieldset>
+    <legend>視点</legend>
+    <p class="dim">ドラッグ：回転　Shift＋ドラッグ：移動　スクロール：拡大縮小</p>
+    <div class="buttons"><button data-view="reset">初期</button><button data-view="x">X</button><button data-view="y">Y</button><button data-view="z">Z</button></div>
+  </fieldset>
+  <fieldset>
+    <legend>確認</legend>
+    <div class="buttons"><button id="selftest">自己検査</button><button id="bench">計測</button><button id="countAll">件数の照合</button></div>
+    <label for="report">共有用の結果</label>
+    <textarea id="report" readonly placeholder="結果がここに出ます。"></textarea>
+    <div id="local" hidden><p class="warn"><label for="detail">ローカル詳細（共有不可）</label></p><textarea id="detail" readonly></textarea></div>
+  </fieldset>
+</aside>
+<main>
+  <canvas id="gl"></canvas>
+  <div class="view" id="view0"><div class="info"></div><div class="none" role="status"></div></div>
+  <div class="view" id="view1"><div class="info"></div><div class="none" role="status"></div></div>
+  <div id="loading" role="status"></div>
+  <div id="note" role="status"></div>
+  <div id="fatal" role="alert"></div>
+</main>
+<script>
+'use strict';
+// S5-19.2 free browsing page (web viewer plan). One file, no outside resource, nothing stored or logged.
+// Order: pure functions -> GPU -> loading -> controls -> checks.
+
+const $ = (id) => document.getElementById(id);
+const FEATURE_CONDITION = 'C0_s042_e10';
+const LAYER_SET = { decoder_final: 'e', sa2: 'e_sa2', sa4: 'e_sa4', stem: 'e' };
+const TARGET_NAMES = { predictions: '予測（全点）', decoder_final: '特徴 decoder_final', sa2: '特徴 SA2', sa4: '特徴 SA4', stem: '特徴 stem' };
+const MODE_NAMES = { gt: 'GT', prob: '予測確率', judge: 'TP/FP/FN/TN', norm: '特徴の大きさ（ノルム）', pc1: 'PC1', pc2: 'PC2', pc3: 'PC3', intensity: 'intensity', confidence: 'confidence' };
+const FEATURE_MODES = ['norm', 'pc1', 'pc2', 'pc3', 'intensity', 'confidence'];
+const REASONS = { no_variance: '変動がない', low_variance: '分散が小さすぎる', tied_eigenvalues: '軸の向きが定まらない', rank_limit: '入力が2つなので第3成分がない' };
+const COLOURS = { gt: [68, 136, 255], tp: [60, 200, 110], fp: [255, 150, 50], fn: [68, 136, 255], tn: [150, 156, 165], other: [150, 156, 165], ignore: [205, 110, 225] };
+const RAMP = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+const DIVERGING = [[45, 100, 220], [130, 165, 235], [222, 222, 222], [240, 145, 120], [205, 40, 45]];
+const HELD_LIMIT = 300e6;
+
+class Stop extends Error {}
+class Stale extends Error {}
+
+// ---- pure functions -------------------------------------------------------------------------------------------
+
+function lut(stops) {
+  const out = new Uint8Array(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255 * (stops.length - 1), k = Math.min(Math.floor(t), stops.length - 2);
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = Math.round(stops[k][c] + (stops[k + 1][c] - stops[k][c]) * (t - k));
+  }
+  return out;
+}
+const RAMP_LUT = lut(RAMP), DIVERGING_LUT = lut(DIVERGING);
+
+function lutIndex(value, lo, hi) {                      // the nearest end outside the range; the middle if it is flat
+  if (!(hi > lo)) return 128;
+  return Math.max(0, Math.min(255, Math.round((value - lo) / (hi - lo) * 255)));
+}
+
+function labelsOf(cloud, arrays, conditionBit, threshold) {      // saved labels by default; a changed threshold uses prob
+  const n = cloud.points, out = new Uint8Array(n), prob = arrays.prob;
+  if (threshold === null && conditionBit !== null) {
+    const packed = arrays.labels;
+    for (let i = 0; i < n; i++) out[i] = (packed[i] >>> conditionBit) & 1;
+  } else {
+    const t = threshold === null ? 0.5 : threshold;
+    for (let i = 0; i < n; i++) out[i] = prob[i] > t ? 1 : 0;
+  }
+  return out;
+}
+
+function countAll(state, label, keep) {                 // ignore points never enter TP / FP / FN / TN
+  const c = { tp: 0, fp: 0, fn: 0, tn: 0, ignore: 0 };
+  for (let i = 0; i < state.length; i++) {
+    if (keep && !keep[i]) continue;
+    if (state[i] === 2) c.ignore++;
+    else if (state[i] === 1) { if (label[i]) c.tp++; else c.fn++; } else if (label[i]) c.fp++; else c.tn++;
+  }
+  return c;
+}
+const sameCounts = (a, b) => ['tp', 'fp', 'fn', 'tn', 'ignore'].every((k) => a[k] === b[k]);
+
+function keepMask(cloud, arrays, sel) {                 // window or frame range; null: every point
+  const n = cloud.points;
+  if (cloud.windows !== null && cloud.set !== 'e_sa4' && sel.window !== 'all') {
+    const w = Number(sel.window), out = new Uint8Array(n);
+    for (let i = 0; i < n; i++) out[i] = arrays.window[i] === w ? 1 : 0;
+    return out;
+  }
+  if (cloud.frames && (sel.frameLo > cloud.frames[0] || sel.frameHi < cloud.frames[1])) {
+    const out = new Uint8Array(n);
+    for (let i = 0; i < n; i++) out[i] = arrays.frame[i] >= sel.frameLo && arrays.frame[i] <= sel.frameHi ? 1 : 0;
+    return out;
+  }
+  return null;
+}
+
+function drawLists(state, label, keep, show, thin, hold = () => {}) {    // background first; only the background is thinned
+  let seen = 0, backgrounds = 0;
+  const n = state.length, bgOut = new Uint32Array(n), frontOut = new Uint32Array(n);
+  let b = 0, f = 0;
+  hold(bgOut, frontOut);
+  for (let i = 0; i < n; i++) {
+    if (keep && !keep[i]) continue;
+    if (state[i] === 2) { if (show.ignore) frontOut[f++] = i; continue; }
+    const gt = state[i] === 1, pos = label[i] === 1;
+    if (gt || pos) { if ((gt && show.gt) || (pos && show.pos)) frontOut[f++] = i; continue; }
+    backgrounds++;
+    if (show.bg && seen++ % thin === 0) bgOut[b++] = i;
+  }
+  const index = new Uint32Array(b + f);
+  hold(index);
+  index.set(bgOut.subarray(0, b), 0);
+  index.set(frontOut.subarray(0, f), b);
+  return { index, background: b, front: f, backgrounds };
+}
+
+function colourPoints(mode, state, label, values, range) {
+  const n = state.length, out = new Uint8Array(n * 4);
+  const table = mode.startsWith('pc') ? DIVERGING_LUT : RAMP_LUT;
+  const { gt, tp, fp, fn, tn, other, ignore } = COLOURS;
+  for (let i = 0; i < n; i++) {
+    let c;
+    if (state[i] === 2) c = ignore;
+    else if (mode === 'gt') c = state[i] === 1 ? gt : other;
+    else if (mode === 'judge') c = state[i] === 1 ? (label[i] ? tp : fn) : (label[i] ? fp : tn);
+    if (c) { out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; } else {
+      const k = lutIndex(values[i], range[0], range[1]) * 3;
+      out[i * 4] = table[k]; out[i * 4 + 1] = table[k + 1]; out[i * 4 + 2] = table[k + 2];
+    }
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+// column-major 3x3 / 4x4
+const mul3 = (a, b) => { const o = new Array(9); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) o[c * 3 + r] = a[r] * b[c * 3] + a[3 + r] * b[c * 3 + 1] + a[6 + r] * b[c * 3 + 2]; return o; };
+const rotX = (t) => [1, 0, 0, 0, Math.cos(t), Math.sin(t), 0, -Math.sin(t), Math.cos(t)];
+const rotY = (t) => [Math.cos(t), 0, -Math.sin(t), 0, 1, 0, Math.sin(t), 0, Math.cos(t)];
+const VIEWS = {
+  reset: () => mul3(rotX(0.5), rotY(-0.6)), z: () => [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  x: () => rotY(-Math.PI / 2), y: () => rotX(Math.PI / 2),
+};
+function tidy(m) {                                      // keeps a rotation a rotation after many small steps
+  const n = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+  const x = n([m[0], m[3], m[6]]);
+  let y = [m[1], m[4], m[7]];
+  const d = x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+  y = n(y.map((v, i) => v - d * x[i]));
+  const z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+  return [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
+}
+const newCamera = () => ({ rot: VIEWS.reset(), pan: [0, 0], dist: 3 });
+function cameraMatrix(cam, aspect) {                    // projection * view
+  const f = 1 / Math.tan(0.35), near = 0.02, far = 100, sx = f / Math.max(aspect, 1e-6) * Math.min(aspect, 1), sy = f * Math.min(aspect, 1);
+  const r = cam.rot, a = (far + near) / (near - far), b = 2 * far * near / (near - far);
+  const t = [cam.pan[0], cam.pan[1], -cam.dist], o = new Float32Array(16);
+  for (let c = 0; c < 3; c++) { o[c * 4] = sx * r[c * 3]; o[c * 4 + 1] = sy * r[c * 3 + 1]; o[c * 4 + 2] = a * r[c * 3 + 2]; o[c * 4 + 3] = -r[c * 3 + 2]; }
+  o[12] = sx * t[0]; o[13] = sy * t[1]; o[14] = a * t[2] + b; o[15] = -t[2];
+  return o;
+}
+
+function quantile(values, q) {
+  const v = [...values].sort((a, b) => a - b), k = (v.length - 1) * q, i = Math.floor(k);
+  return v[i] + (v[Math.min(i + 1, v.length - 1)] - v[i]) * (k - i);
+}
+
+// ---- GPU ------------------------------------------------------------------------------------------------------
+
+const VERTEX = `#version 300 es
+layout(location=0) in vec3 p; layout(location=1) in vec4 c; uniform mat4 m; uniform float size; uniform float alpha; out vec4 v;
+void main() { gl_Position = m * vec4(p, 1.0); gl_PointSize = size; v = vec4(c.rgb, alpha); }`;
+const FRAGMENT = `#version 300 es
+precision mediump float; in vec4 v; out vec4 o; void main() { o = v; }`;
+
+class Gpu {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+    if (!this.gl) throw new Stop('このブラウザではWebGL2を使えないため、3D表示ができません。');
+    this.setup();
+  }
+  setup() {
+    const gl = this.gl;
+    this.buffers = 0; this.bytes = 0; this.lost = false;
+    const shader = (type, text) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, text); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Stop('描画プログラムを準備できませんでした。');
+      return s;
+    };
+    this.program = gl.createProgram();
+    gl.attachShader(this.program, shader(gl.VERTEX_SHADER, VERTEX));
+    gl.attachShader(this.program, shader(gl.FRAGMENT_SHADER, FRAGMENT));
+    gl.linkProgram(this.program);
+    if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) throw new Stop('描画プログラムを準備できませんでした。');
+    this.uniform = Object.fromEntries(['m', 'size', 'alpha'].map((n) => [n, gl.getUniformLocation(this.program, n)]));
+    gl.enable(gl.DEPTH_TEST);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+  check() {
+    const gl = this.gl, error = gl.getError();
+    if (gl.isContextLost()) throw new Stop('描画の状態が失われました。');
+    if (error === gl.OUT_OF_MEMORY) throw new Stop('GPUのメモリが足りません。1画面にするか、ほかのアプリを閉じてください。');
+    if (error !== gl.NO_ERROR) throw new Stop('描画でエラーが起きました。');
+  }
+  buffer(target, data) {
+    const gl = this.gl, b = gl.createBuffer();
+    if (!b) throw new Stop('描画用のメモリを確保できませんでした。');
+    gl.bindBuffer(target, b);
+    gl.bufferData(target, data, gl.STATIC_DRAW);
+    this.buffers++; this.bytes += data.byteLength;
+    return { b, bytes: data.byteLength };
+  }
+  upload(xyz, colours, lists) {
+    const gl = this.gl, made = [], vao = gl.createVertexArray();
+    try {
+      gl.bindVertexArray(vao);
+      made.push(this.buffer(gl.ARRAY_BUFFER, xyz));
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      made.push(this.buffer(gl.ARRAY_BUFFER, colours));
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+      made.push(this.buffer(gl.ELEMENT_ARRAY_BUFFER, lists.index));
+      gl.bindVertexArray(null);
+      this.check();
+    } catch (error) { this.free({ vao, made }); throw error; }
+    return { vao, made, background: lists.background, front: lists.front };
+  }
+  free(mesh) {
+    if (!mesh) return;
+    this.gl.bindVertexArray(null);
+    this.gl.deleteVertexArray(mesh.vao);
+    for (const { b, bytes } of mesh.made) { this.gl.deleteBuffer(b); this.buffers--; this.bytes -= bytes; }
+    mesh.made = [];
+  }
+  resize() {
+    const ratio = window.devicePixelRatio || 1, w = Math.round(this.canvas.clientWidth * ratio), h = Math.round(this.canvas.clientHeight * ratio);
+    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+    return ratio;
+  }
+  draw(meshes, cam, size, alpha) {                      // returns the number of points sent
+    const gl = this.gl, ratio = this.resize(), W = this.canvas.width, H = this.canvas.height;
+    let sent = 0;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.depthMask(true);
+    gl.clearColor(0.078, 0.09, 0.11, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(this.program);
+    gl.uniform1f(this.uniform.size, size * ratio);
+    gl.enable(gl.SCISSOR_TEST);
+    meshes.forEach((mesh, i) => {
+      const x = Math.floor(W * i / meshes.length), w = Math.floor(W * (i + 1) / meshes.length) - x;
+      gl.viewport(x, 0, w, H); gl.scissor(x, 0, w, H);
+      if (!mesh || !w || !H) return;
+      gl.uniformMatrix4fv(this.uniform.m, false, cameraMatrix(cam, w / H));
+      gl.bindVertexArray(mesh.vao);
+      if (mesh.background) {                            // faint points neither hide nor sort anything
+        gl.uniform1f(this.uniform.alpha, alpha);
+        if (alpha < 1) { gl.enable(gl.BLEND); gl.depthMask(false); }
+        gl.drawElements(gl.POINTS, mesh.background, gl.UNSIGNED_INT, 0);
+        gl.disable(gl.BLEND); gl.depthMask(true);
+      }
+      if (mesh.front) {
+        gl.uniform1f(this.uniform.alpha, 1);
+        gl.drawElements(gl.POINTS, mesh.front, gl.UNSIGNED_INT, mesh.background * 4);
+      }
+      sent += mesh.background + mesh.front;
+    });
+    gl.bindVertexArray(null);
+    return sent;
+  }
+  pixel(x, y) {                                         // also waits until the GPU has drawn
+    const out = new Uint8Array(4);
+    this.gl.readPixels(x, y, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, out);
+    return out;
+  }
+}
+
+// ---- arrays in use --------------------------------------------------------------------------------------------------
+
+const TYPES = { '<f4': Float32Array, '|u1': Uint8Array, '<u2': Uint16Array, '<i2': Int16Array, '<u4': Uint32Array };
+const bytesOf = (p) => p.points * p.width * TYPES[p.dtype].BYTES_PER_ELEMENT;
+const KINDS = { held: '読込み済み', incoming: '読込み中（新しい分）', draw: '描画用', check: '件数の照合用' };
+
+// Every array the page refers to is listed here under its owner: 'held', 'incoming#<n>', 'draw' or 'check'. An array
+// still being received is listed with its full size ({ byteLength }). A buffer listed twice counts once, for the first
+// kind of KINDS. Memory inside the browser or the driver, and buffers waiting for garbage collection, are not seen.
+class Memory {
+  constructor(limit = HELD_LIMIT) { this.limit = limit; this.owners = new Map(); this.reset(); }
+  reset() { this.peak = 0; this.parts = {}; this.most = {}; this.measure(); }
+  measure() {
+    const seen = new Set(), parts = {};
+    let total = 0;
+    for (const kind of Object.keys(KINDS)) {
+      parts[kind] = 0;
+      for (const [owner, arrays] of this.owners) {
+        if (owner.split('#')[0] !== kind) continue;
+        for (const a of arrays) {
+          const buffer = a.buffer || a;
+          if (seen.has(buffer)) continue;
+          seen.add(buffer);
+          parts[kind] += buffer.byteLength; total += buffer.byteLength;
+        }
+      }
+      this.most[kind] = Math.max(this.most[kind] || 0, parts[kind]);
+    }
+    this.total = total;
+    if (total > this.peak) { this.peak = total; this.parts = parts; }
+  }
+  set(owner, arrays) {
+    this.owners.set(owner, [...arrays]);
+    this.measure();
+    if (this.total > this.limit) throw new Stop('一度に保持できるデータ量（300 MB）を超えます。1画面にしてください。');
+  }
+  add(owner, ...arrays) { this.set(owner, [...(this.owners.get(owner) || []), ...arrays]); }
+  drop(owner) { this.owners.delete(owner); this.measure(); }
+}
+
+// ---- loading: the newest selection wins --------------------------------------------------------------------------
+
+class Loader {
+  constructor(get, memory) { this.get = get; this.memory = memory; this.held = new Map(); this.generation = 0; this.current = null; }
+  cancel() {                                            // what has not arrived is given up; what has arrived counts until its load ends
+    if (!this.current) return;
+    const { abort, owner, slots } = this.current;
+    this.current = null;
+    abort.abort();
+    if (this.memory.owners.has(owner)) { this.memory.drop(owner); this.memory.set(owner, slots.filter((a) => a.buffer)); }
+  }
+  // `plan`: [{ key, points, width, dtype, ...}] of the arrays needed now. Resolves with a Map, or throws Stale if a newer
+  // call came in between.
+  async load(plan) {
+    const mine = ++this.generation;
+    this.cancel();
+    const wanted = [...new Map(plan.map((p) => [p.key, p])).values()], abort = new AbortController(), owner = `incoming#${mine}`;
+    const slots = wanted.map((p) => this.held.get(p.key) || { byteLength: bytesOf(p) });
+    this.current = { abort, owner, slots };
+    try {
+      this.memory.set(owner, slots);
+      await Promise.all(wanted.map(async (p, i) => {
+        if (slots[i].buffer) return;
+        const array = await this.get(p, abort.signal);
+        slots[i] = array;
+        if (this.memory.owners.has(owner)) this.memory.set(owner, mine === this.generation ? slots : slots.filter((a) => a.buffer));
+      }));
+      if (mine !== this.generation) throw new Stale();
+      this.held = new Map(wanted.map((p, i) => [p.key, slots[i]]));      // arrays that the new selection does not use are dropped here
+      this.memory.set('held', this.held.values());
+      return this.held;
+    } catch (error) {
+      if (mine !== this.generation) throw new Stale();
+      abort.abort();
+      throw error;
+    } finally {
+      this.memory.drop(owner);
+      if (this.current && this.current.owner === owner) this.current = null;
+    }
+  }
+  clear() { this.generation++; this.cancel(); this.held = new Map(); this.memory.drop('held'); }
+}
+
+let token = '';
+async function request(path, signal) {
+  let reply;
+  try {
+    reply = await fetch(path, { headers: { 'X-Browse-Token': token }, signal, cache: 'no-store', credentials: 'omit', redirect: 'error' });
+  } catch (error) {
+    if (signal && signal.aborted) throw new Stale();
+    throw new Stop('サーバーに接続できません。ターミナルのプログラムが動いているか確かめてください。');
+  }
+  if (reply.status === 403) throw new Stop('起動用のアドレスが古いか、正しくありません。ターミナルに表示された新しいアドレスを開いてください。');
+  if (reply.status === 409) throw new Stop('起動した後にデータが変わったため、表示を止めました。プログラムを起動し直してください。');
+  if (!reply.ok) throw new Stop('データを読み込めませんでした。');
+  return reply;
+}
+async function getArray(p, signal) {
+  const reply = await request(`/api/array/${p.package}/${p.cloudIndex}/${p.name}`, signal);
+  let raw;
+  try { raw = await reply.arrayBuffer(); } catch (error) {
+    if (signal && signal.aborted) throw new Stale();
+    throw new Stop('データの読込みが途中で切れました。');
+  }
+  if (raw.byteLength !== bytesOf(p)) throw new Stop('読み込んだデータの大きさが目録と違います。');
+  return new TYPES[p.dtype](raw);
+}
+
+// ---- state --------------------------------------------------------------------------------------------------------
+
+let catalogue = null, gpu = null, loader = null, camera = newCamera(), busy = false;
+let firstDrawMs = null, drawQueued = false;
+const memory = new Memory();
+const settings = { video: '', screens: 1, thr: null, thin: 1, size: 2, alpha: 0.3, show: { gt: true, pos: true, bg: true, ignore: false } };
+const newSelection = () => ({ preset: 'C0', seed: 42, epoch: 10, target: 'predictions', mode: 'prob', window: 'all', frameLo: 0, frameHi: 65535, lo: null, hi: null });
+const panels = [0, 1].map((i) => ({ i, sel: newSelection(), mesh: null, shown: null }));
+const conditionId = (s) => `${s.preset}_s${String(s.seed).padStart(3, '0')}_e${String(s.epoch).padStart(2, '0')}`;
+const active = () => panels.slice(0, settings.screens);
+
+function findCloud(kind, video, set) {
+  const p = catalogue.packages.findIndex((x) => x.kind === kind);
+  if (p < 0) return null;
+  const c = catalogue.packages[p].clouds.findIndex((x) => x.video === video && x.set === set);
+  return c < 0 ? null : { package: p, cloudIndex: c, cloud: catalogue.packages[p].clouds[c], layers: catalogue.packages[p].layers };
+}
+function missingReason(sel, target) {                   // '' if this model has this target
+  const kind = target === 'predictions' ? 'predictions' : 'features';
+  if (!catalogue.packages.some((p) => p.kind === kind)) return kind === 'predictions' ? '予測のデータが登録されていません。' : '特徴のデータが登録されていません。';
+  if (kind === 'features' && conditionId(sel) !== FEATURE_CONDITION) return '中間特徴を保存してあるのは、C0・seed 42・epoch 10だけです。ほかのモデルの特徴は、保存されていません。';
+  return '';
+}
+function modeReason(sel, mode) {                        // '' if this mode can be shown for the target
+  if (!FEATURE_MODES.includes(mode)) return '';
+  if (sel.target === 'predictions') return '予測のデータには含まれません。特徴の層を選ぶと見られます。';
+  const features = catalogue.packages.find((p) => p.kind === 'features');
+  const meta = features && features.layers[sel.target][mode];
+  return meta && meta.status === 'undefined' ? `この層では表示できません：${REASONS[meta.reason]}。` : '';
+}
+function resolve(sel) {                                 // what to read and draw, or the reason why not
+  const reason = missingReason(sel, sel.target) || modeReason(sel, sel.mode);
+  if (reason) return { reason: `この組合せは表示できません。\n${reason}` };
+  const predictions = sel.target === 'predictions', id = conditionId(sel);
+  const hit = findCloud(predictions ? 'predictions' : 'features', settings.video, predictions ? 'full' : LAYER_SET[sel.target]);
+  if (!hit) return { reason: 'この動画のデータが登録されていません。' };
+  const names = { xyz: 'xyz', state: 'state', prob: predictions ? `prob_${id}` : 'prob' };
+  if (predictions) { names.labels = 'labels'; names.frame = 'frame'; } else names.window = 'window';
+  if (FEATURE_MODES.includes(sel.mode)) names.values = ['intensity', 'confidence'].includes(sel.mode) ? sel.mode : `${sel.target}__${sel.mode}`;
+  const plan = Object.fromEntries(Object.entries(names).map(([role, name]) => [role, {
+    key: `${hit.package}/${hit.cloudIndex}/${name}`, package: hit.package, cloudIndex: hit.cloudIndex, name, points: hit.cloud.points, ...hit.cloud.arrays[name] }]));
+  const bit = predictions ? catalogue.packages[hit.package].conditions.findIndex((c) => c.id === id) : null;
+  return { reason: '', plan, cloud: hit.cloud, bit, id, meta: hit.layers ? hit.layers[sel.target][sel.mode] : null };
+}
+
+function buildPanel(sel, job, got, hold) {              // CPU work only; `hold` lists every array made here
+  const a = Object.fromEntries(Object.entries(job.plan).map(([role, p]) => [role, got.get(p.key)]));
+  const { cloud } = job;
+  const base = labelsOf(cloud, a, job.bit, null), expected = cloud.counts[job.id];
+  hold(base);
+  if (!sameCounts(countAll(a.state, base, null), expected)) throw new Stop('判定の件数が目録と一致しないため、表示を止めました。');
+  const label = settings.thr === null ? base : labelsOf(cloud, a, job.bit, settings.thr);
+  if (label !== base) hold(label);
+  const keep = keepMask(cloud, a, sel);
+  if (keep) hold(keep);
+  const lists = drawLists(a.state, label, keep, settings.show, settings.thin, hold);
+  const own = job.meta ? [job.meta.lo, job.meta.hi] : [0, 1];
+  const range = [sel.lo === null ? own[0] : sel.lo, sel.hi === null ? own[1] : sel.hi];
+  const colours = colourPoints(sel.mode, a.state, label, sel.mode === 'prob' ? a.prob : a.values, range);
+  hold(colours);
+  return { xyz: a.xyz, colours, lists, range, all: countAll(a.state, label, null), inView: keep ? countAll(a.state, label, keep) : null };
+}
+
+function buildAll(list, got, mem) {                     // every panel is ready before the first old one goes
+  const kept = [];
+  for (const item of list) {
+    if (item.job.reason) continue;
+    item.built = buildPanel(item.sel, item.job, got, (...arrays) => mem.add('draw', ...arrays));
+    kept.push(item.built.colours, item.built.lists.index);
+    mem.set('draw', kept);                              // the working arrays of this panel are not used any more
+  }
+}
+function forgetArrays(item) {                           // after the upload only the texts need something
+  const { lists, range, all, inView } = item.built;
+  item.built = { lists: { background: lists.background, front: lists.front }, range, all, inView };
+}
+
+async function apply() {                                // panels and texts change together, after everything is there
+  if (!gpu || gpu.lost) return false;
+  const list = active().map((panel) => ({ panel, sel: { ...panel.sel }, job: resolve(panel.sel) }));
+  const plan = list.flatMap(({ job }) => (job.reason ? [] : Object.values(job.plan)));
+  $('loading').textContent = plan.some((p) => !loader.held.has(p.key)) ? '読込み中…' : '';
+  const made = [];
+  try {
+    const got = await loader.load(plan);
+    buildAll(list, got, memory);
+    for (const panel of panels) { gpu.free(panel.mesh); panel.mesh = null; panel.shown = null; }
+    for (const item of list) {
+      if (!item.built) continue;
+      item.panel.mesh = gpu.upload(item.built.xyz, item.built.colours, item.built.lists);
+      made.push(item.panel);
+      forgetArrays(item);
+    }
+    memory.drop('draw');
+    $('loading').textContent = '';
+    for (const item of list) { item.panel.shown = item; describe(item); }
+    sync();
+    paint();
+    if (firstDrawMs === null && made.length) { gpu.pixel(0, 0); firstDrawMs = performance.now(); }
+    return true;
+  } catch (error) {
+    if (error instanceof Stale) return false;
+    memory.drop('draw');
+    $('loading').textContent = '';
+    fail(error);
+    return false;
+  }
+}
+
+function fail(error) {                                  // never leaves points or an unexplained empty view
+  const text = error instanceof Stop ? error.message : error instanceof RangeError ? 'メモリが足りません。1画面にしてください。' : '予期しないエラーで表示を止めました。';
+  loader.clear();
+  for (const panel of panels) {
+    if (!gpu.lost) gpu.free(panel.mesh);
+    panel.mesh = null; panel.shown = null;
+    const view = $(`view${panel.i}`);
+    view.querySelector('.info').textContent = '';
+    view.querySelector('.none').textContent = text;
+  }
+  sync();
+  if (!gpu.lost) paint();
+}
+
+function paint() { return gpu.lost ? 0 : gpu.draw(active().map((p) => p.mesh), camera, settings.size, settings.alpha); }
+function redraw() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => { drawQueued = false; if (gpu && !gpu.lost) paint(); });
+}
+
+// ---- texts ----------------------------------------------------------------------------------------------------------
+
+const num = (n) => n.toLocaleString('en-US');
+const short = (x) => (Math.abs(x) >= 1000 || (x !== 0 && Math.abs(x) < 0.01) ? x.toExponential(2) : Number(x.toFixed(3)).toString());
+const countText = (c) => `TP ${num(c.tp)}　FP ${num(c.fp)}　FN ${num(c.fn)}　TN ${num(c.tn)}　ignore ${num(c.ignore)}`;
+
+function describe({ panel, sel, job, built }) {
+  const view = $(`view${panel.i}`), info = view.querySelector('.info');
+  view.querySelector('.none').textContent = job.reason;
+  info.textContent = '';
+  if (job.reason) return;
+  const { cloud } = job, predictions = sel.target === 'predictions', lines = [];
+  lines.push(`${settings.video}　${job.id}　${TARGET_NAMES[sel.target]}　${MODE_NAMES[sel.mode]}`);
+  lines.push(predictions ? `動画の全点　確率は重なるwindowを集約した値　frame ${sel.frameLo}〜${sel.frameHi}`
+    : `抽出した点だけ　確率はそのwindowの値　window ${cloud.set === 'e_sa4' ? '不明（全部を表示）' : sel.window === 'all' ? '全部（重なりあり）' : sel.window}`);
+  const drawn = built.lists.background + built.lists.front;
+  lines.push(`描いた点 ${num(drawn)} / ${num(cloud.points)}${settings.thin > 1 ? `　背景を1/${settings.thin}に間引き中` : ''}`);
+  const rule = settings.thr !== null ? `閲覧用の変更値：確率 > ${settings.thr}` : predictions ? '既定：保存された予測ラベル' : '既定：確率 > 0.5';
+  lines.push(`判定（全点）　${countText(built.all)}\n　${rule}`);
+  if (built.inView) lines.push(`判定（選択範囲）　${countText(built.inView)}`);
+  if (!drawn) lines.push('この条件で表示する点はありません。');
+  if (job.meta && job.meta.status === 'near_tie') lines.push('この成分は隣の成分と分散が近く、軸の向きが定まりにくい。');
+  if (job.meta && job.meta.flat) lines.push('値に変動がないため、1色で表示。');
+  lines.push('座標：動画ごとの正規化座標（mmではない）');
+  info.append(lines.join('\n'));
+  info.append(legend(sel, built));
+}
+
+function legend(sel, built) {
+  const box = document.createElement('div');
+  box.className = 'legend';
+  const swatch = (rgb, text) => {
+    const s = document.createElement('span'), i = document.createElement('i');
+    i.style.backgroundColor = `rgb(${rgb.join(',')})`;
+    s.append(i, text); box.append(s);
+  };
+  if (sel.mode === 'gt') { swatch(COLOURS.gt, 'GT'); swatch(COLOURS.other, 'それ以外'); } else if (sel.mode === 'judge') {
+    swatch(COLOURS.tp, 'TP'); swatch(COLOURS.fp, 'FP'); swatch(COLOURS.fn, 'FN'); swatch(COLOURS.tn, 'TN');
+  } else {
+    const s = document.createElement('span'), c = document.createElement('canvas'), table = sel.mode.startsWith('pc') ? DIVERGING_LUT : RAMP_LUT;
+    c.width = 256; c.height = 1;
+    const ctx = c.getContext('2d'), image = ctx.createImageData(256, 1);
+    for (let i = 0; i < 256; i++) image.data.set([table[i * 3], table[i * 3 + 1], table[i * 3 + 2], 255], i * 4);
+    ctx.putImageData(image, 0, 0);
+    s.append(short(built.range[0]), c, short(built.range[1])); box.append(s);
+  }
+  if (settings.show.ignore) swatch(COLOURS.ignore, 'ignore');
+  return box;
+}
+
+function note() {
+  const [a, b] = panels.map((p) => p.sel), pc = (s) => s.target !== 'predictions' && s.mode.startsWith('pc');
+  const lines = [];
+  if (settings.screens === 2 && pc(a) && pc(b) && (a.target !== b.target || a.mode !== b.mode)) lines.push('左右で成分の基準が違います。同じ色でも、同じ意味ではありません。');
+  if (settings.screens === 2 && (a.target === 'predictions') !== (b.target === 'predictions')) lines.push('左右の点は対応していません。同じ座標に重ねて見るだけです。');
+  $('note').textContent = lines.join(' ');
+}
+
+// ---- controls ---------------------------------------------------------------------------------------------------------
+
+function option(value, text, reason) {
+  const o = document.createElement('option');
+  o.value = value; o.textContent = reason ? `${text}（不可）` : text; o.disabled = Boolean(reason); o.title = reason || '';
+  return o;
+}
+function buildPanelControls(panel) {
+  const box = $(`panel${panel.i}`), id = (n) => `${n}${panel.i}`, sel = panel.sel;
+  const add = (name, text, node) => {
+    const row = document.createElement('div'), l = document.createElement('label');
+    row.className = 'row'; l.textContent = text; l.htmlFor = node.id || node.firstChild.id; row.append(l, node); box.append(row);
+    return node;
+  };
+  const select = (name) => { const s = document.createElement('select'); s.id = id(name); return s; };
+  const number = (name, aria) => { const n = document.createElement('input'); n.type = 'number'; n.id = id(name); n.step = 'any'; n.setAttribute('aria-label', aria); return n; };
+  const group = (cls, ...nodes) => { const d = document.createElement('div'); d.className = cls; d.append(...nodes); return d; };
+  const preset = select('preset'), seed = select('seed'), epoch = select('epoch');
+  seed.setAttribute('aria-label', 'seed'); epoch.setAttribute('aria-label', 'epoch');
+  preset.append(option('C0', 'C0'), option('C1-1', 'C1-1'));
+  seed.append(...[42, 100, 200].map((v) => option(v, `seed ${v}`)));
+  epoch.append(...[5, 10, 20].map((v) => option(v, `ep ${v}`)));
+  add('model', 'モデル', group('triple', preset, seed, epoch));
+  const target = add('target', '見るもの', select('target')), mode = add('mode', '色', select('mode')), win = add('window', 'window', select('window'));
+  const frameLo = number('frameLo', 'frameの始め'), frameHi = number('frameHi', 'frameの終わり');
+  add('frames', 'frame', group('pair', frameLo, frameHi));
+  const lo = number('lo', '色の下限'), hi = number('hi', '色の上限');
+  add('range', '色の範囲', group('pair', lo, hi));
+  const change = (node, fn) => node.addEventListener('change', () => { fn(node.value); sync(); apply(); });
+  const freshRange = () => { sel.lo = sel.hi = null; };
+  change(preset, (v) => { sel.preset = v; }); change(seed, (v) => { sel.seed = Number(v); }); change(epoch, (v) => { sel.epoch = Number(v); });
+  change(target, (v) => { sel.target = v; sel.window = 'all'; freshRange(); }); change(mode, (v) => { sel.mode = v; freshRange(); });
+  change(win, (v) => { sel.window = v; });
+  const parse = (v) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  const frame = (key, end) => (v) => { const c = findCloud('predictions', settings.video, 'full'); const f = c ? c.cloud.frames : [0, 0]; const x = parse(v); sel[key] = x === null ? f[end] : Math.max(f[0], Math.min(f[1], Math.round(x))); };
+  change(frameLo, frame('frameLo', 0)); change(frameHi, frame('frameHi', 1));
+  change(lo, (v) => { sel.lo = parse(v); }); change(hi, (v) => { sel.hi = parse(v); });
+}
+
+function clampFrames() {
+  const c = findCloud('predictions', settings.video, 'full');
+  for (const { sel } of panels) { [sel.frameLo, sel.frameHi] = c ? c.cloud.frames : [0, 0]; }
+}
+
+function sync() {                                       // the controls show the state; unavailable choices say why
+  if (!catalogue) return;
+  document.body.classList.toggle('two', settings.screens === 2);
+  $('video').value = settings.video; $('screens').value = String(settings.screens);
+  $('thr').value = settings.thr === null ? '' : settings.thr;
+  $('thin').value = String(settings.thin);
+  for (const { i, sel, shown } of panels) {
+    const at = (n) => $(`${n}${i}`);
+    at('preset').value = sel.preset; at('seed').value = sel.seed; at('epoch').value = sel.epoch;
+    at('target').replaceChildren(...Object.entries(TARGET_NAMES).map(([v, t]) => option(v, t, missingReason(sel, v))));
+    at('target').value = sel.target; at('target').title = missingReason(sel, sel.target);
+    at('mode').replaceChildren(...Object.entries(MODE_NAMES).map(([v, t]) => option(v, t, modeReason(sel, v))));
+    at('mode').value = sel.mode; at('mode').title = modeReason(sel, sel.mode);
+    const predictions = sel.target === 'predictions', features = predictions ? null : findCloud('features', settings.video, LAYER_SET[sel.target]);
+    const windows = features && sel.target !== 'sa4' ? features.cloud.windows : 0;
+    at('window').replaceChildren(option('all', predictions ? '予測では選べない' : windows ? '全部' : '不明'), ...Array.from({ length: windows }, (_, k) => option(k, `window ${k}`)));
+    at('window').value = sel.window; at('window').disabled = !windows;
+    at('frameLo').value = predictions ? sel.frameLo : ''; at('frameHi').value = predictions ? sel.frameHi : '';
+    at('frameLo').disabled = at('frameHi').disabled = !predictions;
+    at('frameLo').placeholder = at('frameHi').placeholder = predictions ? '' : '不明';
+    const ranged = sel.mode !== 'gt' && sel.mode !== 'judge', range = shown && shown.built ? shown.built.range : null;
+    at('lo').value = sel.lo === null ? '' : sel.lo; at('hi').value = sel.hi === null ? '' : sel.hi;
+    at('lo').disabled = at('hi').disabled = !ranged;
+    at('lo').placeholder = ranged && range && range[0] !== null ? short(range[0]) : ''; at('hi').placeholder = ranged && range && range[1] !== null ? short(range[1]) : '';
+  }
+  note();
+}
+
+function controls() {
+  panels.forEach(buildPanelControls);
+  const videos = [...new Set(catalogue.packages.flatMap((p) => p.clouds.map((c) => c.video)))].sort();
+  $('video').append(...videos.map((v) => option(v, v)));
+  settings.video = videos[0];
+  if (missingReason(panels[0].sel, 'predictions')) for (const { sel } of panels) { sel.target = 'decoder_final'; sel.mode = 'pc1'; }
+  panels[1].sel.preset = 'C1-1';
+  if (panels[1].sel.target !== 'predictions') { panels[1].sel.preset = 'C0'; panels[1].sel.mode = 'gt'; }
+  clampFrames();
+  $('origin').textContent = `${catalogue.synthetic ? '合成データ' : '実データ（画面を保存・共有しない）'}　動画番号は匿名で、過去のv1〜v3とは別です。`;
+  const on = (id, event, fn) => $(id).addEventListener(event, fn);
+  on('video', 'change', () => { settings.video = $('video').value; for (const { sel } of panels) sel.window = 'all'; clampFrames(); camera = newCamera(); sync(); apply(); });
+  on('screens', 'change', () => { settings.screens = Number($('screens').value); sync(); apply(); });
+  for (const [id, key] of [['showGt', 'gt'], ['showPos', 'pos'], ['showBg', 'bg'], ['showIgnore', 'ignore']]) on(id, 'change', () => { settings.show[key] = $(id).checked; apply(); });
+  on('size', 'input', () => { settings.size = Number($('size').value); redraw(); });
+  on('alpha', 'input', () => { settings.alpha = Number($('alpha').value); redraw(); });
+  on('thin', 'change', () => { settings.thin = Number($('thin').value); apply(); });
+  on('thr', 'change', () => { const v = $('thr').value.trim(); settings.thr = v === '' ? null : Math.max(0, Math.min(1, Number(v))); sync(); apply(); });
+  on('thrReset', 'click', () => { settings.thr = null; sync(); apply(); });
+  for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => { const c = newCamera(); camera = { ...c, rot: VIEWS[b.dataset.view]() }; redraw(); });
+  on('selftest', 'click', () => run(selfTest)); on('bench', 'click', () => run(bench)); on('countAll', 'click', () => run(compareCounts));
+  const canvas = $('gl');
+  let last = null;
+  canvas.addEventListener('pointerdown', (e) => { if (busy) return; last = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!last) return;
+    const dx = e.clientX - last[0], dy = e.clientY - last[1];
+    last = [e.clientX, e.clientY];
+    if (e.shiftKey) { const k = camera.dist * 0.73 / Math.max(1, Math.min(canvas.clientHeight, canvas.clientWidth / settings.screens)); camera.pan = [camera.pan[0] + dx * k, camera.pan[1] - dy * k]; } else camera.rot = tidy(mul3(mul3(rotX(dy * 0.008), rotY(dx * 0.008)), camera.rot));
+    redraw();
+  });
+  for (const name of ['pointerup', 'pointercancel']) canvas.addEventListener(name, () => { last = null; });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (busy) return; camera.dist = Math.max(0.1, Math.min(20, camera.dist * Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004))); redraw(); }, { passive: false });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); gpu.lost = true; for (const p of panels) p.mesh = null; fail(new Stop('描画の状態が失われたため、表示を止めました。\n自動で戻らない場合は、ターミナルに表示されたアドレスを開き直してください。')); });
+  canvas.addEventListener('webglcontextrestored', () => { try { gpu.setup(); apply(); } catch (error) { fail(error); } });
+  new ResizeObserver(redraw).observe(canvas);
+}
+
+// ---- checks: self test, counts, measurement ---------------------------------------------------------------------------------
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const snapshot = () => JSON.stringify({ settings, sels: panels.map((p) => p.sel), camera });
+function restore(text) {                                // checkboxes and sliders are never changed by the checks
+  const s = JSON.parse(text);
+  Object.assign(settings, s.settings); camera = s.camera;
+  panels.forEach((p, i) => Object.assign(p.sel, s.sels[i]));
+}
+async function run(check) {
+  if (busy) return;
+  busy = true;
+  const before = snapshot();
+  document.querySelector('aside').inert = true;
+  $('report').value = '実行中…'; $('detail').value = ''; $('local').hidden = true;
+  const lines = [];
+  try { await check(lines); } catch (error) { lines.push(`不合格：途中で止まりました（${error instanceof Stop ? error.message : error.name}）`); }
+  document.querySelector('aside').inert = false;
+  busy = false;
+  restore(before); sync(); await apply();
+  const { shared, detail } = reportTexts(lines, catalogue.synthetic);
+  $('report').value = shared.join('\n');
+  $('detail').value = detail.join('\n'); $('local').hidden = !detail.length;
+}
+
+// A result line is a text that may always be shared, or { shared, local }. With real data `local` (sizes and numbers of
+// points) goes only to the local box, and `shared` ('' for nothing) takes its place. Synthetic data show `local`.
+const LOCAL_ONLY = 'この欄は共有不可：実データの点数を推測できる値を含みます。';
+function hasLocalValue(text) {                          // any size except the limit itself, a number of points, a video
+  const sizes = text.match(/\d[\d.,]*\s*(?:[KMGT]i?)?B(?![A-Za-z])/gi) || [];
+  return sizes.some((s) => s !== '300 MB') || /\d\s*(?:点|バイト)/.test(text) || /\bv\d\d\b/.test(text);
+}
+function reportTexts(lines, synthetic) {
+  const shared = [], detail = [];
+  for (const line of lines) {
+    if (typeof line === 'string') shared.push(line);
+    else if (synthetic) shared.push(line.local);
+    else { if (line.shared) shared.push(line.shared); detail.push(line.local); }
+  }
+  if (!synthetic && shared.some(hasLocalValue)) return { shared: ['共有用の結果を作れませんでした。詳細の欄も共有しないでください。'], detail: [LOCAL_ONLY, ...shared, ...detail] };
+  return { shared, detail: detail.length ? [LOCAL_ONLY, ...detail] : [] };
+}
+const mb = (n) => `${(n / 1e6).toFixed(2)} MB`;
+const withinLimit = (bytes) => (bytes <= HELD_LIMIT ? '300 MB以下' : '300 MBを超えた');
+const resultLine = ([ok, local, shared]) => { const mark = ok ? '合格　' : '不合格　'; return shared === undefined ? mark + local : { shared: mark + shared, local: mark + local }; };
+function memoryRows(kept, now, peak) {                  // [passed, local text, shared text]
+  const same = `同じく、参照している配列：${now === kept ? '開始時と同じ' : '開始時と違う'}`, most = 'アプリが参照した配列の合計の最大（切替の途中を含む）';
+  return [[now === kept, `${same}（${mb(now)}）`, same], [peak <= HELD_LIMIT, `${most}：${mb(peak)}（基準 300 MB以下）`, `${most}：${withinLimit(peak)}`]];
+}
+function memoryParts(parts, most) {
+  const list = (x) => Object.entries(KINDS).filter(([k]) => k !== 'check').map(([k, name]) => `${name} ${mb(x[k])}`).join('、');
+  return [{ shared: '', local: `合計が最大だったときの内訳：${list(parts)}` }, { shared: '', local: `区分ごとの最大（同時とは限らない）：${list(most)}` }];
+}
+function dataLine(synthetic, points, rest) {
+  return { shared: `データ：実データ（点数は記載しない）　${rest}`, local: `データ：${synthetic ? '合成' : '実データ'}、最大${num(points)}点　${rest}` };
+}
+function countLines(done, bad, peak) {
+  const text = '照合中に参照した配列の最大（表示中の分を含む）';
+  return [`件数の照合：${bad ? '不合格' : '合格'}（${done}組中、不一致${bad}）`, { shared: `${text}：${withinLimit(peak)}`, local: `${text}：${mb(peak)}（上限 300 MB。超えると停止）` }];
+}
+
+async function selfTest(lines) {
+  let failed = 0, done = 0;
+  const check = (ok, text) => { done++; if (!ok) { failed++; lines.push(`不合格：${text}`); } };
+  const eq = (a, b) => JSON.stringify([...a]) === JSON.stringify([...b]);
+  // colours
+  check(eq(RAMP_LUT.slice(0, 3), RAMP[0]) && eq(RAMP_LUT.slice(765), RAMP[4]), '連続色の両端');
+  check(eq(DIVERGING_LUT.slice(128 * 3, 128 * 3 + 3).map((v) => (Math.abs(v - 222) < 3 ? 1 : 0)), [1, 1, 1]), '正負の色の中央');
+  check(lutIndex(-9, -1, 1) === 0 && lutIndex(9, -1, 1) === 255 && lutIndex(0, -1, 1) === 128 && lutIndex(3, 3, 3) === 128, '範囲外と変動なしの色');
+  // labels, ignore, counts. States: background, GT, ignore, background, GT, ignore.
+  const state = Uint8Array.of(0, 1, 2, 0, 1, 2), packed = Uint32Array.of(0, 1 << 17, 1 << 17, 1 << 17, 1, 0), prob = Float32Array.of(0.1, 0.9, 0.9, 0.5000001, 0.4, 0.2);
+  const cloud = { points: 6, windows: null, set: 'full', frames: [0, 9] }, arrays = { labels: packed, prob, frame: Uint16Array.of(0, 1, 2, 3, 4, 9) };
+  check(eq(labelsOf(cloud, arrays, 17, null), [0, 1, 1, 1, 0, 0]) && eq(labelsOf(cloud, arrays, 0, null), [0, 0, 0, 0, 1, 0]), '18条件のラベルのビット');
+  check(eq(labelsOf(cloud, arrays, 17, 0.45), [0, 1, 1, 1, 0, 0]) && eq(labelsOf(cloud, arrays, 0, 0.05), [1, 1, 1, 1, 1, 1]), '閾値を変えると確率で判定する');
+  const label = labelsOf(cloud, arrays, 17, null), counts = countAll(state, label, null);
+  check(sameCounts(counts, { tp: 1, fp: 1, fn: 1, tn: 1, ignore: 2 }), 'ignoreを除いた件数');
+  const keep = keepMask(cloud, arrays, { window: 'all', frameLo: 1, frameHi: 3 });
+  check(eq(keep, [0, 1, 1, 1, 0, 0]) && keepMask(cloud, arrays, { window: 'all', frameLo: 0, frameHi: 9 }) === null, 'frameの範囲');
+  check(eq(keepMask({ points: 3, windows: 2, set: 'e', frames: null }, { window: Int16Array.of(0, 1, 1) }, { window: '1' }), [0, 1, 1]), 'windowの選択');
+  const all = { gt: true, pos: true, bg: true, ignore: true };
+  check(eq(drawLists(state, label, null, all, 1).index, [0, 1, 2, 3, 4, 5]) && eq(drawLists(state, label, null, { ...all, ignore: false, bg: false }, 1).index, [1, 3, 4]), '表示する点の選択');
+  const many = new Uint8Array(100), none = new Uint8Array(100); many[7] = 1; none[8] = 1;
+  const thinned = drawLists(many, none, null, all, 10);
+  check(thinned.background === 10 && thinned.front === 2 && thinned.backgrounds === 98, '間引くのは背景だけ');
+  const judged = colourPoints('judge', state, label, null, null), at = (k) => judged.slice(k * 4, k * 4 + 3);
+  check(eq(at(0), COLOURS.tn) && eq(at(1), COLOURS.tp) && eq(at(2), COLOURS.ignore) && eq(at(3), COLOURS.fp) && eq(at(4), COLOURS.fn), '判定の色');
+  // a slow answer must not replace a newer selection
+  const part = (key, points) => ({ key, points, width: 1, dtype: '|u1' }), slowMemory = new Memory();
+  const waits = [], slow = new Loader((p) => new Promise((ok) => { waits.push(() => ok(new Uint8Array(p.points))); }), slowMemory);
+  const first = slow.load([part('old', 5), part('late', 3)]).then(() => 'used', (e) => (e instanceof Stale ? 'stale' : 'error'));
+  const reserved = slowMemory.total;
+  waits[0](); await sleep(0);                            // one of the two old arrays has arrived
+  const second = slow.load([part('new', 7)]).then(() => 'used', () => 'error');
+  const both = slowMemory.total;
+  waits[2](); await second;
+  const left5 = slowMemory.total;
+  waits[1]();
+  check(await first === 'stale' && await second === 'used' && slow.held.has('new') && !slow.held.has('old') && slow.held.size === 1, '遅れて届いた古いデータを捨てる');
+  // arrays in use: known sizes
+  check(reserved === 8 && both === 12 && left5 === 12 && slowMemory.total === 7, '追い越された読込みの配列の量');
+  const third = slow.load([part('next', 11)]);
+  const during = slowMemory.total;
+  waits[3](); await third;
+  check(during === 18 && slowMemory.total === 11 && slowMemory.peak === 18, '新旧のデータを同時に保持する量と、切替後の解放');
+  const shared = new Uint8Array(10), small = new Memory(20);
+  small.set('held', [shared]); small.set('incoming#1', [shared.subarray(2, 4), new Uint8Array(6)]);
+  check(small.total === 16 && small.parts.held === 10 && small.parts.incoming === 6, '共有する配列を二重に数えない');
+  let stopped = false;
+  try { small.add('draw', new Uint8Array(5)); } catch (error) { stopped = error instanceof Stop; }
+  check(stopped && small.peak === 21, '上限を超えたときの停止');
+  Object.assign(settings, { thr: null, thin: 1, show: all });
+  const pair = new Memory(), held = new Map([['xyz', new Float32Array(18)], ['state', state], ['labels', packed], ['frame', arrays.frame], ['probA', prob], ['probB', prob.slice()]]);
+  const jobOf = (key, bit, c) => ({ panel: null, sel: { ...newSelection(), frameLo: 0, frameHi: 9 }, job: { reason: '', bit, id: key, meta: null, cloud: { ...cloud, counts: { [key]: c } },
+    plan: { xyz: { key: 'xyz' }, state: { key: 'state' }, labels: { key: 'labels' }, frame: { key: 'frame' }, prob: { key } } } });
+  const two = [jobOf('probA', 17, { tp: 1, fp: 1, fn: 1, tn: 1, ignore: 2 }), jobOf('probB', 0, { tp: 1, fp: 0, fn: 1, tn: 2, ignore: 2 })];
+  pair.set('held', held.values());                      // 72 + 6 + 24 + 12 + 24 + 24 bytes, shared by both panels
+  buildAll(two, held, pair);                            // each panel: 6 + 24 + 24 working, 24 index, 24 colours
+  check(pair.peak === 162 + 48 + 102 && pair.total === 162 + 96 && pair.parts.draw === 150, '2画面の描画用の配列の量');
+  two.forEach(forgetArrays); pair.drop('draw');
+  check(pair.total === 162 && two.every((x) => !x.built.xyz && !x.built.colours && !x.built.lists.index), '描画用の配列の解放');
+  // what may be shared of a result (invented values)
+  const result = [...memoryRows(12345678, 12345678, 45678901).map(resultLine), ...memoryParts({ held: 23456789, incoming: 0, draw: 3456789 }, { held: 23456789, incoming: 4567891, draw: 3456789 }),
+    dataLine(false, 1234567, '背景の間引き なし'), ...countLines(378, 0, 34567890)];
+  const real = reportTexts(result, false), open = reportTexts(result, true);
+  check(real.shared.join('|') === '合格　同じく、参照している配列：開始時と同じ|合格　アプリが参照した配列の合計の最大（切替の途中を含む）：300 MB以下|データ：実データ（点数は記載しない）　背景の間引き なし|件数の照合：合格（378組中、不一致0）|照合中に参照した配列の最大（表示中の分を含む）：300 MB以下', '実データの共有用の結果');
+  check(real.detail[0] === LOCAL_ONLY && ['12.35 MB', '45.68 MB', '23.46 MB', '4.57 MB', '1,234,567点', '34.57 MB'].every((v) => real.detail.join().includes(v)), '実データのローカル詳細');
+  check(open.detail.length === 0 && open.shared.length === 7 && open.shared.join().includes('45.68 MB'), '合成データの結果');
+  const over = reportTexts([...memoryRows(1, 2, 300000001).map(resultLine), ...countLines(1, 1, 300000001)], false).shared.join('|');
+  check(over === '不合格　同じく、参照している配列：開始時と違う|不合格　アプリが参照した配列の合計の最大（切替の途中を含む）：300 MBを超えた|件数の照合：不合格（1組中、不一致1）|照合中に参照した配列の最大（表示中の分を含む）：300 MBを超えた', '不合格のときの共有用の結果');
+  check(['12.34 MB', '1300 MB', '5 KB', '1,234点', 'v07'].every((v) => { const x = reportTexts([`値 ${v} です`], false); return x.shared.length === 1 && !x.shared[0].includes(v); }) && !hasLocalValue('95%点：16.8 ms、300 MB以下、2画面、1776×1364画素'), '共有できない値が混ざったときの停止');
+  // camera
+  let r = VIEWS.reset();
+  for (let i = 0; i < 1000; i++) r = tidy(mul3(rotY(0.01), r));
+  check(Math.abs(r[0] ** 2 + r[1] ** 2 + r[2] ** 2 - 1) < 1e-9 && Math.abs(r[0] * r[3] + r[1] * r[4] + r[2] * r[5]) < 1e-9, '回転を続けても形が歪まない');
+  // drawn pixels: one point in the centre of each half, the same camera, different colours
+  for (const p of panels) { gpu.free(p.mesh); p.mesh = null; }
+  const before = [gpu.buffers, gpu.bytes], centre = Float32Array.of(0, 0, 0), one = { index: Uint32Array.of(0), background: 0, front: 1 };
+  const left = gpu.upload(centre, Uint8Array.of(255, 0, 0, 255), one), right = gpu.upload(centre, Uint8Array.of(0, 0, 255, 255), one);
+  gpu.draw([left, right], newCamera(), 12, 1);
+  const W = gpu.canvas.width, H = gpu.canvas.height, y = Math.floor(H / 2);
+  const a = gpu.pixel(Math.floor(W / 4), y), b = gpu.pixel(Math.floor(W * 3 / 4), y);
+  check(a[0] > 250 && a[2] < 5 && b[2] > 250 && b[0] < 5, '2画面の描画色と位置');
+  const moved = newCamera(); moved.pan = [0.3, 0];
+  gpu.draw([left, right], moved, 12, 1);
+  const offA = gpu.pixel(Math.floor(W / 4), y), offB = gpu.pixel(Math.floor(W * 3 / 4), y);
+  check(offA[0] < 60 && offB[2] < 60, '視点は2画面で同時に動く');
+  gpu.free(left); gpu.free(right);
+  check(gpu.buffers === before[0] && gpu.bytes === before[1], 'GPUバッファの解放');
+  check(await apply() && [...memory.owners.keys()].join() === 'held' && active().every((p) => !p.shown.built || !p.shown.built.colours), '実際の表示の後に残る配列');
+  // unavailable combinations keep their selection and say why
+  const other = { ...newSelection(), preset: 'C1-1', target: 'sa2', mode: 'pc1' };
+  check(resolve(other).reason !== '' && other.target === 'sa2', '保存のない組合せの理由');
+  check(resolve({ ...newSelection(), target: 'stem', mode: 'pc3' }).reason !== '', 'stemのPC3の理由');
+  // a lost context: the points go, the reason stays, and the view comes back
+  const ext = gpu.gl.getExtension('WEBGL_lose_context');
+  if (!ext) lines.push('未実施：描画の状態の喪失（このブラウザに試験用の機能がない）');
+  else {
+    await apply();
+    ext.loseContext(); await sleep(300);
+    check(gpu.lost && panels.every((p) => !p.mesh) && document.querySelector('#view0 .none').textContent.includes('失われた'), '描画の状態を失ったときの表示');
+    ext.restoreContext();
+    for (let i = 0; i < 100 && (gpu.lost || !panels[0].shown); i++) await sleep(100);
+    check(!gpu.lost && Boolean(panels[0].shown) && (panels[0].mesh !== null || panels[0].shown.job.reason !== ''), '描画の状態の復帰');
+  }
+  lines.unshift(`自己検査：${failed ? '不合格' : '合格'}（${done}項目中、不合格${failed}）`);
+}
+
+async function compareCounts(lines) {                   // default labels, every point, every condition; pass or fail only
+  let done = 0, bad = 0;
+  memory.reset();
+  try {
+    for (const [p, pack] of catalogue.packages.entries()) {
+      for (const [c, cloud] of pack.clouds.entries()) {
+        const features = pack.kind === 'features', part = (name) => ({ package: p, cloudIndex: c, name, points: cloud.points, ...cloud.arrays[name] });
+        const wanted = [part('state'), part(features ? 'prob' : 'labels')];
+        memory.set('check', wanted.map((x) => ({ byteLength: bytesOf(x) })));      // replaces the arrays of the cloud before
+        const state = await getArray(wanted[0]), values = await getArray(wanted[1]);
+        pack.conditions.forEach((condition, bit) => {
+          const label = labelsOf(cloud, features ? { prob: values } : { labels: values }, features ? null : bit, null);
+          memory.set('check', [state, values, label]);
+          done++;
+          if (!sameCounts(countAll(state, label, null), cloud.counts[condition.id])) bad++;
+        });
+        $('report').value = `照合中… ${done}`;
+        await sleep(0);
+      }
+    }
+  } finally { memory.drop('check'); }
+  lines.push(...countLines(done, bad, memory.peak));
+}
+
+async function bench(lines) {
+  const rows = [], add = (text, value, limit, unit) => rows.push([value <= limit, `${text}：${value.toFixed(unit === 'ms' ? 1 : 2)} ${unit}（基準 ${limit}以下）`]);
+  if (document.visibilityState !== 'visible') throw new Stop('画面が隠れているため、計測できません');
+  const has = (kind) => catalogue.packages.some((p) => p.kind === kind), predictions = has('predictions');
+  const size = {};
+  for (const p of catalogue.packages) for (const c of p.clouds) size[c.video] = Math.max(size[c.video] || 0, c.points);
+  const [va, vb] = Object.keys(size).sort((x, y) => size[y] - size[x] || (x < y ? -1 : 1));
+  if (!vb) throw new Stop('動画が2本以上必要です');
+  const timed = async (edit) => {
+    edit(); sync();
+    const t = performance.now();
+    if (!await apply()) throw new Stop('表示の切替に失敗しました');
+    if (!active().every((p) => p.mesh && p.mesh.background + p.mesh.front > 0)) throw new Stop('点が描かれていません');
+    gpu.pixel(0, 0);                                    // the GPU has finished this drawing
+    return (performance.now() - t) / 1000;
+  };
+  const setVideo = (v) => { settings.video = v; for (const { sel } of panels) sel.window = 'all'; clampFrames(); };
+  const steps = [];                                     // same video: other models, targets and colours
+  if (predictions) {
+    catalogue.all_conditions.forEach((c, k) => steps.push((s) => Object.assign(s, { preset: c.preset, seed: c.seed, epoch: c.epoch, target: 'predictions', mode: k % 2 ? 'judge' : 'prob' })));
+  }
+  if (has('features')) for (const target of Object.keys(LAYER_SET)) for (const mode of ['pc1', 'norm']) steps.push((s) => Object.assign(s, { preset: 'C0', seed: 42, epoch: 10, target, mode }));
+  Object.assign(settings, { screens: 1, thr: null, show: { gt: true, pos: true, bg: true, ignore: true } });
+  for (const { sel } of panels) Object.assign(sel, newSelection(), predictions ? {} : { target: 'decoder_final', mode: 'pc1' });
+  if (predictions) panels[1].sel.preset = 'C1-1';
+  camera = newCamera();
+  memory.reset();
+  add('起動時の検証（サーバー、cold）', catalogue.verify_seconds, 30, '秒');
+  add('最初の表示（1画面、ページを開いてから、cold）', firstDrawMs / 1000, 5, '秒');
+  await timed(() => setVideo(va));
+  let worst = 0;
+  for (const step of steps) worst = Math.max(worst, await timed(() => step(panels[0].sel)));
+  add(`同じ動画での切替の最大（1画面、${steps.length}回、座標など共通の配列は再利用、warm）`, worst, 2, '秒');
+  worst = 0;
+  for (const v of [vb, va, vb, va]) {
+    worst = Math.max(worst, await timed(() => {
+      settings.screens = 2; setVideo(v);
+      for (const { sel } of panels) Object.assign(sel, newSelection(), predictions ? {} : { target: 'decoder_final', mode: 'pc1' });
+      if (predictions) panels[1].sel.preset = 'C1-1';
+    }));
+  }
+  add('動画の切替の最大（2画面、4回、warm）', worst, 5, '秒');
+  const gaps = [];                                      // only frames that were really drawn
+  let previous = null, drawn = 0;
+  const end = performance.now() + 5000;
+  while (performance.now() < end) {
+    const t = await new Promise((r) => requestAnimationFrame(r));
+    if (document.visibilityState !== 'visible') throw new Stop('計測中に画面が隠れました');
+    camera.rot = tidy(mul3(rotY(0.02), camera.rot));
+    const sent = paint();
+    gpu.pixel(0, 0);
+    if (!sent) throw new Stop('点が描かれていません');
+    drawn++;
+    if (previous !== null) gaps.push(t - previous);
+    previous = t;
+  }
+  if (gaps.length < 10) throw new Stop('描画の回数が少なすぎて、計測できません');
+  add('2画面の回転の間隔の中央値', quantile(gaps, 0.5), 50, 'ms');
+  add('2画面の回転の間隔の95%点', quantile(gaps, 0.95), 100, 'ms');
+  const start = snapshot(), buffers = gpu.buffers, bytes = gpu.bytes;
+  const kept = memory.total;
+  for (let i = 0; i < 50; i++) {
+    await timed(() => { if (i % 5 === 4) setVideo(settings.video === va ? vb : va); steps[i % steps.length](panels[i % 2].sel); });
+  }
+  for (let round = 0; round < 3; round++) {             // selections that overtake each other
+    const calls = [];
+    for (let i = 0; i < 4; i++) { setVideo(settings.video === va ? vb : va); calls.push(apply()); await sleep(i * 5); }
+    if (!await calls[3]) throw new Stop('続けて選び直したときの表示に失敗しました');
+    await Promise.all(calls);
+  }
+  restore(start);
+  await timed(() => {});
+  rows.push([gpu.buffers === buffers && gpu.bytes === bytes, `50回の切替の後、同じ表示に戻したときのGPUバッファ：${gpu.buffers === buffers && gpu.bytes === bytes ? '開始時と同じ' : '開始時と違う'}`]);
+  rows.push(...memoryRows(kept, memory.total, memory.peak));
+  lines.push(`計測：${rows.every((r) => r[0]) ? '合格' : '不合格'}`, ...rows.map(resultLine));
+  lines.push('', ...memoryParts(memory.parts, memory.most));
+  const info = gpu.gl.getExtension('WEBGL_debug_renderer_info');
+  lines.push('', dataLine(catalogue.synthetic, size[va], `描画したフレーム ${drawn}　背景の間引き ${settings.thin === 1 ? 'なし' : `1/${settings.thin}`}`),
+    `画面：${gpu.canvas.width}×${gpu.canvas.height}画素（倍率${window.devicePixelRatio}）`, `ブラウザ：${navigator.userAgent}`, `描画装置：${info ? gpu.gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '不明'}`,
+    '注：配列の量は、このアプリが参照している分です。ブラウザやGPUドライバの内部と、参照をやめた後の回収待ちは含みません。');
+}
+
+// ---- start ---------------------------------------------------------------------------------------------------------------
+
+async function start() {
+  try {
+    if (new Uint8Array(Uint16Array.of(1).buffer)[0] !== 1) throw new Stop('この端末のデータの並びには対応していません。');
+    token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
+    history.replaceState(null, '', '/');
+    if (!token) throw new Stop('ターミナルに表示されたアドレスを、最後まで含めて開いてください。\nページを再読込みした場合も、同じアドレスを開き直してください。');
+    gpu = new Gpu($('gl'));
+    loader = new Loader(getArray, memory);
+    catalogue = await (await request('/api/catalogue')).json();
+    controls(); sync();
+    await apply();
+  } catch (error) {
+    $('fatal').textContent = error instanceof Stop ? error.message : '画面を準備できませんでした。';
+    document.querySelector('aside').inert = true;
+  }
+}
+start();
+</script>
+</body>
+</html>

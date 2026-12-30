@@ -6,6 +6,15 @@
 Step 0の担当開始には[実装依頼書](s5-16/stage5_step0_implementation_handoff.md)、
 残務・管理返信・実行結果には[Step 0報告書](s5-16/stage5_step0_report_to_policy_chat.md)を使用します。
 
+## S5-19.2（2026-12-30クローズ）
+
+[Policy](s5-19.2/stage5_s5_19_2_investigation_policy.md)／[報告書](s5-19.2/stage5_s5_19_2_report_to_policy_chat.md)／[Webビューア計画](s5-19.2/stage5_s5_19_2_web_viewer_plan.md)／[Macの手順書](s5-19.2/stage5_s5_19_2_web_viewer_guide.md)。中間特徴と保存済み予測を、ユーザーのMacで3D表示する小規模な独立調査。
+
+- **目視調査（受け入れ済み）：** 3動画の中間特徴を見た結果は、報告書§11〜12。
+- **自由閲覧のWebビューア：** validation 18動画について、C0・C1-1の保存済み予測18条件と、C0・seed 42・epoch 10の特徴4層を選んで見られる。ほかのモデルの特徴はない。
+- **保持：** Macの実データの保持期間は未定で、ユーザーが決める。画面・配列・動画別の値は共有しない。
+- S5-19.1のクローズとC0保持を維持する。S5-20の実行開始・production採用・封印解除は別承認。
+
 ## S5-19.1（2026-12-29クローズ）
 
 [Policy版11](s5-19.1/stage5_s5_19_1_investigation_policy.md)／[調査報告書](s5-19.1/stage5_s5_19_1_report_to_policy_chat.md)§45・49・50／[診断計画](s5-19.1/stage5_s5_19_1_3_diagnostic_plan.md)。案A採用によりC0を保持してS5-20の計画準備へ復帰。基礎性能の課題とcontext再評価の可能性を引き継ぐ。実行開始・封印解除は別承認。

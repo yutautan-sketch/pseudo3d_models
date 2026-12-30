@@ -2,6 +2,17 @@
 
 ## 全体管理・共通資料
 
+- `s5-19.2/stage5_local_result_viewer_proposal.md`: 評価回答を要求しないローカルWeb結果ビューアの実装依頼案（採用済み。仕様は下のWebビューア計画）。
+- `s5-19.2/stage5_s5_19_2_web_viewer_plan.md`: 自由閲覧Webビューアの仕様・検証・予算の正本。
+- `s5-19.2/stage5_s5_19_2_web_viewer_guide.md`: Macでの起動・操作・結果の共有・保持・削除の手順。
+- `s5-19.2/stage5_s5_19_2_display_plan.md`: 終了した目視調査（3動画の中間特徴）の表示仕様・検証計画。
+- `s5-19.2/stage5_s5_19_2_investigation_policy.md`: 中間特徴の可視化・ローカル表示の調査ポリシー（現行方針）。対象・共有境界・保持・工程・終了条件。
+- `s5-19.2/stage5_s5_19_2_report_to_policy_chat.md`: S5-19.2の履歴・監査・判断・結果。目視調査はS11〜12、WebビューアはS12以降、最終受け入れ・クローズはS25。
+- `../../Stage5/prepare_stage5_s5_19_2_view.py`・`view_stage5_s5_19_2.py`: 目視調査の変換器とviewer。合成検査は`checks/dummy/check_dummy_s5_19_2.py`・`.sh`。
+- `../../Stage5/prepare_stage5_browse_data.py`: Webビューアの表示データの変換器（Ubuntu、CPUだけ）。
+- `../../Stage5/browse_stage5_results.py`・`.html`: Webビューアのサーバーと画面（Mac）。合成検査は`checks/dummy/check_dummy_browse.py`・`.sh`。
+- `../../research/stage5/s5-19.2/shared/`: 目視調査の共有JSON（準備と所見の集計）。
+
 - `s5-19.1/stage5_s5_19_1_report_to_policy_chat.md`: 追加調査の履歴・総括・管理判断。§50.5で案A採用、C0保持でS5-20計画へ復帰。
 
 - `s5-19.1/stage5_s5_19_1_investigation_policy.md`: S5-19.1追加調査の現行ポリシー（版11、2026-12-29クローズ・案A採用）。目視・補助幾何・特徴利用・必要時のloss再比較、共有境界とS5-20への復帰条件。S5-19の正式判定・クローズとは別管理。
