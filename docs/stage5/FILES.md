@@ -2,6 +2,8 @@
 
 ## 全体管理・共通資料
 
+- `s5-20/stage5_s5_20_research_chat_prompt.md`: プロジェクト内S5-20調査・議論チャットへの開始プロンプト。GitHub参照先・読む順序・確定事項・旧案の見直し・共有境界。
+
 - `s5-19.2/stage5_local_result_viewer_proposal.md`: 評価回答を要求しないローカルWeb結果ビューアの実装依頼案（採用済み。仕様は下のWebビューア計画）。
 - `s5-19.2/stage5_s5_19_2_web_viewer_plan.md`: 自由閲覧Webビューアの仕様・検証・予算の正本。
 - `s5-19.2/stage5_s5_19_2_web_viewer_guide.md`: Macでの起動・操作・結果の共有・保持・削除の手順。

@@ -6,6 +6,10 @@
 Step 0の担当開始には[実装依頼書](s5-16/stage5_step0_implementation_handoff.md)、
 残務・管理返信・実行結果には[Step 0報告書](s5-16/stage5_step0_report_to_policy_chat.md)を使用します。
 
+## S5-20（調査・議論の開始）
+
+[新チャット開始プロンプト](s5-20/stage5_s5_20_research_chat_prompt.md)。プロジェクト内チャットで公開GitHub資料を読み、20a〜20cの目的・target・座標契約・評価計画を再検討する。実装・GPU・学習・封印解除の実行承認とは区別する。
+
 ## S5-19.2（2026-12-30クローズ）
 
 [Policy](s5-19.2/stage5_s5_19_2_investigation_policy.md)／[報告書](s5-19.2/stage5_s5_19_2_report_to_policy_chat.md)／[Webビューア計画](s5-19.2/stage5_s5_19_2_web_viewer_plan.md)／[Macの手順書](s5-19.2/stage5_s5_19_2_web_viewer_guide.md)。中間特徴と保存済み予測を、ユーザーのMacで3D表示する小規模な独立調査。
